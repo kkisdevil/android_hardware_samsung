@@ -3480,6 +3480,84 @@ jobs:
           # (0s, sync ~12 min) and no Save step is expected —
           # save-always still does not save (#284: Restore 0s
           # MISS, sync 12m25s). Expect the same next run.
+          # Run #286 fix: unsupportedappusage sdk core_current. No new stubs, no prunes, no new projects (still 32).
+          # Run #286 (46179307655, manual dispatch ~00:35 IST
+          # 2026-11-29 on commit db77040 — the #284 fix, job
+          # 141085028334) FAILED at Soong bootstrap, 14m45s.
+          # Steps: Restore 0s MISS, Init + sync 11m26s passed,
+          # Prune 1s passed, Build 46s FAILED (exit 1). Whole raw
+          # log (~6.8k lines) has EXACTLY ONE genuine error: line,
+          # at 19:20:03Z, one class: SDK link type. The #284 fix
+          # HELD: zero lite / sysprop errors; zero genuine
+          # "undefined module" / "missing output file" / "fec" /
+          # "not a host tool provider". Sibling #285 (46179002976,
+          # auto, stubs push 0649d55) failed IDENTICALLY — same
+          # single genuine line (19:14:51Z, Build 1m5s). #285 is
+          # NOT a stale-workflow prune death like #283: it reached
+          # Soong and hit the same edge, so it CONFIRMS the
+          # diagnosis; the union across both runs is this ONE error.
+          # The error (verbatim, Build-step line 1070 of 1076):
+          # error: build/make/tools/aconfig/aconfig_storage_read_api/
+          # Android.bp:154:1: module "aconfig_storage_reader_java"
+          # variant "android_common": compiles against core Java
+          # API, but dependency "unsupportedappusage" is compiling
+          # against private API. ...
+          # MECHANISM (proven in research-286-modules.md):
+          # checkSdkLinkType (java/base.go) forbids a dep with rank
+          # > the consumer's rank (javaCore 0 < javaSdk 1 <
+          # javaSystem 2 < javaModule 3 < javaSystemServer 4 <
+          # javaPlatform 5). The consumer is sdk_version
+          # "core_current" (rank 0), verified in the manifest-pinned
+          # local tree (build/make HEAD ab5acb12: java_library {
+          # at line 154, name at 155, sdk at 168) and live upstream
+          # (336-line file, module at 294, same sdk). Our stub was
+          # sdk "none" (rank 5). "core_platform" would NOT fix it
+          # (SdkCorePlatform -> javaPlatform, rank 5); ONLY
+          # "core_current" gives rank 0. The consumer's other libs
+          # (strict_mode_stub, aconfig_storage_stub) are real
+          # in-tree modules, both sdk "core_current" — they pass;
+          # only the stubbed dep is wrong.
+          # FIX: (1) "unsupportedappusage" stub: sdk_version "none"
+          # -> "core_current", system_modules "none" removed;
+          # java_library type kept (not load-bearing for this
+          # check — the #284 precedent). No other module changes.
+          # NOT FIXED (0 genuine errors): fec stays a filegroup
+          # (research-276 §6 if reported); libprotobuf-java-full
+          # (host-only upstream; consumer is java_library_host).
+          # PHANTOM CORRECTION: the first UI-log read of #286
+          # mangled the consumer's name to
+          # "aconfig_storage_read_java" — that name DOES NOT OCCUR
+          # in either raw log (0 lines) and exists in no upstream
+          # file. The real module is "aconfig_storage_reader_java".
+          # Raw logs are authoritative; UI reads mangle names.
+          # LINE-NUMBER NOTE: the raw log says Android.bp:154:1
+          # while the live upstream file has the module at line 294
+          # — RESOLVED: in the manifest-pinned local file (174
+          # lines) java_library { IS line 154 (name at 155, sdk at
+          # 168); Soong reports the module's declaration position.
+          # The 336-line file is a newer revision of the same file;
+          # name, edge, and sdk are identical in both.
+          # COUNT CORRECTION: the #286 brief's "30x -> 29x" was
+          # wrong — "unsupportedappusage" is NOT in the validator's
+          # JAR30 list (a #75-round stub, not #84). JAR30 stays 30x
+          # "none" + nano "9" + lite "core_current" + sysprop
+          # "core_current" (33 total, unchanged); unsupportedappusage
+          # is a FOURTH exception OUTSIDE that group.
+          # WATCH ITEMS: (1) the six cc_binary + host_supported:
+          # true stubs remain narrow-sense unproven until a run
+          # clears Soong generation; bundletool same status.
+          # (2) the Empty.java stubs carry no real protobuf/sysprop/
+          # aconfig classes — if a later run reaches javac,
+          # missing-symbol errors may surface; fix only if a raw
+          # log reports them.
+          # NO COMPACTION THIS ROUND: the workflow was 447,450 bytes
+          # (~63 KB margin); this block (~4.6 KB) keeps it ~452 KB.
+          # The next compaction round, when needed, compacts the
+          # #251/#252/#253/#254 block onward the same way.
+          # CACHE NOTE (run #286): Restore is expected to miss
+          # (0s, sync ~12 min) and no Save step is expected —
+          # save-always still does not save (#286: Restore 0s
+          # MISS, sync 11m26s). Expect the same next run.
           # system/apex/tests + the two MTE test dirs (runs #75/#76/#77 fix — see the comment
           # block at the top of this step). system/apex/tests holds only host test cases +
           # testdata (see the comment block); the MTE dirs hold host tests referencing the same
