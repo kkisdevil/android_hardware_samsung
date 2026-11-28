@@ -3660,6 +3660,116 @@ jobs:
           # (0s, sync ~12 min) and no Save step is expected —
           # save-always still does not save (#288: Restore 0s
           # MISS). Expect the same next run.
+          # Run #290 fix: compile_dex: true on both
+          # java_defaults stubs (framework-module-defaults +
+          # framework-system-server-module-defaults). No new stubs,
+          # no prunes, no new projects (still 32).
+          # Run #290 (46192565154, manual dispatch ~03:07 IST
+          # 2026-11-29 on commit a3a6fe8 — the #288 fix, job
+          # 141126474200) FAILED at Soong bootstrap, 17m02s.
+          # Steps: Restore 0s MISS, Init + sync 11m25s passed,
+          # Prune 6s passed, Build 47s FAILED (exit 1). Whole raw
+          # log (6,864 lines) has EXACTLY FOUR genuine error:
+          # lines, all 2026-11-28T21:54:51Z, ONE class — genuinely
+          # new, never seen in runs #6–#288 (history grep: zero
+          # hits for "does not provide a dex jar" anywhere).
+          # The #288 fix HELD: zero genuine py3-cmd / empty.py /
+          # protobuf-src errors; zero genuine "undefined module" /
+          # "missing output file" / "fec" / "not a host tool
+          # provider" lines. The #286 unsupportedappusage, #284
+          # lite/sysprop, #282 avbtool/cfi/nano, #281 dummy-jar,
+          # #276 9-stub, #274, #270, #266, #262/#258/#254/#250/
+          # #246/#242/#238/#234/#230/#226 fixes all held.
+          # Sibling #289 (46192171825, auto, stubs push 6cc8eff,
+          # OLD workflow) failed in the Prune step on the EXPECTED
+          # old-workflow/new-stubs mismatch ("stub py3-cmd is not
+          # a filegroup" — the old workflow guards py3-cmd as a
+          # filegroup, the new stubs made it a python_binary_host)
+          # and adds NOTHING to the union (0 genuine Soong errors;
+          # the build never ran). Same pattern as #283/#285/#287.
+          # The four genuine lines, verbatim (Build-step lines
+          # 1086–1089, raw-log lines 6838–6841):
+          # error: system/apex/apexd/apexd_testdata/Android.bp:587:1:
+          # module "apex.apexd_test_bootclasspath-fragment" variant
+          # "android_common": dependency test_framework-apexd
+          # {os:android,arch:common} does not provide a dex jar:
+          # (repeated 4 times, identical; note the trailing colon
+          # with an EMPTY reason). Soong got through [100% 114/114]
+          # analyzing Android.bp files, then FAILED:
+          # out/soong/build.yuzora_lights.ninja; "soong bootstrap
+          # failed with: exit status 1".
+          # MECHANISM (proven in research-290-modules.md, local
+          # Soong): hiddenAPIRetrieveDexJarBuildPath
+          # (hiddenapi_modular.go:299) reads sdkLibrary.
+          # EverythingStubDexJarPaths[kind]; the stub dex jar path
+          # is UNSET, so it reports "does not provide a dex jar:
+          # %s" with dexJar.InvalidReason() — which returns "" for
+          # an unset path (base.go:421-428), matching the empty
+          # reason. The top-level stubs library inherits compileDex
+          # = sdk.dexProperties.Compile_dex, forced true only if
+          # stubLibrariesCompiledForDex() — which returns
+          # !sharedLibrary(), and shared_library defaults true
+          # (sdk_library.go:1084-1093, sdk_library_internal.go:
+          # 499-503). Plain java_library does NOT default
+          # installable to true, so Module.compile's dex gate
+          # (base.go:772: Bool(Compile_dex) || Bool(Installable))
+          # is false on both inputs and dexJarFile stays unset.
+          # gatherStubLibInfo calls addFromModule for EVERY scope
+          # in hiddenAPISdkLibrarySupportedScopes = public, system,
+          # test, module-lib (hiddenapi_modular.go:165-170) —
+          # exactly 4 scopes, which explains the 4 identical lines
+          # (the message carries no kind). test_service-apexd is
+          # silent because systemserverclasspath_fragment never
+          # retrieves stub dex jars — only bootclasspath_fragment
+          # does. WHY NOW (leading explanation, not proven fact):
+          # gatherStubLibInfo silently skips a content module when
+          # SdkLibraryInfoProvider is not yet set, and that provider
+          # is set only at the end of SdkLibrary.
+          # GenerateAndroidBuildActions (sdk_library.go:1527/2165);
+          # module action ordering varies run to run — consistent
+          # with "Soong reports a different subset every run". The
+          # defect has been latent since the #58 empty java_defaults
+          # stubs were added.
+          # FIX: compile_dex: true on BOTH java_defaults stubs in
+          # build-lights/yuzora-stubs-Android.bp. java_defaults
+          # properties flow into every module listing them in
+          # defaults: — both test java_sdk_library modules do — so
+          # compile_dex lands in each sdk library's dexProperties,
+          # and via the shared dexProperties into the stubs library
+          # AND the impl library (which the fragment's later
+          # extractBootDexInfoFromModules step needs — its failure
+          # would read "module %s does not provide a dex jar").
+          # Blast radius is exactly the two test java_sdk_library
+          # modules (verified in #58: the only referencers in the
+          # synced tree). Robust under either "why now" hypothesis:
+          # whenever the fragment check runs, the dex jars are
+          # valid; when it does not run, there is no error.
+          # FALLBACK (kept, not used): prune the two fragment
+          # modules + the two fragment properties from
+          # apex.apexd_test_classpath via targeted sed edits of the
+          # synced testdata file. It would also work, but deletes
+          # test modules the workflow deliberately kept since #58
+          # and has more moving parts. Use only if the compile_dex
+          # fix is disproven by the raw log or by run #291.
+          # NOT FIXED (0 genuine errors): fec stays a filegroup
+          # (research-276 §6 if reported); libprotobuf-java-full
+          # (host-only upstream; consumer is java_library_host).
+          # WATCH ITEMS: (1) the six cc_binary + host_supported:
+          # true stubs remain narrow-sense unproven until a run
+          # clears Soong generation; bundletool same status.
+          # (2) the Empty.java stubs carry no real protobuf/sysprop/
+          # aconfig classes — if a later run reaches javac,
+          # missing-symbol errors may surface; fix only if a raw
+          # log reports them.
+          # NO COMPACTION THIS ROUND: the workflow was 463,492 bytes
+          # (~48.5 KB margin); this block keeps it well under the
+          # 500 KB limit. The next compaction round, when needed,
+          # compacts the #251/#252/#253/#254 block onward the same
+          # way.
+          # CACHE NOTE (run #290): Restore is expected to miss
+          # (0s, sync ~12 min) and no Save step is expected —
+          # save-always still does not save (#290: Restore 0s
+          # MISS, sync 11m25s). Expect the same next run.
           # system/apex/tests + the two MTE test dirs (runs #75/#76/#77 fix — see the comment
           # block at the top of this step). system/apex/tests holds only host test cases +
           # testdata (see the comment block); the MTE dirs hold host tests referencing the same
