@@ -6384,6 +6384,27 @@ filegroup {
 // All six stubs have public visibility. The shim apexes never
 // build for the lights target, so only the names plus the module
 // types have to exist for the build graph at ninja generation.
+// Run #292 fix: min_sdk_version: "29" on CtsShim + CtsShimPriv
+// ONLY. Runs #292/#291 reported "should support
+// min_sdk_version(29) for com.android.apex.cts.shim.v2_legacy:
+// newer SDK((no version))" x2 — apex v2_legacy is the ONLY shim
+// apex that sets min_sdk_version (system/apex/shim/build/
+// Android.bp:526; apps: CtsShim + CtsShimPriv), so
+// CheckMinSdkVersion (android/apex.go:791) calls
+// ShouldSupportSdkVersion (java/base.go:2214) on exactly those
+// two payload deps. MinSdkVersion() falls back to
+// SdkVersion().ApiLevel when unset (base.go:799-804); the stubs
+// set sdk_version "none" and no min_sdk_version, so the level was
+// NoneApiLevel ("(no version)", isPreview=true), which compares
+// GREATER than final 29 (api_levels.go:195-203) — hence the
+// "newer SDK((no version))" branch. With min_sdk_version "29"
+// set, MinSdkVersion() returns final 29 and 29.GreaterThan(29)
+// is false. The other three CtsShim* stubs need NO change: their
+// apexes (v2_add_apk_to_apex, v2_apk_in_apex_upgrades,
+// v2_apk_in_apex_sdk_target_p) set no min_sdk_version, so the
+// check never runs for them — proven by the local-tree grep AND
+// by zero errors for them in both runs. See
+// research-292-modules.md.
 prebuilt_etc {
     name: "sample_prebuilt_file",
     srcs: ["sample_prebuilt_file"],
@@ -6395,6 +6416,7 @@ android_app {
     name: "CtsShim",
     srcs: ["Empty.java"],
     manifest: "AndroidManifest.xml",
+    min_sdk_version: "29",
     sdk_version: "none",
     system_modules: "none",
     use_resource_processor: false,
@@ -6431,6 +6453,7 @@ android_app {
     name: "CtsShimPriv",
     srcs: ["Empty.java"],
     manifest: "AndroidManifest.xml",
+    min_sdk_version: "29",
     sdk_version: "none",
     system_modules: "none",
     use_resource_processor: false,
