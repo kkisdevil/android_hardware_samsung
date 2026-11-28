@@ -3627,6 +3627,66 @@ jobs:
           # restore+save steps need his word (see the manifest).
           # Expect Restore to miss and sync ~10 min on the
           # next run too.
+          # Run #282 fix: avbtool conversion + CFI blocklist dummy + nano sdk 9. No new stubs, no prunes, no new projects (still 32).
+          # Run #282 (46159898222, manual dispatch ~20:56 IST
+          # 2026-11-28 on commit 6363f74 — the #278/#279/#280/#281
+          # dummy-jar fix, job 141024671692) FAILED at Soong
+          # bootstrap, 15m49s. Steps: Restore 0s MISS, Init + sync
+          # 12m20s passed, Prune 27s passed, Build 45s FAILED
+          # (exit 1). Whole raw log (6,800 lines) has EXACTLY 7
+          # genuine error: lines, all 15:42:29Z. The #281 dummy-jar
+          # fix HELD: zero jar errors in the whole raw log.
+          # The 7 errors: "avbtool" is not a host tool provider x3
+          # (shim pubkey genrules :27, :48, :323); source path
+          # "external/compiler-rt/lib/cfi/cfi_blocklist.txt" does
+          # not exist x3 (libprocessgroup_headers, liblog_headers,
+          # fmtlib_headers, _cfi variant); ota_metadata_proto_java
+          # vs libprotobuf-java-nano SDK link x1. Zero genuine
+          # "undefined module" / "missing output file" / "fec".
+          # MECHANISMS (proven in research-282-modules.md):
+          # (1) avbtool: a genrule tools: edge hard-requires a host
+          # binary; our filegroup fails it. The research-276 §6
+          # prediction CAME TRUE (jar errors masked it in #278-281).
+          # (2) cfi_blocklist: Soong's CFI handling appends the
+          # blocklist as a CFlagsDep via PathForSource (cc/
+          # sanitize.go:881); the file lives in UNSYNCED external/
+          # compiler-rt; it is in NO .bp file (Soong-injected, like
+          # the #281 lint jar). (3) nano: checkSdkLinkType
+          # (java/base.go) forbids a sdk-9 consumer linking a
+          # private-API dep (rank 1 < 5); upstream nano is sdk 9.
+          # FIXES: (1) avbtool filegroup -> python_binary_host
+          # (main avbtool.py, srcs [avbtool.py], no required:
+          # ["fec"]); prune step creates avbtool.py (same minimal
+          # Python main() as mkbootimg.py) + test -f; the old dummy
+          # text file `avbtool` is NO LONGER created; the two
+          # filegroup type-check loops drop avbtool (the
+          # name-presence loops keep it); guard twin added; the
+          # guard dummy-presence loop drops the old file too.
+          # (2) prune step creates an EMPTY external/compiler-rt/
+          # lib/cfi/cfi_blocklist.txt (mkdir -p first) + test -f;
+          # guard twin added. An empty sanitizer ignorelist is
+          # valid (excludes nothing); one file fixes all three
+          # modules (and any further CFI modules behind them).
+          # (3) nano stub: sdk_version "none" -> "9",
+          # system_modules "none" removed; java_library type kept.
+          # NOT FIXED (0 genuine errors): fec stays a filegroup
+          # (ready conversion in research-276 §6 if reported);
+          # libprotobuf-java-full / -lite untouched (same latent
+          # shape in their sdk-"current" consumers; upstream
+          # values in research-282 §3.3 if reported).
+          # WATCH ITEMS: (1) the six cc_binary + host_supported:
+          # true stubs remain narrow-sense unproven until a run
+          # clears Soong generation; bundletool same status.
+          # (2) more CFI / SDK-link errors may surface — the one
+          # file / per-report upstream sdk fix covers them.
+          # NO WORKFLOW COMPACTION THIS ROUND: the block above is
+          # deliberately compact so the workflow stays >50 KB under
+          # the 500 KB limit. The next compaction round, when
+          # needed, compacts the #247/#248/#249/#250 block onward.
+          # CACHE NOTE (run #282): Restore is expected to miss
+          # (0s, sync ~12 min) and no Save step is expected —
+          # save-always still does not save (#282: Restore 0s
+          # MISS, sync 12m20s). Expect the same next run.
           # system/apex/tests + the two MTE test dirs (runs #75/#76/#77 fix — see the comment
           # block at the top of this step). system/apex/tests holds only host test cases +
           # testdata (see the comment block); the MTE dirs hold host tests referencing the same
@@ -4203,10 +4263,10 @@ jobs:
           NOT A REAL FILE - dummy source for the py3-cmd filegroup stub (runs #235/#236/#237/#238 fix).
           EOF
           test -f yuzora-stubs/py3-cmd || { echo "::error::stub source missing after creation: yuzora-stubs/py3-cmd"; exit 1; }
-          cat > yuzora-stubs/avbtool <<'EOF'
-          NOT A REAL FILE - dummy source for the avbtool filegroup stub (runs #235/#236/#237/#238 fix).
-          EOF
-          test -f yuzora-stubs/avbtool || { echo "::error::stub source missing after creation: yuzora-stubs/avbtool"; exit 1; }
+          # Run #282 fix: avbtool is now a python_binary_host;
+          # its dummy is avbtool.py (same main() as mkbootimg.py).
+          printf 'def main():\n    return 0\n\n\nif __name__ == "__main__":\n    main()\n' > yuzora-stubs/avbtool.py || { echo "::error::stub source creation failed: yuzora-stubs/avbtool.py"; exit 1; }
+          test -f yuzora-stubs/avbtool.py || { echo "::error::stub source missing after creation: yuzora-stubs/avbtool.py"; exit 1; }
           cat > yuzora-stubs/fec <<'EOF'
           NOT A REAL FILE - dummy source for the fec filegroup stub (runs #235/#236/#237/#238 fix).
           EOF
@@ -4365,6 +4425,15 @@ jobs:
           python3 -c "import zipfile; zipfile.ZipFile('prebuilts/cmdline-tools/AndroidGlobalLintChecker.jar', 'w').close()" || { echo "::error::stub source creation failed: prebuilts/cmdline-tools/AndroidGlobalLintChecker.jar"; exit 1; }
           python3 -c "import zipfile; zipfile.ZipFile('prebuilts/cmdline-tools/AndroidGlobalLintChecker.jar')" || { echo "::error::prune failed — lint checker jar is not a valid zip"; exit 1; }
           test -s prebuilts/cmdline-tools/AndroidGlobalLintChecker.jar || { echo "::error::stub source missing after creation: prebuilts/cmdline-tools/AndroidGlobalLintChecker.jar"; exit 1; }
+          # Run #282 fix: the CFI blocklist Soong attaches to
+          # every CFI-enabled cc module (see the comment block).
+          # external/compiler-rt is NOT synced: create an EMPTY
+          # file there (a zero-entry ignorelist is valid; the
+          # file only has to exist for Soong's PathForSource
+          # check). Do NOT "fix" this by syncing external/compiler-rt.
+          mkdir -p external/compiler-rt/lib/cfi
+          touch external/compiler-rt/lib/cfi/cfi_blocklist.txt || { echo "::error::stub source creation failed: external/compiler-rt/lib/cfi/cfi_blocklist.txt"; exit 1; }
+          test -f external/compiler-rt/lib/cfi/cfi_blocklist.txt || { echo "::error::stub source missing after creation: external/compiler-rt/lib/cfi/cfi_blocklist.txt"; exit 1; }
           # Runs #62/#63/#64 fix, conditional part: see the comment
           # block at the top of this step. The synced
           # build/soong/java/core-libraries/Android.bp is checked
@@ -5060,7 +5129,9 @@ jobs:
           # loop above — see EDIT R in the #210 round: the bare
           # producer | consumer form fails spuriously under pipefail
           # when the producer dies of SIGPIPE, run #208).
-          for stub in cts-dalvik-device-test-runner py3-cmd avbtool fec; do
+          # Run #282 fix: avbtool left the filegroup set
+          # (now a python_binary_host) — dropped from this loop.
+          for stub in cts-dalvik-device-test-runner py3-cmd fec; do
             { grep -A1 'filegroup {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::stub $stub is not a filegroup"; exit 1; }
           done
           echo "runs #235/#236/#237/#238 stubs created: 4 filegroup stubs (cts-dalvik-device-test-runner + py3-cmd + avbtool + fec); no prunes this round."
@@ -5473,10 +5544,12 @@ jobs:
           # Runs #231/#232/#233/#234 fix: the android.jar dummy
           # must still be a valid zip at build time.
           python3 -c "import zipfile, sys; sys.exit(0 if zipfile.is_zipfile('yuzora-stubs/android.jar') else 1)" || { echo "::error::pre-build guard: stub source is not a valid zip at build time: yuzora-stubs/android.jar"; exit 1; }
-          # Runs #235/#236/#237/#238 fix: the 4 dummy source
+          # Runs #235/#236/#237/#238 fix: the 3 dummy source
           # files for the new filegroup stubs must exist at build
-          # time.
-          for f in yuzora-stubs/cts-dalvik-device-test-runner.jar yuzora-stubs/py3-cmd yuzora-stubs/avbtool yuzora-stubs/fec; do
+          # time. Run #282 fix: avbtool left the filegroup set —
+          # its dummy is avbtool.py (guarded separately), so the
+          # old `avbtool` file is dropped from this loop.
+          for f in yuzora-stubs/cts-dalvik-device-test-runner.jar yuzora-stubs/py3-cmd yuzora-stubs/fec; do
             test -f "$f" || { echo "::error::pre-build guard: stub source missing at build time: $f"; exit 1; }
           done
           # Runs #235/#236/#237/#238 fix: the cts-dalvik jar dummy
@@ -5528,6 +5601,8 @@ jobs:
           # Runs #271/#272/#273 fix: the dummy main
           # files must exist at build time.
           test -f yuzora-stubs/mkbootimg.py || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/mkbootimg.py"; exit 1; }
+          # Run #282 fix: avbtool.py must exist at build time.
+          test -f yuzora-stubs/avbtool.py || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/avbtool.py"; exit 1; }
           test -f yuzora-stubs/sefcontext_compile.c || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/sefcontext_compile.c"; exit 1; }
           # Runs #274/#275/#276/#277 fix: the dummy main
           # files must exist at build time.
@@ -5539,6 +5614,9 @@ jobs:
           # jar must exist at build time (test -s, not test -f —
           # a valid empty jar is 22 bytes, non-empty).
           test -s prebuilts/cmdline-tools/AndroidGlobalLintChecker.jar || { echo "::error::pre-build guard: stub source missing at build time: prebuilts/cmdline-tools/AndroidGlobalLintChecker.jar"; exit 1; }
+          # Run #282 fix: the CFI blocklist must exist at build
+          # time (test -f, NOT test -s: empty by design).
+          test -f external/compiler-rt/lib/cfi/cfi_blocklist.txt || { echo "::error::pre-build guard: stub source missing at build time: external/compiler-rt/lib/cfi/cfi_blocklist.txt"; exit 1; }
           if [ -d system/tools/hidl/test ]; then
             echo "::error::pre-build guard: system/tools/hidl/test present at build time"
             exit 1
@@ -5984,7 +6062,9 @@ jobs:
           # Runs #235/#236/#237/#238 fix: the 4 new stubs must be
           # filegroups at build time (same wrapped check as the
           # prune step above).
-          for stub in cts-dalvik-device-test-runner py3-cmd avbtool fec; do
+          # Run #282 fix: avbtool left the filegroup set
+          # (now a python_binary_host) — dropped from this loop.
+          for stub in cts-dalvik-device-test-runner py3-cmd fec; do
             { grep -A1 'filegroup {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::pre-build guard: stub $stub is not a filegroup"; exit 1; }
           done
           # Runs #239/#240/#241/#242 fix: the 2 new filegroup
