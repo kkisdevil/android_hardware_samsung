@@ -3770,6 +3770,126 @@ jobs:
           # (0s, sync ~12 min) and no Save step is expected —
           # save-always still does not save (#290: Restore 0s
           # MISS, sync 11m25s). Expect the same next run.
+          # Run #292 fix: min_sdk_version: "29" on CtsShim +
+          # CtsShimPriv (both android_app stubs). No new stubs,
+          # no prunes, no new projects (still 32).
+          # Run #292 (46198043253, manual dispatch ~04:13 IST
+          # 2026-11-29 on commit e8e1d7c — the #290 fix, job
+          # 141143651646) FAILED at Soong bootstrap, 12m36s.
+          # Steps: Restore 1s MISS, Init + sync 9m6s passed,
+          # Prune 3s passed, Build 1m5s FAILED (exit 1). Whole
+          # Build-step log (1,105 lines; job-wide search for
+          # "error: " returns exactly 2/2 matches) has EXACTLY TWO
+          # genuine error: lines, Build-step lines 1086 + 1093,
+          # ONE class — genuinely new, never seen in runs #6–#290
+          # (history grep: zero hits for "should support
+          # min_sdk_version" anywhere in the run-history tree).
+          # The #290 fix HELD: zero genuine dex-jar errors; zero
+          # genuine "undefined module" / "missing output file" /
+          # "fec" / "not a host tool provider" lines. The #288
+          # py3-cmd/empty.py/protobuf-src, #286
+          # unsupportedappusage, #284 lite/sysprop, #282
+          # avbtool/cfi/nano, #281 dummy-jar, #276 9-stub, #274,
+          # #270, #266, #262/#258/#254/#250/#246/#242/#238/#234/
+          # #230/#226 fixes all held. libcharger_sysprop is a
+          # CONFIRMED PHANTOM again (0 matches in the job log).
+          # Sibling #291 (46197773338, auto, stubs push 35de5c7,
+          # job 141142802081) failed the SAME way: Prune PASSED in
+          # 3s (the expected Prune mismatch did NOT happen — the
+          # #288 workflow already guards py3-cmd as a
+          # python_binary_host, so the old-workflow/new-stubs
+          # mismatch belonged to #289, not #291), Build 1m8s
+          # FAILED with the SAME two errors (lines 1086 + 1093;
+          # soong bootstrap failed 22:53:06Z, 50 seconds), total
+          # 13m19s. #291 adds NOTHING to the union — the same 2
+          # lines, same class. It CONFIRMS the #290 stubs upload
+          # independently of #292 (zero dex-jar errors there too).
+          # The two genuine lines, verbatim (Build-step lines
+          # 1086 + 1093):
+          # error: yuzora-stubs/Android.bp:6394:1: module "CtsShim"
+          # variant "android_common_apex29": should support
+          # min_sdk_version(29) for
+          # "com.android.apex.cts.shim.v2_legacy": newer SDK((no
+          # version)).
+          # error: yuzora-stubs/Android.bp:6430:1: module
+          # "CtsShimPriv" variant "android_common_apex29": should
+          # support min_sdk_version(29) for
+          # "com.android.apex.cts.shim.v2_legacy": newer SDK((no
+          # version)).
+          # Each followed by its Dependency path (v2_legacy via
+          # apex.dependencyTag{"androidApp"}) and Soong's hint:
+          # Consider adding 'min_sdk_version: "29"' to "CtsShim"
+          # / "CtsShimPriv". Soong got through [100% 114/114]
+          # analyzing Android.bp files, then FAILED:
+          # out/soong/build.yuzora_lights.ninja; "22:55:39 soong
+          # bootstrap failed with: exit status 1".
+          # MECHANISM (proven in research-292-modules.md, local
+          # Soong): CheckMinSdkVersion (android/apex.go:791-838)
+          # runs because apex com.android.apex.cts.shim.v2_legacy
+          # sets min_sdk_version "29" (system/apex/shim/build/
+          # Android.bp:515-530, apps: CtsShim + CtsShimPriv). It
+          # calls ShouldSupportSdkVersion(ctx, 29) on each payload
+          # dependency (apex.go:827). Module.ShouldSupportSdkVersion
+          # (java/base.go:2214-2229) reads MinSdkVersion(), which
+          # falls back to SdkVersion().ApiLevel when min_sdk_version
+          # is unset (base.go:799-804); the stubs set sdk_version
+          # "none" and no min_sdk_version, so the level is
+          # NoneApiLevel ("(no version)", isPreview=true,
+          # api_levels.go:248-252), which compares GREATER than
+          # final 29 (CompareTo: preview > final, api_levels.go:
+          # 195-203) — hence the "newer SDK((no version))" branch.
+          # Specified() is true for NoneApiLevel, so the error is
+          # NOT the "min_sdk_version is not specified" branch.
+          # WHY ONLY THESE TWO: v2_legacy is the ONLY shim apex in
+          # the synced tree that sets min_sdk_version (grep returns
+          # exactly line 526; system/apex/shim/Android.bp has
+          # none). Every other shim apex (v1, v2,
+          # v2_apk_in_apex_upgrades, v2_sdk_target_p,
+          # v2_unsigned_payload, v3, v2_add_apk_to_apex,
+          # v2_apk_in_apex_sdk_target_p) sets NO min_sdk_version,
+          # so the check returns early for them (apex.go:807-809).
+          # The variant name "android_common_apex29" is the apex
+          # variant keyed by that min_sdk_version 29.
+          # WHY NOW (leading explanation, not proven fact): the
+          # defect was latent since the #250 round (stubs carried
+          # sdk "none" + no min_sdk_version since Nov 28); every
+          # run #251–#290 aborted bootstrap BEFORE the apex
+          # min_sdk_version walk ran. #292 is the first run to
+          # reach ninja generation, so the walk ran and reported.
+          # Same phase-masking shape as every wave since #223.
+          # FIX: min_sdk_version: "29" on BOTH reported android_app
+          # stubs (CtsShim + CtsShimPriv) in
+          # build-lights/yuzora-stubs-Android.bp, between manifest:
+          # and sdk_version: (alphabetical). With it set,
+          # MinSdkVersion() returns final ApiLevel 29 and
+          # 29.GreaterThan(29) is false. sdk_version "none" /
+          # system_modules "none" / the framework-res template stay
+          # untouched. The value 29 is forced by the apex, not
+          # chosen. Blast radius is exactly the two reported
+          # modules.
+          # NOT FIXED (0 genuine errors): the other three CtsShim*
+          # stubs (CtsShimAddApkToApex, CtsShimPrivUpgrade,
+          # CtsShimTargetPSdk) — their apexes set no min_sdk_version
+          # (proven by the local-tree grep AND by zero errors for
+          # them in both runs); fec stays a filegroup (research-276
+          # §6 if reported); libprotobuf-java-full (host-only
+          # upstream; consumer is java_library_host).
+          # WATCH ITEMS: (1) the six cc_binary + host_supported:
+          # true stubs remain narrow-sense unproven until a run
+          # clears Soong generation; bundletool same status.
+          # (2) the Empty.java stubs carry no real protobuf/sysprop/
+          # aconfig classes — if a later run reaches javac,
+          # missing-symbol errors may surface; fix only if a raw
+          # log reports them.
+          # NO COMPACTION THIS ROUND: the workflow was 470,407 bytes
+          # (~41.6 KB margin); this block keeps it well under the
+          # 500 KB limit. The next compaction round, when needed,
+          # compacts the #251/#252/#253/#254 block onward the same
+          # way.
+          # CACHE NOTE (run #292): Restore is expected to miss
+          # (1s, sync ~9-12 min) and no Save step is expected —
+          # save-always still does not save (#292: Restore 1s
+          # MISS, sync 9m6s). Expect the same next run.
           # system/apex/tests + the two MTE test dirs (runs #75/#76/#77 fix — see the comment
           # block at the top of this step). system/apex/tests holds only host test cases +
           # testdata (see the comment block); the MTE dirs hold host tests referencing the same
