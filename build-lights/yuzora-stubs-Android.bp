@@ -274,8 +274,25 @@ cc_library_static {
 // on purpose (see the VTS helper stub above): the known
 // users are the two test modules, but an unknown user
 // elsewhere must not turn into a visibility error.
+// Run #290 fix: compile_dex: true on BOTH stubs. Run #290
+// reported "dependency test_framework-apexd does not provide
+// a dex jar" x4 (bootclasspath_fragment's hidden API check
+// reads EverythingStubDexJarPaths; the stubs library inherits
+// compile_dex from the sdk library, which was unset because
+// stubLibrariesCompiledForDex() is !sharedLibrary() and
+// shared_library defaults true, and plain java_library does
+// NOT default installable to true — so Module.compile's dex
+// gate was false on both inputs and no dex jar was produced.
+// See research-290-modules.md). compile_dex flows through
+// defaults: into each sdk library's dexProperties, and via
+// the shared dexProperties into the stubs library AND the
+// impl library (which the fragment's later boot-dex step
+// needs). Both stubs fixed, not just the reported one —
+// Soong reports a subset (#51/#52/#53 precedent); the
+// systemserver fragment is the same latent class.
 java_defaults {
     name: "framework-module-defaults",
+    compile_dex: true,
     defaults_visibility: [
         "//visibility:public",
     ],
@@ -283,6 +300,7 @@ java_defaults {
 
 java_defaults {
     name: "framework-system-server-module-defaults",
+    compile_dex: true,
     defaults_visibility: [
         "//visibility:public",
     ],
