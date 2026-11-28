@@ -527,11 +527,20 @@ java_library {
 // Runs #75/#76/#77 fix: "unsupportedappusage", referenced via `libs:` by
 // aconfig_storage_reader_java (build/make/tools/aconfig/aconfig_storage_read_api).
 // Upstream it is a java_library in frameworks/base (unsynced) — same stub form.
+// Runs #286 fix: sdk_version "core_current" (NOT "none") —
+// run #286 proved the "none" value breaks aconfig_storage_reader_java
+// (sdk "core_current", rank 0) via Soong's checkSdkLinkType
+// (rank 0 < rank 5). "core_platform" would NOT fix it (it maps to
+// rank 5); ONLY "core_current" gives rank 0. The consumer's other
+// libs (strict_mode_stub, aconfig_storage_stub) are real in-tree
+// modules, both sdk_version "core_current" — the stub must match
+// them. system_modules "none" removed with it (the sibling stubs
+// have no such line). java_library type kept (not load-bearing
+// for this check — the #284 nano/lite precedent).
 java_library {
   name: "unsupportedappusage",
   srcs: ["Empty.java"],
-  sdk_version: "none",
-  system_modules: "none",
+  sdk_version: "core_current",
   host_supported: true,
   target: { windows: { enabled: true } },
   visibility: [
