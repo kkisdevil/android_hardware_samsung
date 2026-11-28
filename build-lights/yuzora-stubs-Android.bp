@@ -404,11 +404,18 @@ java_library {
   ],
 }
 
+// Runs #284 fix: sdk_version "core_current" (NOT "none") —
+// upstream libprotobuf-java-lite is sdk_version "core_current"
+// (java_library_static); run #284 proved the "none" value breaks
+// timestats-proto, libaconfig_java_proto_lite and
+// libtombstone_proto_java (all sdk "current") via Soong's
+// checkSdkLinkType (rank 1 < rank 5). system_modules "none"
+// removed with it (upstream has no such line). java_library type
+// kept (not load-bearing for this check).
 java_library {
   name: "libprotobuf-java-lite",
   srcs: ["Empty.java"],
-  sdk_version: "none",
-  system_modules: "none",
+  sdk_version: "core_current",
   host_supported: true,
   target: { windows: { enabled: true } },
   visibility: [
@@ -1320,11 +1327,18 @@ java_library {
         "//visibility:public",
     ],
 }
+// Runs #284 fix: sdk_version "core_current" (NOT "none") —
+// upstream sysprop-library-stub-platform is sdk_version
+// "core_current" via sysprop-library-stub-defaults
+// (system/tools/sysprop/Android.bp); run #284 proved the "none"
+// value breaks the four *_public sysprop modules (core Java API)
+// via Soong's checkSdkLinkType (rank 0 < rank 5).
+// system_modules "none" removed with it (upstream has no such
+// line). java_library IS the upstream type.
 java_library {
     name: "sysprop-library-stub-platform",
     srcs: ["Empty.java"],
-    sdk_version: "none",
-    system_modules: "none",
+    sdk_version: "core_current",
     host_supported: true,
     target: { windows: { enabled: true } },
     visibility: [
