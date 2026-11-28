@@ -1373,292 +1373,23 @@ jobs:
           # file. Keep this file under 500 KB — check with wc -c
           # before upload. The next compaction round, when needed,
           # compacts the #247/#248/#249/#250 block onward the same way.
+          # COMPACTED 2026-11-29 (runs #283/#284 fix):
+          # the full comment block for runs #247/#248/#249/#250
+          # was removed from this file to stay under GitHub's
+          # 500 KB workflow limit (the file was 460,647 bytes;
+          # the removed prose was ~18 KB).
+          # NOTHING else changed: every prune/check/guard CODE line
+          # from that round is intact below and in the stub-check
+          # and guard sections. The full per-round narrative lives
+          # in the manifest doc blocks for that round and in the
+          # preserved cron_body history files. One-line pointer:
           # Runs #247/#248/#249/#250 fix: 6 stubs (1 prebuilt_etc + 5 android_app), no prunes.
-          # Runs #247 (46111439194, stubs push 5ef43a2, 15m02s, job
-          # 140875638384), #248 (46111675164, manifest push 963b035,
-          # 16m19s, job 140876359322), #249 (46112280539, README push
-          # c3a03b0, 13m01s, job 140878275463) and #250 (46112549333,
-          # manual dispatch ~11:02 IST on commit 2230bd6, 14m33s, job
-          # 140879093223) ALL FAILED at Soong ninja-file generation,
-          # on the SAME fix code (head 2230bd6 — the runs
-          # #243/#244/#245/#246 5-filegroup-stub fix, workflow
-          # f0428ed). Steps (#250): Restore 1s MISS, sync 10m20s,
-          # Prune 3s (passed), Build 59s FAILED (exit 1). #247/#248/
-          # #249 step durations were not recorded. Commit f0428ed
-          # (workflow push) got NO separate run: the runs list shows
-          # #247 = 5ef43a2 immediately followed by #248 = 963b035,
-          # consecutive run numbers leaving no slot for f0428ed;
-          # 963b035's parent is f0428ed, so f0428ed's workflow code
-          # was first exercised by #248 (likely one push — inference,
-          # not verified from the UI).
-          # THE #246 FIX HELD COMPLETELY: zero
-          # activity_manager_procstate_aidl / libpowermanager_aidl /
-          # com.android.apex.test.sharedlibs_generated.v1.
-          # libvX_prebuilt / v2.libvY_prebuilt /
-          # com.android.apex.vendor.foo genuine errors in #247, #248,
-          # #249 AND #250 — the FIRST prebuilt_apex-to-filegroup
-          # substitution is now PROVEN (no ApexTestCases /
-          # ApexServiceTestCases data: errors in any of the four runs;
-          # system/apex/apexd/Android.bp produces zero errors at
-          # all). The #242 fix HELD too (zero libvibrator_aidl /
-          # with_vintf genuine errors) and the #238 fix HELD (zero
-          # cts-dalvik-device-test-runner / py3-cmd / avbtool / fec
-          # genuine errors) and the #234 fix HELD (zero mke2fs_conf /
-          # current_android_jar / gcc.lib / gcc.lib32 / gcc.lib64 /
-          # gcc.sysroot genuine errors) and the #230 fix HELD (zero
-          # avb_testkey_rsa4096 genuine errors) and the #226 fix HELD
-          # (zero aosp_shared_system_image / libcompiler_rt /
-          # update_engine_sideload genuine errors).
-          # NEW FAILURE LAYER — the filegroup-srcs / property-dep
-          # phase, EIGHTH WAVE of the same phase as
-          # #230/#234/#238/#242/#246. Raw job logs (browser raw-log
-          # reads; only "error: ... depends on undefined module ..."
-          # lines counted, "#" echoes and "Or did you mean"
-          # excluded): #250 = 5 lines, all sample_prebuilt_file;
-          # #249 = 23 lines, all sample_prebuilt_file; #248 = 26
-          # lines (21 sample_prebuilt_file + 5 Cts*); #247 = 37 lines
-          # (23 sample_prebuilt_file + 14 Cts*). UNION: 6 distinct
-          # new modules, 91 genuine lines total — one is a
-          # prebuilts: edge of apex modules, five are apps: edges of
-          # apex modules, so the wave composition differs from the
-          # #246 wave, but the phase is the same. SUBSET VARIATION
-          # IS EXTREME THIS ROUND (37/26/23/5 lines on the same
-          # code): #248 is missing two sample_prebuilt_file lines
-          # present in #247/#249 (apex.apexd_test_v3,
-          # apex.apexd_test_erofs_no_inst_key) and most Cts* lines
-          # present in #247; #250 reports only the 4 apexer/testdata
-          # apexes + 1 apexd_testdata apex. #250 alone would have
-          # missed the Cts* family entirely — the union rule is what
-          # matters. The module graph is IDENTICAL across #247-#250
-          # (the 8fe304e to 963b035 manifest change is doc-only;
-          # #247's old workflow differs from f0428ed only in the new
-          # stubs' dummy creation/checks, which do not affect
-          # Soong's module graph).
-          #   error: system/apex/apexer/testdata/Android.bp:32:1:
-          #   "com.android.example.apex" depends on undefined module
-          #   "sample_prebuilt_file" (also :43 -legacy, :54
-          #   -logging_parent, :66 -overridden_package_name; and
-          #   19 apexd_testdata apexes, e.g. apex.apexd_test_f2fs
-          #   :272 — see research-250-modules.md for the full list).
-          #   error: system/apex/shim/build/Android.bp:92:1:
-          #   "com.android.apex.cts.shim.v2" depends on undefined
-          #   module "CtsShim" (also "CtsShimPriv" at the same line;
-          #   .v3 :76, .v2_legacy :514, .v2_unsigned_payload :133,
-          #   .v2_sdk_target_p :539 report the same pair).
-          #   error: system/apex/shim/build/Android.bp:603:1:
-          #   "com.android.apex.cts.shim.v2_apk_in_apex_upgrades"
-          #   depends on undefined module "CtsShimPrivUpgrade".
-          #   error: system/apex/shim/build/Android.bp:652:1:
-          #   "com.android.apex.cts.shim.v2_add_apk_to_apex" depends
-          #   on undefined module "CtsShimAddApkToApex".
-          #   error: system/apex/shim/build/Android.bp:556:1:
-          #   "com.android.apex.cts.shim.v2_apk_in_apex_sdk_target_p"
-          #   depends on undefined module "CtsShimTargetPSdk".
-          # The "libcharger_sysprop" lines are a CONFIRMED PHANTOM
-          # again: zero genuine errors in #247-#250 (only "#"
-          # comment lines). Same class as #152/#161/#174/#177/#182/
-          # #186/#194/#198/#202/#206/#210/#214/#218/#222/#226/#230/
-          # #234/#238/#242/#246.
-          # MECHANISM — PHASE MASKING, eighth wave: all six modules
-          # are undefined-module errors at Soong ninja-file
-          # generation — the same phase as #230/#234/#238/#242/#246,
-          # resolving LATER than the filesystem Deps phase. The #246
-          # wave and this wave never co-occur in one run's genuine
-          # set (no run reports both the #246 five and the Cts*
-          # five — #247/#248 report the Cts* family, #249/#250 do
-          # not, and none reports the #246 five).
-          # ROOT CAUSE 1 — sample_prebuilt_file: upstream it is a
-          # prebuilt_etc in system/apex/tests/Android.bp
-          # (LineageOS lineage-22.2, real lines 119-122, verified by
-          # git clone of platform/system/apex: name + src
-          # "testdata/sample_prebuilt_file" only — no installable:,
-          # no apex_available:). The src file itself is EMPTY
-          # (verified: apexer/testdata/sample_prebuilt_file is 0
-          # bytes). The project platform/system/apex IS synced, but
-          # the workflow prunes system/apex/tests whole (runs
-          # #75/#76/#77 fix) — a SELF-INFLICTED prune; un-pruning is
-          # not viable (the dir holds the 84-error host-test/
-          # tradefed family). Consumers: apex modules via prebuilts:
-          # ["sample_prebuilt_file"] — 4 in system/apex/apexer/
-          # testdata/Android.bp (com.android.example.apex :32,
-          # -legacy :43, -logging_parent :54,
-          # -overridden_package_name :66) and 19 in system/apex/
-          # apexd/apexd_testdata/Android.bp (:50-:425, incl.
-          # apex.apexd_test_f2fs :272). The apexd_testdata dir must
-          # NOT be pruned (run #58: system/apex/apexd/Android.bp
-          # references its modules in srcs:). Dep closure: the ONLY
-          # undefined dep of these apex modules is
-          # sample_prebuilt_file — their other properties resolve
-          # in-tree (manifest.json present in each dir,
-          # file_contexts ":apex.test-file_contexts" resolves,
-          # apex_key + certificate modules defined in the same
-          # testdata files). Note the #246 DEP-CLOSURE PROOF covered
-          # the data: edges of ApexTestCases / ApexServiceTestCases;
-          # this wave is prebuilts: edges — a different property,
-          # same files.
-          # ROOT CAUSES 2-6 — CtsShim, CtsShimPriv,
-          # CtsShimPrivUpgrade, CtsShimAddApkToApex,
-          # CtsShimTargetPSdk: upstream all five are android_app in
-          # unsynced platform/frameworks/base
-          # (packages/CtsShim/build/Android.bp, LineageOS
-          # lineage-22.2, verified in the local los-base2 clone:
-          # CtsShimPrivUpgrade :30, CtsShimPriv :72,
-          # CtsShimTargetPSdk :139, CtsShim :158,
-          # CtsShimAddApkToApex :185; all sdk_version "current").
-          # The AOSP platform/cts clone for the r32 tag failed
-          # (/tmp tmpfs filled at 512 MB during the fetch — cleaned
-          # after; the frameworks/base clone is the authoritative
-          # source). Consumers: apex modules in system/apex/shim/
-          # build/Android.bp via apps: [...] —
-          # com.android.apex.cts.shim.v2 (:92), .v3 (:76),
-          # .v2_legacy (:514), .v2_unsigned_payload (:133),
-          # .v2_sdk_target_p (:539), .v2_apk_in_apex_upgrades
-          # (:603), .v2_add_apk_to_apex (:652),
-          # .v2_apk_in_apex_sdk_target_p (:556). Exhaustive check
-          # of the file: the 5 reported names are the ONLY apps:
-          # references in system/apex/shim/build/Android.bp. Dep
-          # closure: the ONLY undefined deps of the shim apexes are
-          # the 5 apps: modules — their other properties resolve
-          # in-tree (prebuilts: ["hash_of_dev_null"] is defined in
-          # the same file, manifest / file_contexts / key are
-          # in-dir). CtsShimPrivUpgradeWrongSHA exists in the same
-          # upstream file but is referenced by NOTHING in the synced
-          # tree (no apex_available, no consumer) — watch only.
-          # FIX — STUB all six in yuzora-stubs/Android.bp, public
-          # visibility, same precedent as the #230/#234/#238/#242/
-          # #246 stubs. sample_prebuilt_file as prebuilt_etc, srcs
-          # ["sample_prebuilt_file"] — the stub type MATCHES the
-          # upstream type exactly (name + src only), and upstream
-          # builds with exactly that shape, so the prebuilts: edge
-          # does not require apex_available. Its dummy src is an
-          # EMPTY file created by the prune step — exactly
-          # upstream's own empty file (test -f, NOT test -s, same
-          # as empty-api.txt). The 5 Cts* modules as android_app,
-          # mirroring the PROVEN framework-res template (#96/#97/#98:
-          # srcs ["Empty.java"], manifest "AndroidManifest.xml" —
-          # the dummy already created by the prune step, reused, no
-          # new file — sdk_version "none", system_modules "none",
-          # use_resource_processor false) PLUS apex_available
-          # copied verbatim from upstream for each module (the apex
-          # apps: edge is the one edge class where the availability
-          # list may be consulted — mirroring upstream removes the
-          # risk either way; the list names only apex modules
-          # defined in the synced shim/build/Android.bp, plus the
-          # built-in //apex_available:platform). Deliberate
-          # deviations from upstream, recorded: no privileged: flag,
-          # no real manifests, no jni_libs / uses_libs / srcs,
-          # sdk_version "none" instead of "current" (the proven stub
-          # form — "current" would demand the SDK variant machinery
-          # for a stub that never builds). The shim apexes never
-          # build for the lights target; only the NAMES + the
-          # android_app type must exist for Soong's apps: edge at
-          # ninja generation. Honest limit: the android_app-stub-
-          # for-apex-apps: substitution is unproven in the narrow
-          # sense (framework-res proves android_app stubs parse; no
-          # prior round stubbed an apex apps: dep) — this run proves
-          # it, same honest-limit form as the #246 prebuilt_apex
-          # substitution, which this round PROVED. The prune-step
-          # check and the pre-build guard both verify the new stubs,
-          # their types, and the dummy file. No sdk_version on the
-          # prebuilt_etc stub (prebuilt_etc takes none in this
-          # shape); no new projects (still 32); no prunes.
-          # PRUNE ALTERNATIVES CONSIDERED AND REJECTED (recorded):
-          # un-prune system/apex/tests (re-admits the 84-error
-          # host-test/tradefed family); prune system/apex/apexer/
-          # testdata whole (fixes only 4 of the sample_prebuilt_file
-          # lines — the 19 apexd_testdata lines remain; apexd_
-          # testdata must NOT be pruned, run #58); prune system/
-          # apex/shim/build whole (the file also defines
-          # hash_of_dev_null + keys used by KEPT modules; breaks
-          # stub precedent for test-module consumers); preemptively
-          # stub CtsShimPrivUpgradeWrongSHA (referenced by nothing
-          # in the synced tree; never reported — stub only what a
-          # raw log reports); sync platform/frameworks/base
-          # (FORBIDDEN); ALLOW_MISSING_DEPENDENCIES (FORBIDDEN).
-          # WATCH ITEMS (not implemented): (1) if a future round
-          # fails PAST Soong at compile/link and the trace shows a
-          # shim apex actually building, the Cts* stub srcs /
-          # manifests must become real (real manifests, jni
-          # libshim_jni, the AddApkToApex java src). (2)
-          # CtsShimPrivUpgradeWrongSHA: watch only. (3) carried:
-          # the libvibrator_aidl watch items from #242 (real AIDL if
-          # libvibrator builds; <system/audio.h> include from the
-          # bare #135 libaudio_system_headers stub); the
-          # libpowermanager / libactivitymanager_aidl fallbacks from
-          # #246; the sharedlibs siblings + other vendorapex
-          # siblings (watch only). (4) if a future round fails past
-          # Soong at compile/link with the Rust toolchain actually
-          # running, dummy gcc filegroup contents may need to become
-          # real libgcc/sysroot files (carried from #238).
-          # NOT STUBBED (never reported in any raw log, runs #6–
-          # #250 — do NOT stub unless a raw log reports one):
-          # CtsShimPrivUpgradeWrongSHA (in the same upstream file,
-          # referenced by nothing in the synced tree);
-          # com.android.apex.test.sharedlibs_secondary_generated.v1.
-          # libvZ_prebuilt + the bar/foo/baz/pony .v1/.v2
-          # .libvX/.libvY/.libvZ_prebuilt family (referenced only by
-          # sharedlibs_host_tests in the pruned system/apex/tests);
-          # the other vendorapex siblings (.bar, .foo.v2,
-          # .foo.v2_with_requireNativeLibs, .foo.apex.all.ready,
-          # .foo.v1/v2_with_service, .foo.v2_with_wrong_vndk_version,
-          # .bar.v2_with_vintf, test.bad1/bad2/good1.com.android.
-          # hardware.wifi, .foo.bootstrap); libactivity_manager_
-          # procstate_aidl-cpp (cc_library in unsynced
-          # frameworks/base, consumes the same filegroup); pyfakefs
-          # (a libs: dep of both ci tests, no definition anywhere,
-          # yet never reported — python libs: edges do not surface);
-          # conv_apex_manifest, apex_compression_tool, deapexer,
-          # soong_zip, com.android.example.apex (data deps of
-          # apex_compression_test, never reported);
-          # cts-dalvik-host-test-runner (only host_required by
-          # CtsJdwpTestCases, never referenced by any aidl module);
-          # bundletool (tools: list, no definition, never
-          # reported); stdlib_prebuilts (resolves in-tree),
-          # android.hardware.common-V2-ndk, libnativebridge,
-          # libgoogle-benchmark (ALREADY stubbed as
-          # cc_library_static — a different module from -main),
-          # libcharger_sysprop (phantom), android.hardware.
-          # fastboot@1.0, android.hardware.boot@1.2,
-          # libLibGuiProperties, libcom.android.sysprop.apex,
-          # libkeymaster_messages, libkeymaster3device,
-          # android.hardware.keymaster@3.0, libactivitymanager_aidl,
-          # libbatterystats_aidl, libpower, avf_build_flags_cc
-          # (ALREADY stubbed as cc_defaults). REMOVED from the
-          # never-reported list this round:
-          # sample_prebuilt_file + CtsShim + CtsShimPriv +
-          # CtsShimPrivUpgrade + CtsShimAddApkToApex +
-          # CtsShimTargetPSdk (reported in #247–#250, now stubbed).
-          # libjnigraphics was reported in #224–#227 (via
-          # aosp_shared_system_image) but is NOT stubbed — covered
-          # by the #226 disable. android.hidl.base@1.0_hal was
-          # reported in #228 but is NOT stubbed — covered by the
-          # c2hal/test prune.
-          # FIRST-EVER reported: the first prebuilt_etc stub
-          # (sample_prebuilt_file — the first stub whose type matches
-          # an upstream prebuilt_etc, and the first stub for an apex
-          # prebuilts: edge); the first android_app stubs consumed
-          # via an apex apps: edge (5 Cts* modules); the first round
-          # where the union came from FOUR sibling runs with wildly
-          # different line counts (37/26/23/5) on the same code; the
-          # first apex_available lists copied onto stubs; the first
-          # stub round with a self-inflicted prune as the root cause
-          # for TWO different pruned/unsynced sources in one wave
-          # (pruned system/apex/tests + unsynced frameworks/base).
-          # WORKFLOW COMPACTION THIS ROUND: the #195–#226 comment
-          # blocks (lines 1331–3079 of the pre-fix file, 108,782
-          # bytes, pure prose, zero code lines) were replaced by a
-          # pointer block, same as the #234 round did for #165–#194.
-          # The #227–#246 blocks stay intact; the full narrative
-          # lives in the manifest doc blocks and the preserved
-          # cron_body history files.
-          # CACHE NOTE (runs #247/#248/#249/#250): Restore is
-          # expected to miss (1s, sync ~10 min) and no Save step is
-          # expected — save-always still does not save (#250:
-          # Restore 1s MISS, sync 10m20s; no "Cache saved" line;
-          # Post Restore step 0s with no expandable content); the
-          # separate restore+save steps need his word (see the
-          # manifest). Expect Restore to miss and sync ~10 min on
-          # the next run too.
+          # SIZE LIMIT (runs #187-#190): a workflow file over 500 KB
+          # fails EVERY run at startup; stubs live in the static
+          # file build-lights/yuzora-stubs-Android.bp, not in this
+          # file. Keep this file under 500 KB — check with wc -c
+          # before upload. The next compaction round, when needed,
+          # compacts the #251/#252/#253/#254 block onward the same way.
           # Runs #251/#252/#253/#254 fix: 2 stubs (1 apex_key + 1 android_app_certificate), 4 dummy files, no prunes.
           # Runs #251 (46118202651, stubs push 813be43, 13m25s, job
           # 140896638449), #252 (46118430819, manifest push 06e3909,
@@ -3687,6 +3418,68 @@ jobs:
           # (0s, sync ~12 min) and no Save step is expected —
           # save-always still does not save (#282: Restore 0s
           # MISS, sync 12m20s). Expect the same next run.
+          # Run #284 fix: lite + sysprop-stub sdk core_current. No new stubs, no prunes, no new projects (still 32).
+          # Run #284 (46169923667, manual dispatch ~22:50 IST
+          # 2026-11-28 on commit efb7a41 — the #282 fix, job
+          # 141055804063) FAILED at Soong bootstrap, 16m22s.
+          # Steps: Restore 0s MISS, Init + sync 12m25s passed,
+          # Prune 3s passed, Build 1m4s FAILED (exit 1). Whole raw
+          # log (6,779 lines) has EXACTLY 9 genuine error: lines,
+          # all 17:36:34Z, one class: SDK link type. The #282 fix
+          # HELD: zero avbtool / cfi_blocklist / nano errors; zero
+          # genuine "undefined module" / "missing output file" /
+          # "fec" / "not a host tool provider". Sibling #283 died
+          # in Prune on its own stale check ("stub avbtool is not
+          # a filegroup" — old workflow + new stubs); it never
+          # reached Soong and adds nothing to the union.
+          # The 9 errors (7 distinct; libaconfig_java_proto_lite
+          # and libtombstone_proto_java each duplicated): 5x
+          # libprotobuf-java-lite (timestats-proto,
+          # libaconfig_java_proto_lite x2, libtombstone_proto_java
+          # x2) and 4x sysprop-library-stub-platform
+          # (com.android.sysprop.apex_public,
+          # SurfaceFlingerProperties_public, charger_sysprop_public,
+          # LibGuiProperties_public). Consumers compile against
+          # Android API (sdk "current") / core Java API
+          # (core_current); both stubs were sdk "none" (private
+          # API, rank 5).
+          # MECHANISMS (proven in research-284-modules.md):
+          # checkSdkLinkType (java/base.go) forbids a dep with rank
+          # > the consumer's rank (javaCore 0 < javaSdk 1 <
+          # javaSystem 2 < javaModule 3 < javaSystemServer 4 <
+          # javaPlatform 5). Upstream lite is sdk_version
+          # "core_current" (external/protobuf, java_library_static);
+          # upstream sysprop-library-stub-platform is sdk_version
+          # "core_current" via sysprop-library-stub-defaults
+          # (system/tools/sysprop/Android.bp). Both consumers were
+          # verified live at LineageOS lineage-22.2.
+          # FIXES: (1) lite stub: sdk_version "none" ->
+          # "core_current", system_modules "none" removed;
+          # java_library type kept (not load-bearing for this
+          # check — the nano precedent). (2) sysprop stub: same
+          # two-line change; java_library IS the upstream type.
+          # NOT FIXED (0 genuine errors): libprotobuf-java-full
+          # (host-only upstream; consumer is java_library_host);
+          # fec stays a filegroup (research-276 §6 if reported).
+          # PHANTOM CORRECTION: the first UI-log read of #284
+          # invented ninja genc++_headers / visibility errors
+          # (IManager.h, Light.o) — NONE occur in either raw log.
+          # Raw logs are authoritative; UI summaries invent lines.
+          # WATCH ITEMS: (1) the six cc_binary + host_supported:
+          # true stubs remain narrow-sense unproven until a run
+          # clears Soong generation; bundletool same status.
+          # (2) the Empty.java stubs carry no real protobuf/sysprop
+          # classes — if a later run reaches javac, missing-symbol
+          # errors may surface; fix only if a raw log reports them.
+          # COMPACTION THIS ROUND: the #247/#248/#249/#250 comment
+          # block (286 lines, ~18 KB) is compacted to a one-line
+          # pointer above (same form as the #234/#250/#270
+          # compactions). The next compaction round, when needed,
+          # compacts the #251/#252/#253/#254 block onward the same way.
+          # CACHE NOTE (run #284): Restore is expected to miss
+          # (0s, sync ~12 min) and no Save step is expected —
+          # save-always still does not save (#284: Restore 0s
+          # MISS, sync 12m25s). Expect the same next run.
           # system/apex/tests + the two MTE test dirs (runs #75/#76/#77 fix — see the comment
           # block at the top of this step). system/apex/tests holds only host test cases +
           # testdata (see the comment block); the MTE dirs hold host tests referencing the same
