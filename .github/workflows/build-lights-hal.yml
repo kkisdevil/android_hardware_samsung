@@ -3558,6 +3558,108 @@ jobs:
           # (0s, sync ~12 min) and no Save step is expected —
           # save-always still does not save (#286: Restore 0s
           # MISS, sync 11m26s). Expect the same next run.
+          # Run #288 fix: py3-cmd -> python_binary_host; 9 python
+          # stubs get distinct dummy .py files; mkdir
+          # external/protobuf/src. No new stubs, no prunes, no new
+          # projects (still 32).
+          # Run #288 (46184575875, manual dispatch ~01:35 IST
+          # 2026-11-29 on commit c15a06e — the #286 fix, job
+          # 141101485204) FAILED at Soong bootstrap, 17m29s.
+          # Steps: Restore 0s MISS, Init + sync passed, Prune
+          # passed, Build 43s FAILED (exit 1). Whole raw log
+          # (1,098 lines) has EXACTLY SIX genuine error: lines,
+          # all 2026-11-28T20:23:17Z, THREE classes. The #286 fix
+          # HELD: zero unsupportedappusage / SDK-link errors;
+          # zero genuine "undefined module" / "missing output
+          # file" / "fec" lines. Sibling #287 (46184201986, auto,
+          # stubs push e58c6d5, OLD workflow) showed only THREE
+          # genuine errors: the same py3-cmd x2 and the same
+          # soong-metrics-proto-py x1 (no zip-collision lines —
+          # Soong reports a different subset every run; fix the
+          # UNION). The union across both runs is these SIX lines.
+          # (1) "py3-cmd" is not a host tool provider x2:
+          # error: build/soong/genrule/Android.bp:63:1: module
+          # "nsjail_genrule_test_gen_with_nsjail": "py3-cmd" is not
+          # a host tool provider (and :58:1, ..._without_nsjail).
+          # MECHANISM (proven in research-288-modules.md):
+          # a genrule tools: edge hard-requires a host binary
+          # (genrule.go:394); our py3-cmd stub was a filegroup
+          # (#235 round). py3-cmd is the prebuilt Python 3
+          # interpreter — python_binary_host, same conversion as
+          # avbtool #282 (identical error class). Its upstream
+          # definition was NOT located after bounded search; the
+          # conversion is forced by the error + the tool's nature
+          # + the avbtool precedent. A python_binary_host also
+          # still satisfies the data: [":py3-cmd"] edges in
+          # build/make/ci (it produces an output file).
+          # (2) soong-metrics-proto-py: source path
+          # "external/protobuf/src" does not exist x1:
+          # error: build/soong/ui/metrics/metrics_proto/
+          # Android.bp:1:1: module "soong-metrics-proto-py"
+          # variant "linux_glibc_x86_64_PY3": source path
+          # "external/protobuf/src" does not exist. The module
+          # is REAL; its proto include_dirs points at unsynced
+          # external/protobuf (paths.go:1374 existence check).
+          # metrics.proto imports NOTHING from it, so creating
+          # the empty dir satisfies generation AND protoc.
+          # Pruning metrics_proto was rejected: its only
+          # referencers are build_test_suites[_lib] in
+          # build/make/ci, which would then fail too.
+          # (3) zip "empty.py" collisions x3:
+          # error: build/soong/bloaty/Android.bp:19:1: module
+          # "bloaty_merger_test": found two files to be placed at
+          # the same location within zip "empty.py". First file:
+          # in module bloaty_merger_test at path
+          # "yuzora-stubs/empty.py". Second file: in module
+          # pyfakefs at path "yuzora-stubs/empty.py". (And the
+          # same for tool_event_logger[_test] vs
+          # libprotobuf-python, :33:1 and :46:1.)
+          # MECHANISM (proven in research-288-modules.md):
+          # Soong maps every python src to a zip dest by basename
+          # (python.go genModulePathMappings) and errors when two
+          # python-lib deps of one top module share a dest
+          # (checkForDuplicateOutputPath). The "First file: in
+          # module X" attribution is MISLEADING — it prints the
+          # TOP module's name, not the first file's owner; the
+          # real pairs are two STUB libs in the closure
+          # (libprotobuf-python vs pyfakefs — bloaty_merger_test
+          # has a .proto src, which auto-adds libprotobuf-python
+          # per python.go:350-352; asuite_cc_client vs
+          # libprotobuf-python for tool_event_logger[_test]).
+          # NINE python stubs shared the one empty.py dummy, so
+          # ANY top module pulling two of them collides (a LATENT
+          # pair is already visible: build_test_suites_test in
+          # build/make/ci pulls pyfakefs + libprotobuf-python).
+          # FIX: (1) py3-cmd filegroup -> python_binary_host
+          # (main "py3-cmd.py", srcs ["py3-cmd.py"]); prune step
+          # creates py3-cmd.py and drops the old py3-cmd text
+          # dummy; py3-cmd drops out of both filegroup-type
+          # loops; guard drops the old py3-cmd dummy, gains a
+          # py3-cmd.py test -f. Name-presence loops unchanged.
+          # (2) Nine python stubs: srcs ["empty.py"] ->
+          # ["<module>.py"]; prune step creates the nine dummies
+          # + guards each; empty.py creation + guard REMOVED.
+          # (3) mkdir -p external/protobuf/src in the prune step
+          # + test -d guard (prune + pre-build guard).
+          # NOT FIXED (0 genuine errors): fec stays a filegroup
+          # (research-276 §6 if reported); libprotobuf-java-full
+          # (host-only upstream; consumer is java_library_host).
+          # WATCH ITEMS: (1) the six cc_binary + host_supported:
+          # true stubs remain narrow-sense unproven until a run
+          # clears Soong generation; bundletool same status.
+          # (2) the Empty.java stubs carry no real protobuf/sysprop/
+          # aconfig classes — if a later run reaches javac,
+          # missing-symbol errors may surface; fix only if a raw
+          # log reports them.
+          # NO COMPACTION THIS ROUND: the workflow was 452,436 bytes
+          # (~60 KB margin); this block + the new dummy/guard lines
+          # keep it well under the 500 KB limit. The next compaction
+          # round, when needed, compacts the #251/#252/#253/#254
+          # block onward the same way.
+          # CACHE NOTE (run #288): Restore is expected to miss
+          # (0s, sync ~12 min) and no Save step is expected —
+          # save-always still does not save (#288: Restore 0s
+          # MISS). Expect the same next run.
           # system/apex/tests + the two MTE test dirs (runs #75/#76/#77 fix — see the comment
           # block at the top of this step). system/apex/tests holds only host test cases +
           # testdata (see the comment block); the MTE dirs hold host tests referencing the same
@@ -4025,12 +4127,46 @@ jobs:
           printf '// Stub source — see the runs #62/#63/#64 comment above.\npackage yuzora.stubs;\npublic class Empty {\n}\n' > yuzora-stubs/Empty.java
           test -f yuzora-stubs/Empty.java \
             || { echo "::error::stub source missing after creation: yuzora-stubs/Empty.java"; exit 1; }
-          # Dummy source for the runs #99/#100/#101 python stubs
-          # above: Soong requires Srcs non-empty for python_library /
-          # python_library_host - a comment-only .py file is valid.
-          printf '# Stub source - see the runs #99/#100/#101 comment above.\n' > yuzora-stubs/empty.py
-          test -f yuzora-stubs/empty.py \
-            || { echo "::error::stub source missing after creation: yuzora-stubs/empty.py"; exit 1; }
+          # Run #288 fix: one DISTINCT dummy .py per python stub
+          # (replaces the shared empty.py - see the stubs-file
+          # comment). Soong's python packaging maps every src to a
+          # zip dest by basename, so two stubs sharing empty.py
+          # collide whenever one top module pulls both into its
+          # transitive python-lib closure (run #288: bloaty_merger_
+          # test vs pyfakefs, tool_event_logger[_test] vs
+          # libprotobuf-python). Comment-only .py files are valid;
+          # Soong requires Srcs non-empty for python_library /
+          # python_library_host.
+          printf '# Stub source - see the run #288 comment above.\n' > yuzora-stubs/libprotobuf-python.py
+          test -f yuzora-stubs/libprotobuf-python.py || { echo "::error::stub source missing after creation: yuzora-stubs/libprotobuf-python.py"; exit 1; }
+          printf '# Stub source - see the run #288 comment above.\n' > yuzora-stubs/fsverity_digests_proto_python.py
+          test -f yuzora-stubs/fsverity_digests_proto_python.py || { echo "::error::stub source missing after creation: yuzora-stubs/fsverity_digests_proto_python.py"; exit 1; }
+          printf '# Stub source - see the run #288 comment above.\n' > yuzora-stubs/typing_extensions.py
+          test -f yuzora-stubs/typing_extensions.py || { echo "::error::stub source missing after creation: yuzora-stubs/typing_extensions.py"; exit 1; }
+          printf '# Stub source - see the run #288 comment above.\n' > yuzora-stubs/pyfakefs.py
+          test -f yuzora-stubs/pyfakefs.py || { echo "::error::stub source missing after creation: yuzora-stubs/pyfakefs.py"; exit 1; }
+          printf '# Stub source - see the run #288 comment above.\n' > yuzora-stubs/asuite_cc_client.py
+          test -f yuzora-stubs/asuite_cc_client.py || { echo "::error::stub source missing after creation: yuzora-stubs/asuite_cc_client.py"; exit 1; }
+          printf '# Stub source - see the run #288 comment above.\n' > yuzora-stubs/watchdog.py
+          test -f yuzora-stubs/watchdog.py || { echo "::error::stub source missing after creation: yuzora-stubs/watchdog.py"; exit 1; }
+          printf '# Stub source - see the run #288 comment above.\n' > yuzora-stubs/update_payload.py
+          test -f yuzora-stubs/update_payload.py || { echo "::error::stub source missing after creation: yuzora-stubs/update_payload.py"; exit 1; }
+          printf '# Stub source - see the run #288 comment above.\n' > yuzora-stubs/care_map_proto_py.py
+          test -f yuzora-stubs/care_map_proto_py.py || { echo "::error::stub source missing after creation: yuzora-stubs/care_map_proto_py.py"; exit 1; }
+          printf '# Stub source - see the run #288 comment above.\n' > yuzora-stubs/libavbtool.py
+          test -f yuzora-stubs/libavbtool.py || { echo "::error::stub source missing after creation: yuzora-stubs/libavbtool.py"; exit 1; }
+          # Run #288 fix: soong-metrics-proto-py (real module,
+          # build/soong/ui/metrics/metrics_proto) declares proto
+          # include_dirs ["external/protobuf/src"]; external/
+          # protobuf is NOT synced, so the dir does not exist and
+          # Soong fails generation ("source path ... does not
+          # exist", android/paths.go:1374). Create the empty dir -
+          # metrics.proto imports nothing from it, so protoc needs
+          # nothing there. Pruning metrics_proto was rejected: its
+          # only referencers are build_test_suites[_lib] in
+          # build/make/ci, which would then fail too.
+          mkdir -p external/protobuf/src
+          test -d external/protobuf/src || { echo "::error::stub source missing after creation: external/protobuf/src"; exit 1; }
           # Dummy source for the runs #131/#132/#133/#134 aidl_library stub
           # above: an aidl_library needs at least one .aidl source, and the
           # path must match the declared package. liblogd is never compiled
@@ -4130,10 +4266,10 @@ jobs:
           # this workflow (manifest ET.parse check).
           python3 -c "import zipfile; zipfile.ZipFile('yuzora-stubs/cts-dalvik-device-test-runner.jar', 'w').close()" || { echo "::error::stub source creation failed: yuzora-stubs/cts-dalvik-device-test-runner.jar"; exit 1; }
           test -f yuzora-stubs/cts-dalvik-device-test-runner.jar || { echo "::error::stub source missing after creation: yuzora-stubs/cts-dalvik-device-test-runner.jar"; exit 1; }
-          cat > yuzora-stubs/py3-cmd <<'EOF'
-          NOT A REAL FILE - dummy source for the py3-cmd filegroup stub (runs #235/#236/#237/#238 fix).
-          EOF
-          test -f yuzora-stubs/py3-cmd || { echo "::error::stub source missing after creation: yuzora-stubs/py3-cmd"; exit 1; }
+          # Run #288 fix: py3-cmd is now a python_binary_host;
+          # its dummy is py3-cmd.py (same main() as avbtool.py).
+          printf 'def main():\n    return 0\n\n\nif __name__ == "__main__":\n    main()\n' > yuzora-stubs/py3-cmd.py || { echo "::error::stub source creation failed: yuzora-stubs/py3-cmd.py"; exit 1; }
+          test -f yuzora-stubs/py3-cmd.py || { echo "::error::stub source missing after creation: yuzora-stubs/py3-cmd.py"; exit 1; }
           # Run #282 fix: avbtool is now a python_binary_host;
           # its dummy is avbtool.py (same main() as mkbootimg.py).
           printf 'def main():\n    return 0\n\n\nif __name__ == "__main__":\n    main()\n' > yuzora-stubs/avbtool.py || { echo "::error::stub source creation failed: yuzora-stubs/avbtool.py"; exit 1; }
@@ -5002,7 +5138,9 @@ jobs:
           # when the producer dies of SIGPIPE, run #208).
           # Run #282 fix: avbtool left the filegroup set
           # (now a python_binary_host) — dropped from this loop.
-          for stub in cts-dalvik-device-test-runner py3-cmd fec; do
+          # Run #288 fix: py3-cmd left the filegroup set too
+          # (now a python_binary_host) — dropped from this loop.
+          for stub in cts-dalvik-device-test-runner fec; do
             { grep -A1 'filegroup {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::stub $stub is not a filegroup"; exit 1; }
           done
           echo "runs #235/#236/#237/#238 stubs created: 4 filegroup stubs (cts-dalvik-device-test-runner + py3-cmd + avbtool + fec); no prunes this round."
@@ -5420,7 +5558,10 @@ jobs:
           # time. Run #282 fix: avbtool left the filegroup set —
           # its dummy is avbtool.py (guarded separately), so the
           # old `avbtool` file is dropped from this loop.
-          for f in yuzora-stubs/cts-dalvik-device-test-runner.jar yuzora-stubs/py3-cmd yuzora-stubs/fec; do
+          # Run #288 fix: py3-cmd left the filegroup set too —
+          # its dummy is py3-cmd.py (guarded separately), so the
+          # old `py3-cmd` file is dropped from this loop.
+          for f in yuzora-stubs/cts-dalvik-device-test-runner.jar yuzora-stubs/fec; do
             test -f "$f" || { echo "::error::pre-build guard: stub source missing at build time: $f"; exit 1; }
           done
           # Runs #235/#236/#237/#238 fix: the cts-dalvik jar dummy
@@ -5474,6 +5615,8 @@ jobs:
           test -f yuzora-stubs/mkbootimg.py || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/mkbootimg.py"; exit 1; }
           # Run #282 fix: avbtool.py must exist at build time.
           test -f yuzora-stubs/avbtool.py || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/avbtool.py"; exit 1; }
+          # Run #288 fix: py3-cmd.py must exist at build time.
+          test -f yuzora-stubs/py3-cmd.py || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/py3-cmd.py"; exit 1; }
           test -f yuzora-stubs/sefcontext_compile.c || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/sefcontext_compile.c"; exit 1; }
           # Runs #274/#275/#276/#277 fix: the dummy main
           # files must exist at build time.
@@ -5488,6 +5631,10 @@ jobs:
           # Run #282 fix: the CFI blocklist must exist at build
           # time (test -f, NOT test -s: empty by design).
           test -f external/compiler-rt/lib/cfi/cfi_blocklist.txt || { echo "::error::pre-build guard: stub source missing at build time: external/compiler-rt/lib/cfi/cfi_blocklist.txt"; exit 1; }
+          # Run #288 fix: the external/protobuf/src dir (created
+          # by the prune step for soong-metrics-proto-py's proto
+          # include_dirs) must exist at build time.
+          test -d external/protobuf/src || { echo "::error::pre-build guard: stub source missing at build time: external/protobuf/src"; exit 1; }
           if [ -d system/tools/hidl/test ]; then
             echo "::error::pre-build guard: system/tools/hidl/test present at build time"
             exit 1
@@ -5541,7 +5688,12 @@ jobs:
           # Run #84 fix: the new stubs must be present and the 5 pruned test dirs absent at build time.
           test -f yuzora-stubs/empty-api.txt || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/empty-api.txt"; exit 1; }
           test -f yuzora-stubs/lib.rs || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/lib.rs"; exit 1; }
-          test -f yuzora-stubs/empty.py || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/empty.py"; exit 1; }
+          # Run #288 fix: the 9 per-module python dummy
+          # sources must exist at build time (the shared empty.py
+          # is retired - no stub references it anymore).
+          for f in yuzora-stubs/libprotobuf-python.py yuzora-stubs/fsverity_digests_proto_python.py yuzora-stubs/typing_extensions.py yuzora-stubs/pyfakefs.py yuzora-stubs/asuite_cc_client.py yuzora-stubs/watchdog.py yuzora-stubs/update_payload.py yuzora-stubs/care_map_proto_py.py yuzora-stubs/libavbtool.py; do
+            test -f "$f" || { echo "::error::pre-build guard: stub source missing at build time: $f"; exit 1; }
+          done
           test -f yuzora-stubs/android/os/logcat/ILogcatManagerService.aidl || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/android/os/logcat/ILogcatManagerService.aidl"; exit 1; }
           test -f yuzora-stubs/AndroidManifest.xml || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/AndroidManifest.xml"; exit 1; }
           test -f yuzora-stubs/AndroidManifest-lineage.xml || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/AndroidManifest-lineage.xml"; exit 1; }
@@ -5935,7 +6087,9 @@ jobs:
           # prune step above).
           # Run #282 fix: avbtool left the filegroup set
           # (now a python_binary_host) — dropped from this loop.
-          for stub in cts-dalvik-device-test-runner py3-cmd fec; do
+          # Run #288 fix: py3-cmd left the filegroup set too
+          # (now a python_binary_host) — dropped from this loop.
+          for stub in cts-dalvik-device-test-runner fec; do
             { grep -A1 'filegroup {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::pre-build guard: stub $stub is not a filegroup"; exit 1; }
           done
           # Runs #239/#240/#241/#242 fix: the 2 new filegroup
