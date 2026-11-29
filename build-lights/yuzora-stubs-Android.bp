@@ -1510,6 +1510,7 @@ cc_library {
     name: "libcrypto",
     srcs: ["empty.c"],
     host_supported: true,
+    cmake_snapshot_supported: true,
     target: { windows: { enabled: true } },
     visibility: [
         "//visibility:public",
@@ -1786,6 +1787,11 @@ java_system_modules {
 //   libssl is used in BOTH shared_libs and static_libs, so
 //   only a plain cc_library stub satisfies both; libcrypto
 //   (shared_libs) is already stubbed as cc_library_shared.
+//   Run #300 fix: upstream boringssl sets
+//   cmake_snapshot_supported: true on libssl (and
+//   libcrypto) — AOSP commit "Mark boringssl cmake
+//   snapshot supported" (2024-05-22, Bug 302718225,
+//   Test: m binder_sdk). The stub now mirrors it.
 // - libgoogle-benchmark: static_libs of cc_library_static
 //   libbionic_spawn_benchmark (bionic/benchmarks/spawn/
 //   Android.bp:53) + the cc_benchmark_host
@@ -1917,6 +1923,7 @@ cc_library {
     name: "libssl",
     srcs: ["empty.c"],
     host_supported: true,
+    cmake_snapshot_supported: true,
     target: { windows: { enabled: true } },
     visibility: [
         "//visibility:public",
@@ -2608,6 +2615,11 @@ cc_library_static {
 //   is the fix - same as libjsoncpp (#105), libz (#119)
 //   and the protobuf stubs (#99). The stub changes
 //   from cc_library_shared to plain cc_library above.
+//   Run #300 fix: upstream boringssl sets
+//   cmake_snapshot_supported: true on libcrypto (and
+//   libssl) — AOSP commit "Mark boringssl cmake
+//   snapshot supported" (2024-05-22, Bug 302718225,
+//   Test: m binder_sdk). The stub now mirrors it.
 // - libselinux: the #78 cc_library_static stub provides no
 //   shared variant; libapex needs the shared host variant
 //   (shared_libs via libapex-deps). Upstream plain
