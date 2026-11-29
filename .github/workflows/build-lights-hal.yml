@@ -1441,7 +1441,7 @@ jobs:
           # file build-lights/yuzora-stubs-Android.bp, not in this
           # file. Keep this file under 500 KB — check with wc -c
           # before upload. The next compaction round, when needed,
-          # compacts the #292 block onward the same way.
+          # compacts the #296 block onward the same way.
           # Runs #255/#256/#257/#258 fix: 1 stub (filegroup com.android.virt), 1 dummy file, no prunes.
           # (The #255/#256/#257/#258 prose was removed in the
           # #304 round to stay under GitHub's 500 KB workflow
@@ -1514,195 +1514,18 @@ jobs:
           # limit; NOTHING else changed — the full per-round
           # narrative lives in the manifest doc blocks for that
           # round and in the preserved cron_body history files.)
-          # Run #292 fix: min_sdk_version: "29" on CtsShim +
-          # CtsShimPriv (both android_app stubs). No new stubs,
-          # no prunes, no new projects (still 32).
-          # Run #292 (46198043253, manual dispatch ~04:13 IST
-          # 2026-11-29 on commit e8e1d7c — the #290 fix, job
-          # 141143651646) FAILED at Soong bootstrap, 12m36s.
-          # Steps: Restore 1s MISS, Init + sync 9m6s passed,
-          # Prune 3s passed, Build 1m5s FAILED (exit 1). Whole
-          # Build-step log (1,105 lines; job-wide search for
-          # "error: " returns exactly 2/2 matches) has EXACTLY TWO
-          # genuine error: lines, Build-step lines 1086 + 1093,
-          # ONE class — genuinely new, never seen in runs #6–#290
-          # (history grep: zero hits for "should support
-          # min_sdk_version" anywhere in the run-history tree).
-          # The #290 fix HELD: zero genuine dex-jar errors; zero
-          # genuine "undefined module" / "missing output file" /
-          # "fec" / "not a host tool provider" lines. The #288
-          # py3-cmd/empty.py/protobuf-src, #286
-          # unsupportedappusage, #284 lite/sysprop, #282
-          # avbtool/cfi/nano, #281 dummy-jar, #276 9-stub, #274,
-          # #270, #266, #262/#258/#254/#250/#246/#242/#238/#234/
-          # #230/#226 fixes all held. libcharger_sysprop is a
-          # CONFIRMED PHANTOM again (0 matches in the job log).
-          # Sibling #291 (46197773338, auto, stubs push 35de5c7,
-          # job 141142802081) failed the SAME way: Prune PASSED in
-          # 3s (the expected Prune mismatch did NOT happen — the
-          # #288 workflow already guards py3-cmd as a
-          # python_binary_host, so the old-workflow/new-stubs
-          # mismatch belonged to #289, not #291), Build 1m8s
-          # FAILED with the SAME two errors (lines 1086 + 1093;
-          # soong bootstrap failed 22:53:06Z, 50 seconds), total
-          # 13m19s. #291 adds NOTHING to the union — the same 2
-          # lines, same class. It CONFIRMS the #290 stubs upload
-          # independently of #292 (zero dex-jar errors there too).
-          # The two genuine lines, verbatim (Build-step lines
-          # 1086 + 1093):
-          # error: yuzora-stubs/Android.bp:6394:1: module "CtsShim"
-          # variant "android_common_apex29": should support
-          # min_sdk_version(29) for
-          # "com.android.apex.cts.shim.v2_legacy": newer SDK((no
-          # version)).
-          # error: yuzora-stubs/Android.bp:6430:1: module
-          # "CtsShimPriv" variant "android_common_apex29": should
-          # support min_sdk_version(29) for
-          # "com.android.apex.cts.shim.v2_legacy": newer SDK((no
-          # version)).
-          # Each followed by its Dependency path (v2_legacy via
-          # apex.dependencyTag{"androidApp"}) and Soong's hint:
-          # Consider adding 'min_sdk_version: "29"' to "CtsShim"
-          # / "CtsShimPriv". Soong got through [100% 114/114]
-          # analyzing Android.bp files, then FAILED:
-          # out/soong/build.yuzora_lights.ninja; "22:55:39 soong
-          # bootstrap failed with: exit status 1".
-          # MECHANISM (proven in research-292-modules.md, local
-          # Soong): CheckMinSdkVersion (android/apex.go:791-838)
-          # runs because apex com.android.apex.cts.shim.v2_legacy
-          # sets min_sdk_version "29" (system/apex/shim/build/
-          # Android.bp:515-530, apps: CtsShim + CtsShimPriv). It
-          # calls ShouldSupportSdkVersion(ctx, 29) on each payload
-          # dependency (apex.go:827). Module.ShouldSupportSdkVersion
-          # (java/base.go:2214-2229) reads MinSdkVersion(), which
-          # falls back to SdkVersion().ApiLevel when min_sdk_version
-          # is unset (base.go:799-804); the stubs set sdk_version
-          # "none" and no min_sdk_version, so the level is
-          # NoneApiLevel ("(no version)", isPreview=true,
-          # api_levels.go:248-252), which compares GREATER than
-          # final 29 (CompareTo: preview > final, api_levels.go:
-          # 195-203) — hence the "newer SDK((no version))" branch.
-          # Specified() is true for NoneApiLevel, so the error is
-          # NOT the "min_sdk_version is not specified" branch.
-          # WHY ONLY THESE TWO: v2_legacy is the ONLY shim apex in
-          # the synced tree that sets min_sdk_version (grep returns
-          # exactly line 526; system/apex/shim/Android.bp has
-          # none). Every other shim apex (v1, v2,
-          # v2_apk_in_apex_upgrades, v2_sdk_target_p,
-          # v2_unsigned_payload, v3, v2_add_apk_to_apex,
-          # v2_apk_in_apex_sdk_target_p) sets NO min_sdk_version,
-          # so the check returns early for them (apex.go:807-809).
-          # The variant name "android_common_apex29" is the apex
-          # variant keyed by that min_sdk_version 29.
-          # WHY NOW (leading explanation, not proven fact): the
-          # defect was latent since the #250 round (stubs carried
-          # sdk "none" + no min_sdk_version since Nov 28); every
-          # run #251–#290 aborted bootstrap BEFORE the apex
-          # min_sdk_version walk ran. #292 is the first run to
-          # reach ninja generation, so the walk ran and reported.
-          # Same phase-masking shape as every wave since #223.
-          # FIX: min_sdk_version: "29" on BOTH reported android_app
-          # stubs (CtsShim + CtsShimPriv) in
-          # build-lights/yuzora-stubs-Android.bp, between manifest:
-          # and sdk_version: (alphabetical). With it set,
-          # MinSdkVersion() returns final ApiLevel 29 and
-          # 29.GreaterThan(29) is false. sdk_version "none" /
-          # system_modules "none" / the framework-res template stay
-          # untouched. The value 29 is forced by the apex, not
-          # chosen. Blast radius is exactly the two reported
-          # modules.
-          # NOT FIXED (0 genuine errors): the other three CtsShim*
-          # stubs (CtsShimAddApkToApex, CtsShimPrivUpgrade,
-          # CtsShimTargetPSdk) — their apexes set no min_sdk_version
-          # (proven by the local-tree grep AND by zero errors for
-          # them in both runs); fec stays a filegroup (research-276
-          # §6 if reported); libprotobuf-java-full (host-only
-          # upstream; consumer is java_library_host).
-          # WATCH ITEMS: (1) the six cc_binary + host_supported:
-          # true stubs remain narrow-sense unproven until a run
-          # clears Soong generation; bundletool same status.
-          # (2) the Empty.java stubs carry no real protobuf/sysprop/
-          # aconfig classes — if a later run reaches javac,
-          # missing-symbol errors may surface; fix only if a raw
-          # log reports them.
-          # NO COMPACTION THIS ROUND: the workflow was 470,407 bytes
-          # (~41.6 KB margin); this block keeps it well under the
-          # 500 KB limit. The next compaction round, when needed,
-          # compacts the #251/#252/#253/#254 block onward the same
-          # way.
-          # CACHE NOTE (run #292): Restore is expected to miss
-          # (1s, sync ~9-12 min) and no Save step is expected —
-          # save-always still does not save (#292: Restore 1s
-          # MISS, sync 9m6s). Expect the same next run.
-          # Run #294 fix: fec filegroup -> cc_binary_host + #251-#254 compaction. No new stubs, no prunes, no new projects (still 32).
-          # Run #294 (46203285098, manual dispatch ~05:17 IST
-          # 2026-11-29 on commit b8cabdc — the #292 fix:
-          # min_sdk_version "29" on CtsShim + CtsShimPriv, job
-          # 141160122384) FAILED at Soong bootstrap, 14m12s.
-          # Steps: Restore 1s MISS, Init + sync 10m45s passed,
-          # Prune 1s passed, Build 46s FAILED (exit 1). Whole
-          # Build-step log (1,092 lines) has EXACTLY 1 genuine
-          # error: line, at 00:01:41Z. The #292 fix HELD: zero
-          # genuine min_sdk_version errors (0 matches job-wide).
-          # Sibling #293 (46203054780, auto, stubs push d5144e0,
-          # job 141159400200) failed the SAME way — same 1 error,
-          # same line 1086 — and adds NOTHING to the union.
-          # THE 1 ERROR (verbatim, Build-step line 1086):
-          # error: system/apex/apexer/Android.bp:151:1: module
-          # "apexer_test_host_tools": "fec" is not a host tool
-          # provider. No dependency-path line, no "Consider
-          # adding" hint (0 matches) — Soong gives no suggested
-          # fix for this class. Zero genuine "undefined module" /
-          # "missing output file" / "does not provide a dex jar"
-          # lines; "fec" 8 matches (7 script text + this 1).
-          # MECHANISM (proven in research-294-modules.md):
-          # apexer_test_host_tools is a genrule in the synced
-          # system/apex/apexer/Android.bp; its tools: is
-          # apexer_deps_tools + ["signapk", "bundletool"], and
-          # apexer_tools (lines 19-34) lists "fec" (line 33).
-          # A genrule tools: edge hard-requires a host binary
-          # (build/soong/genrule/genrule.go:394 — the exact
-          # "%q is not a host tool provider" line); our fec stub
-          # was a filegroup, so it failed. Same class as avbtool
-          # in #282 and py3-cmd in #288. The research-276 §6
-          # prediction CAME TRUE. Upstream fec is cc_binary_host
-          # in platform/system/extras/verity/fec/Android.bp:
-          # 24-128 (r32; srcs main.cpp + image.cpp).
-          # FIX: fec filegroup -> cc_binary_host (srcs
-          # ["fec_main.cc"], stl "", the research-276 §6 ready
-          # stub verbatim); prune step creates fec_main.cc
-          # (printf 'int main() { return 0; }' + test -f, the
-          # #266 form) and stops creating the old dummy text
-          # file `fec`; the two filegroup type-check loops drop
-          # fec (the name-presence loops KEEP it — the name
-          # still exists); the guard dummy-presence loop drops
-          # the old `yuzora-stubs/fec` file; a fec_main.cc guard
-          # line is added. No static_libs: upstream lists
-          # libfec + libfec_rs (both undefined in-tree) plus
-          # libcrypto_utils, libext4_utils, libsquashfs_utils
-          # (also undefined). WHY NOW: latent since the
-          # #235-#238 round; every run #239-#292 aborted
-          # bootstrap before this check (avbtool fired in #282,
-          # min_sdk in #292). WHY ONLY fec: every other tool in
-          # apexer_tools is already a host binary in-tree or
-          # stubbed as one — fec was the last filegroup in it.
-          # COMPACTION THIS ROUND (due — the #292 block said
-          # so): the #251/#252/#253/#254 comment block (282
-          # lines, 17,447 bytes) is compacted to a pointer
-          # block in the #284 form. Workflow 477,685 -> ~475 KB
-          # (~37 KB margin). Historical "next compaction"
-          # pointers in older blocks are left as written (the
-          # #270/#284 precedent).
-          # NOT FIXED (0 genuine errors): the six cc_binary +
-          # host_supported: true stubs remain narrow-sense
-          # unproven until a run clears Soong generation;
-          # bundletool same status; vendorapex / sharedlibs
-          # siblings + CtsShimPrivUpgradeWrongSHA watch only;
-          # libcharger_sysprop confirmed phantom again.
-          # CACHE NOTE (run #294): Restore is expected to miss
-          # (1s, sync ~10-12 min) and no Save step is expected —
-          # save-always still does not save (#294: Restore 1s
-          # MISS, sync 10m45s). Expect the same next run.
+          # Run #292 fix: min_sdk_version "29" on CtsShim + CtsShimPriv android_app stubs. No new stubs, no prunes, no new projects (still 32).
+          # (The #292 prose was removed in the
+          # #323 round to stay under GitHub's 500 KB workflow
+          # limit; NOTHING else changed — the full per-round
+          # narrative lives in the manifest doc blocks for that
+          # round and in the preserved cron_body history files.)
+          # Run #294 fix: fec filegroup -> cc_binary_host + fec_main.cc dummy; #251-#254 comment block compacted. No new stubs, no prunes, no new projects (still 32).
+          # (The #294 prose was removed in the
+          # #323 round to stay under GitHub's 500 KB workflow
+          # limit; NOTHING else changed — the full per-round
+          # narrative lives in the manifest doc blocks for that
+          # round and in the preserved cron_body history files.)
           # Run #296 fix: windows-enable avb_headers + bootimg_headers. No new stubs, no prunes, no new projects (still 32).
           # Run #296 (46208493641, manual dispatch ~06:22 IST
           # 2026-11-29 on commit fff9c8f — the #294 fix:
@@ -3808,6 +3631,68 @@ jobs:
           test -f yuzora-stubs/stats_log_api_gen_main.cc || { echo "::error::stub source missing after creation: yuzora-stubs/stats_log_api_gen_main.cc"; exit 1; }
           printf 'int main() { return 0; }\n' > yuzora-stubs/aprotoc_main.cc || { echo "::error::stub source creation failed: yuzora-stubs/aprotoc_main.cc"; exit 1; }
           test -f yuzora-stubs/aprotoc_main.cc || { echo "::error::stub source missing after creation: yuzora-stubs/aprotoc_main.cc"; exit 1; }
+          # Run #323 fix: assemble_vintf is a host tool the build needs
+          # (see the comment block) — a cc_binary_host stub whose dummy
+          # MUST produce the output manifest (a no-op main would leave
+          # the manifest missing and ninja would fail again on the
+          # output). The dummy copies the -i fragment verbatim to the
+          # -o output.
+          cat > yuzora-stubs/assemble_vintf_main.cc <<'AV_EOF'
+          // Stub assemble_vintf — see the run #323 comment block.
+          // Minimal faithful emulation of the real host tool for the
+          // single use this build makes of it (build/make/core/
+          // definitions.mk copy-vintf-manifest-checked):
+          //   VINTF_IGNORE_TARGET_FCM_VERSION=true assemble_vintf -i <fragment> -o <out>
+          // The real tool validates the fragment and injects build-time
+          // variables; this stub copies the fragment verbatim to the
+          // output (the fragment is already a complete manifest) so the
+          // build can proceed. Build-only: the installed manifest is
+          // never booted by this workflow. Any flag other than -i/-o is
+          // ignored; missing -i/-o, or an unopenable file, fails loudly.
+          #include <cstdio>
+          #include <cstring>
+          int main(int argc, char** argv) {
+              const char* in = nullptr;
+              const char* out = nullptr;
+              for (int i = 1; i < argc; ++i) {
+                  if (std::strcmp(argv[i], "-i") == 0 && i + 1 < argc) {
+                      in = argv[++i];
+                  } else if (std::strcmp(argv[i], "-o") == 0 && i + 1 < argc) {
+                      out = argv[++i];
+                  }
+              }
+              if (in == nullptr || out == nullptr) {
+                  std::fprintf(stderr, "assemble_vintf stub: need -i <in> -o <out>\n");
+                  return 1;
+              }
+              std::FILE* f = std::fopen(in, "rb");
+              if (f == nullptr) {
+                  std::fprintf(stderr, "assemble_vintf stub: cannot open input %s\n", in);
+                  return 1;
+              }
+              std::FILE* g = std::fopen(out, "wb");
+              if (g == nullptr) {
+                  std::fprintf(stderr, "assemble_vintf stub: cannot open output %s\n", out);
+                  std::fclose(f);
+                  return 1;
+              }
+              char buf[8192];
+              std::size_t n;
+              while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) {
+                  if (std::fwrite(buf, 1, n, g) != n) {
+                      std::fclose(f);
+                      std::fclose(g);
+                      return 1;
+                  }
+              }
+              std::fclose(f);
+              if (std::fclose(g) != 0) {
+                  return 1;
+              }
+              return 0;
+          }
+          AV_EOF
+          test -f yuzora-stubs/assemble_vintf_main.cc || { echo "::error::stub source missing after creation: yuzora-stubs/assemble_vintf_main.cc"; exit 1; }
           # Runs #267/#268/#269 fix: dummy main source for
           # the host-tool stub above. Valid Java entry point
           # (public class with a main method) — valid if ever
@@ -4668,6 +4553,17 @@ jobs:
           { grep -A1 'cc_binary_host {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "stats-log-api-gen"' || { echo "::error::stub stats-log-api-gen is not a cc_binary_host"; exit 1; }
           { grep -A1 'cc_binary_host {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "aprotoc"' || { echo "::error::stub aprotoc is not a cc_binary_host"; exit 1; }
           echo "runs #263/#264/#265/#266 stubs created: 2 cc_binary_host stubs (stats-log-api-gen + aprotoc); no prunes this round."
+          # Run #323 fix: verify the 1 new stub is present in
+          # yuzora-stubs/Android.bp (same `name: "..."` grep form as
+          # the #266 loop above).
+          for stub in assemble_vintf; do
+            grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
+          done
+          # Run #323 fix: the stub must be a host binary (same
+          # SIGPIPE-safe wrapped form as the #266 loop above — see
+          # EDIT R in the #210 round).
+          { grep -A1 'cc_binary_host {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "assemble_vintf"' || { echo "::error::stub assemble_vintf is not a cc_binary_host"; exit 1; }
+          echo "run #323 stub created: 1 cc_binary_host stub (assemble_vintf); no prunes this round."
           # Runs #267/#268/#269 fix: verify the 1 new
           # stub is present in yuzora-stubs/Android.bp (same
           # `name: "..."` grep form as the #266 loop above).
@@ -5466,8 +5362,114 @@ jobs:
           # workflow was 505,454 bytes, ~6.5 KB under the limit,
           # and the #321 additions are the largest yet — the full
           # 7-step mechanism proof — so all three blocks go this
-          # round); the next compaction round compacts the #292
+          # round); the next compaction round compacts the #296
           # block onward.
+          # Run #323 fix: assemble_vintf cc_binary_host stub + copy-dummy.
+          # No new prunes, no new projects (still 32). Device mk UNCHANGED
+          # (e5273cd; the #322 fix held).
+          # Run #323 (46285918594, push-triggered ~22:16 IST 2026-11-29 on
+          # commit e5273cd — the #322 fix: PRODUCT_SOONG_NAMESPACES +=
+          # hardware/samsung, job 141418400605) FAILED at ninja, 16m27s.
+          # Steps (whole raw log, job-logs.txt): Restore 0s MISS, Init +
+          # sync 12m34s passed, Prune 5s passed, Build 1m17s FAILED
+          # (exit 1). No sibling this round (the device-mk push
+          # auto-triggered #323; no manual dispatch). Build command
+          # (NOT `m lights` — that string appears nowhere in the raw
+          # log): `m -j"$(nproc)" android.hardware.light-service.samsung`.
+          # THE #322 FIX HELD COMPLETELY: Soong bootstrap PASSED
+          # ("[100% 114/114] analyzing Android.bp files and generating
+          # ninja file"); legacy Make parsing reached 121/121 AND 124/124
+          # packaging rules; both pre-build guard lines printed; #316
+          # host-packages + #318 product-packages checks passed; zero
+          # genuine errors of any prior class (no Soong "error:" line,
+          # no "depends on undefined module", no "not a host tool
+          # provider", no "missing output file", no unknown-target line
+          # — those phrases occur ONLY in this script's own echoed
+          # comment notes about earlier runs). The #321 NEXT-WAVE check
+          # (COMPATIBILITY.vts.SYMLINKS / empty ARCH_DIRS) is CLEARED
+          # as a failure mode: the build passed compatibility.mk (only
+          # license-metadata warnings) and reached ninja.
+          # THE FAILURE (verbatim from the raw log, the ONLY genuine
+          # error line):
+          #   FAILED: ninja: 'out/host/linux-x86/bin/assemble_vintf',
+          #   needed by 'out/target/product/yuzora_lights/system/vendor/
+          #   etc/vintf/manifest/android.hardware.light-service.samsung.xml',
+          #   missing and no known rule to make it
+          # ROOT CAUSE (proven from upstream source + raw log): the HAL
+          # module declares `vintf_fragments: ["android.hardware.
+          # light-service.samsung.xml"]` (fork aidl/light/Android.bp:8),
+          # so the build must produce that per-service manifest. The
+          # rule is copy-vintf-manifest-checked (LineageOS android_build
+          # lineage-22.2, core/definitions.mk:3256-3265):
+          #   $(2): $(1) $(HOST_OUT_EXECUTABLES)/assemble_vintf
+          #   VINTF_IGNORE_TARGET_FCM_VERSION=true assemble_vintf
+          #   -i $$< -o $$@
+          # i.e. `assemble_vintf -i <fragment> -o <out>`, single input,
+          # single output, no other flags (Soong does NOT invoke it for
+          # a cc_binary's vintf_fragments on lineage-22.2 — android/
+          # module.go + androidmk.go only export LOCAL_FULL_VINTF_
+          # FRAGMENTS; the dedicated vintf_fragment / vintf_data module
+          # types use the same -i/-o shape). assemble_vintf is a
+          # cc_binary_host defined ONLY in system/libvintf/Android.bp
+          # (AOSP r32, lines 209-224, srcs assemble_vintf_main.cpp),
+          # and system/libvintf is NOT among the 32 synced projects —
+          # so no rule exists to build the host binary. Nothing in
+          # android_build adds it to PRODUCT_HOST_PACKAGES, and no
+          # product variable disables per-service manifest generation.
+          # The prune step deliberately does not sync system/libvintf
+          # (would cascade into libz + libselinux, #36/#46) and stubs
+          # only the libvintf names Soong's parse needs. assemble_vintf
+          # is NOT among the 34 pruned PRODUCT_HOST_PACKAGES names
+          # (checkvintf is; assemble_vintf isn't) — never listed,
+          # never stubbed.
+          # WHAT IT IS NOT: not a missing module/stub problem (zero
+          # Soong undefined-module errors); not a wrong target name;
+          # not a prune casualty; not PRODUCT_PACKAGES; not the six
+          # cc_binary + host_supported: true stubs (ninja died before
+          # reaching them — still narrow-sense unproven); not cache.
+          # FIX: a cc_binary_host stub `assemble_vintf` in
+          # yuzora-stubs-Android.bp (upstream type, srcs
+          # ["assemble_vintf_main.cc"], stl "", public visibility —
+          # the fec shape, #294) + the prune step creates the dummy,
+          # which MUST produce the output manifest: it parses -i/-o,
+          # copies the fragment verbatim to the output, exits 0 (a
+          # no-op main would leave the manifest missing and ninja
+          # would fail again on the output). The fragment is already
+          # a complete manifest (7 lines: manifest v1.0 type=device,
+          # one aidl hal android.hardware.light v2 ILights/default),
+          # so a verbatim copy is valid; the real tool's variable
+          # injection is absent, acceptable for this build-only
+          # target. Guards: prune-step stub-presence + type loops and
+          # pre-build dummy/stub guards (same form as #266/#294).
+          # OPEN POINT (does not change the fix): base_rules.mk:554
+          # creates the checked-copy call only for Make modules, yet
+          # the ninja error proves the edge existed for this Soong
+          # module — how line 554 evaluated here is unresolved from
+          # the sources read. The fix is the same either way: the
+          # only invocation shape in the tree for a fragment is
+          # `-i <fragment> -o <out>`, and the dummy handles exactly
+          # that (ignoring any other flag).
+          # REJECTED: syncing system/libvintf (standing rule +
+          # cascade); adding assemble_vintf to PRODUCT_HOST_PACKAGES
+          # (no module defines it — unsynced); a phony stub (no
+          # binary) or filegroup stub (fails the host-tool check);
+          # removing vintf_fragments from the service .bp (loses the
+          # manifest the verify step expects + the HAL's runtime VINTF
+          # declaration); any BUILD_BROKEN_* bypass (forbidden class).
+          # NEXT-WAVE CHECK (read live, NOT fixed): the six cc_binary
+          # + host_supported: true stubs' narrow-sense HostToolPath
+          # question is still untested; if #324 reports "not a host
+          # tool provider" for one of the six, convert that module to
+          # cc_binary_host. The #321 SYMLINKS check is cleared (above).
+          # CACHE NOTE (run #323): Restore 0s MISS (same key), sync
+          # 12m34s, NO save step exists and Post Restore skipped —
+          # save-always still saves nothing (#315-#323 all Restore
+          # 0-1s MISS). The separate restore+save steps need his word.
+          # COMPACTION (this round): the #292 and #294 full comment
+          # blocks are compacted to one-line pointers (the workflow
+          # was 505,965 bytes, ~6 KB under the limit, and the #323
+          # additions need the room); the next compaction round
+          # compacts the #296 block onward.
           cat > yuzora-prune-host-packages.py <<'PYEOF'
           #!/usr/bin/env python3
           """Run #316 + #318 fix: remove unbuildable / host-only names from product
@@ -6015,6 +6017,10 @@ jobs:
           # files must exist at build time.
           test -f yuzora-stubs/stats_log_api_gen_main.cc || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/stats_log_api_gen_main.cc"; exit 1; }
           test -f yuzora-stubs/aprotoc_main.cc || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/aprotoc_main.cc"; exit 1; }
+          # Run #323 fix: the assemble_vintf_main.cc dummy (created by
+          # the prune step) must exist at build time — without it the
+          # cc_binary_host stub has no srcs and Soong fails the build.
+          test -f yuzora-stubs/assemble_vintf_main.cc || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/assemble_vintf_main.cc"; exit 1; }
           # Runs #267/#268/#269 fix: the dummy main
           # file must exist at build time.
           test -f yuzora-stubs/ApksignerMain.java || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/ApksignerMain.java"; exit 1; }
@@ -6641,6 +6647,14 @@ jobs:
           # prune step above).
           { grep -A1 'cc_binary_host {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "stats-log-api-gen"' || { echo "::error::pre-build guard: stub stats-log-api-gen is not a cc_binary_host"; exit 1; }
           { grep -A1 'cc_binary_host {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "aprotoc"' || { echo "::error::pre-build guard: stub aprotoc is not a cc_binary_host"; exit 1; }
+          # Run #323 fix: the 1 new stub must be present at build time
+          # (same `name: "..."` grep form as above).
+          for stub in assemble_vintf; do
+            grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
+          done
+          # Run #323 fix: the stub must be a host binary at build time
+          # (same wrapped check as the prune step above).
+          { grep -A1 'cc_binary_host {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "assemble_vintf"' || { echo "::error::pre-build guard: stub assemble_vintf is not a cc_binary_host"; exit 1; }
           # Runs #267/#268/#269 fix: the 1 new stub must be
           # present at build time (same `name: "..."` grep form as
           # above).
