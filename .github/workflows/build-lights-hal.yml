@@ -1406,7 +1406,7 @@ jobs:
           # file build-lights/yuzora-stubs-Android.bp, not in this
           # file. Keep this file under 500 KB — check with wc -c
           # before upload. The next compaction round, when needed,
-          # compacts the #263/#264/#265/#266 block onward the same way.
+          # compacts the #267/#268/#269 block onward the same way.
           # Runs #255/#256/#257/#258 fix: 1 stub (filegroup com.android.virt), 1 dummy file, no prunes.
           # (The #255/#256/#257/#258 prose was removed in the
           # #304 round to stay under GitHub's 500 KB workflow
@@ -1420,249 +1420,11 @@ jobs:
           # narrative lives in the manifest doc blocks for that
           # round and in the preserved cron_body history files.)
           # Runs #263/#264/#265/#266 fix: 2 stubs (cc_binary_host stats-log-api-gen + aprotoc), 2 dummy files, no prunes.
-          # Runs #263 (46131364832, stubs push fa2aa8d, 13m32s, job
-          # 140937017791), #264 (46131558085, manifest push 671bfef,
-          # 13m32s, job 140937623539), #265 (46131645140, README push
-          # 7802370, 12m51s, job 140937895080) and #266 (46131717349,
-          # manual dispatch ~15:12 IST 2026-11-28 on commit 7802370,
-          # 15m02s, job 140938120772) ALL FAILED at Soong ninja-file
-          # generation, on the SAME fix code (head 7802370 — the
-          # runs #259/#260/#261/#262 1-stub fix, workflow 073f12d).
-          # Steps (#266, live run page): Restore 0s MISS, sync
-          # 11m27s, Prune passed, Build 1m00s FAILED (exit 1),
-          # Verify / Disk usage / Upload 0s (no artifact). #265:
-          # job 12m47s. #264: job 13m28s. #263: job 13m29s. #263
-          # tests the stubs commit only, with the OLD workflow
-          # (b25967b — no cxxbridge dummy creation); #264/#265
-          # test the full #262 fix code; #266 (manual dispatch)
-          # is the primary. Commit 073f12d (workflow push) got NO
-          # separate run: the runs list shows #263 = fa2aa8d
-          # immediately followed by #264 = 671bfef, consecutive
-          # run numbers leaving no slot for 073f12d; 671bfef's
-          # parent is 073f12d, so 073f12d's workflow code was first
-          # exercised by #264 (likely one push — inference, not
-          # verified from the UI). Same pattern as b25967b in the
-          # #262 round and f3ce109 in the #258 round.
-          # THE #262 FIX HELD COMPLETELY: zero cxxbridge errors
-          # in #263, #264, #265 AND #266 ("cxxbridge" 0/0 in every
-          # job) — the FIRST rust_binary_host stub for a genrule
-          # tools: edge is now PROVEN end to end. The #258 fix
-          # HELD too (zero apex_available "not a valid module
-          # name" errors) and the #254 / #250 / #246 / #242 /
-          # #238 / #234 / #230 / #226 fixes HELD too.
-          # NEW FAILURE LAYER — genrule tools: host-tool edge,
-          # TWELFTH WAVE of the same phase as
-          # #230/#234/#238/#242/#246/#250/#254/#258/#262, and the
-          # SAME FAILURE CLASS as #262 (a missing HOST TOOL, not
-          # an undefined module in the usual dep sense). Raw job
-          # logs (only lines starting "error:" counted, "#"
-          # echoes and "Or did you mean" excluded): EVERY run
-          # reports EXACTLY the same 9 lines — NO subset
-          # variation this round, the fourth round in a row with
-          # zero subset variation (after #251–#254, #255–#258
-          # and #259–#262; contrast #250: 37/26/23/5). Only the
-          # ORDER varies. UNION: 2 distinct new modules, 36
-          # genuine lines total (9 + 9 + 9 + 9).
-          #   error: frameworks/native/libs/input/Android.bp:
-          #   348:1: "statslog_libinput.h" depends on undefined
-          #   module "stats-log-api-gen".
-          #   error: frameworks/native/libs/input/Android.bp:
-          #   358:1: "statslog_libinput.cpp" depends on undefined
-          #   module "stats-log-api-gen".
-          #   error: frameworks/native/services/surfaceflinger/
-          #   Android.bp:370:1: "statslog_surfaceflinger.h"
-          #   depends on undefined module "stats-log-api-gen".
-          #   error: frameworks/native/services/surfaceflinger/
-          #   Android.bp:380:1: "statslog_surfaceflinger.cpp"
-          #   depends on undefined module "stats-log-api-gen".
-          #   error: system/core/libstats/expresslog/Android.bp:
-          #   58:1: "statslog_express.h" depends on undefined
-          #   module "stats-log-api-gen".
-          #   error: system/core/libstats/expresslog/Android.bp:
-          #   67:1: "statslog_express.cpp" depends on undefined
-          #   module "stats-log-api-gen".
-          #   error: system/apex/apexd/Android.bp:729:1:
-          #   "statslog_apex.h" depends on undefined module
-          #   "stats-log-api-gen".
-          #   error: system/apex/apexd/Android.bp:738:1:
-          #   "statslog_apex.cpp" depends on undefined module
-          #   "stats-log-api-gen".
-          #   error: build/make/backported_fixes/Android.bp:
-          #   100:1: "applied_backported_fix_binpbs" depends on
-          #   undefined module "aprotoc".
-          #   (#266 log lines 992–1008; #263 lines 979–995;
-          #   #264/#265 lines 992–1008.) GitHub log search per
-          #   job: "undefined module" 9/9, "stats-log-api-gen"
-          #   8/8, "aprotoc" 1/1, "not a valid module name" 0/0,
-          #   "cxxbridge" 0/0, in every run. The two warnings
-          #   (missing completion file for adb.bash / asuite.sh,
-          #   log lines 818–819) are minor and unrelated. The
-          #   "libcharger_sysprop" lines are a CONFIRMED PHANTOM
-          #   again: zero genuine errors in #263–#266 (only "#"
-          #   comment lines). Same class as
-          #   #152/#161/#174/#177/#182/#186/#194/#198/#202/#206/
-          #   #210/#214/#218/#222/#226/#230/#234/#238/#242/#246/
-          #   #250/#254/#258/#262. Raw-log archive could not be
-          #   downloaded (API logs endpoint 403 rate-limit / not
-          #   accessible); the counts are from the GitHub log
-          #   viewer — but the line SET is identical across four
-          #   independent runs, so the verbatim text is solid.
-          # MECHANISM — PHASE MASKING, twelfth wave: the
-          # cxxbridge errors of wave #262 masked this check —
-          # the genrule tool-dep validation failed before (or
-          # instead of) these nine genrules being reached. With
-          # cxxbridge now defined, the next missing host tools
-          # surface. Same "new layer each round" pattern as
-          # every wave since #174.
-          # ROOT CAUSE 1 — stats-log-api-gen: upstream it is the
-          # StatsD log-API codegen host tool: a command-line
-          # binary that reads the statslog proto/atoms and emits
-          # the C++ header/source. All eight reporting modules
-          # are genrules in SYNCED projects (LineageOS
-          # lineage-22.2), each with tools: ["stats-log-api-gen"]
-          # and cmd "$(location stats-log-api-gen) --header/--cpp
-          # ..." — verified against the local upstream copies:
-          # frameworks/native/libs/input/Android.bp
-          # (statslog_libinput.h/.cpp), services/surfaceflinger/
-          # Android.bp (statslog_surfaceflinger.h/.cpp),
-          # system/core/libstats/expresslog/Android.bp
-          # (statslog_express.h/.cpp) and system/apex/apexd/
-          # Android.bp (statslog_apex.h/.cpp). The tool is
-          # defined upstream in frameworks/proto_logging/stats/
-          # stats_log_api_gen/Android.bp (android-15.0.0_r32,
-          # lines 17–80) as cc_binary_host — verified by browser
-          # fetch of the canonical Googlesource file at that tag.
-          # (NOT in packages/modules/StatsD/lib/libstats — that
-          # path does not exist at r32; the tool moved to
-          # frameworks/proto_logging. The LineageOS GitHub
-          # mirrors do not carry these trees at lineage-22.2 at
-          # all; the lineage manifest fetches them from AOSP at
-          # android-15.0.0_r32.)
-          # ROOT CAUSE 2 — aprotoc: upstream it is the host
-          # protobuf compiler. The one reporting module is a
-          # gensrcs (a genrule subclass) in SYNCED build/make:
-          # backported_fixes/Android.bp
-          # (applied_backported_fix_binpbs), with tools:
-          # ["aprotoc"] and cmd "$(location aprotoc)
-          # --encode=...". Upstream it is defined in
-          # external/protobuf/Android.bp (android-15.0.0_r32,
-          # lines 397–431) as cc_binary_host, srcs
-          # src/google/protobuf/compiler/main.cc, stl
-          # "libc++_static" — verified by browser fetch of both
-          # Googlesource and the aosp-mirror copy at that tag.
-          # Both defining projects (frameworks/proto_logging,
-          # external/protobuf) are UNSYNCED — NOT among the 32
-          # manifest projects; never sync them.
-          # TYPE REQUIREMENT — the SAME conclusion as #262, from
-          # the same method (read the Soong side first, then the
-          # upstream type): Soong build/soong/genrule/genrule.go
-          # hard-requires a tools: dep to be a host tool
-          # (toolDepsMutator, hostToolDependencyTag;
-          # generateCommonBuildActions: "X" is not a host tool
-          # provider / host tool "X" missing output file — see
-          # the #262 block above for the line numbers). A
-          # filegroup stub FAILS the first check; a cc_library
-          # stub FAILS the second (no host tool output); a
-          # device-only cc_binary is not a host module. The
-          # cc-side HostToolPath implementation was NOT fetched
-          # verbatim this round (no local Soong mirror) — but
-          # the stub type does NOT depend on that fetch: both
-          # tools ARE consumed as genrule tools upstream, and
-          # their upstream definitions ARE cc_binary_host, so a
-          # cc_binary_host stub satisfies the edge by
-          # construction. The stubs MUST be cc_binary_host —
-          # the exact upstream type of both binaries.
-          # FIX — STUB stats-log-api-gen + aprotoc in
-          # yuzora-stubs/Android.bp as cc_binary_host, srcs
-          # [stats_log_api_gen_main.cc] / [aprotoc_main.cc],
-          # aprotoc with stl "libc++_static" (mirrors upstream
-          # exactly — aprotoc pins static libc++ because the
-          # binary is copied to unbundled projects), public
-          # visibility. The prune step creates the dummy main
-          # sources (valid `int main() { return 0; }` — valid
-          # C++ if ever compiled, compile-verified locally with
-          # g++ in validation). The dummy binaries are never
-          # built or run: the nine genrules/gensrcs are NOT in
-          # the lights HAL target closure (libinput /
-          # surfaceflinger / apexd / libstatslog expresslog /
-          # backported_fixes are not deps of
-          # android.hardware.light-service.samsung), so the stubs
-          # only have to exist with a valid host-tool output path
-          # for Soong's graph validation. The prune-step check and
-          # the pre-build guard both verify the new stubs, their
-          # type, and the dummy files. No sdk_version on the stubs
-          # (binaries do not take one); no new projects (still
-          # 32); no prunes. EMPIRICAL PROOF of the inert-stub
-          # logic, from run #263: it used the OLD workflow
-          # (b25967b), which never created cxxbridge_main.rs, yet
-          # showed ZERO cxxbridge errors — Soong graph validation
-          # needs the module to exist with a valid host-tool
-          # output path; a missing src file does not fail
-          # bootstrap (the binary is never built).
-          # OPEN QUESTIONS (recorded honestly, NOT blockers): (1)
-          # log positions Android.bp:348:1 / :358:1 / :370:1 /
-          # :380:1 / :58:1 / :67:1 / :729:1 / :738:1 / :100:1 vs
-          # the local copies, which render the same genrules at
-          # displayed lines 350/360, 372/382, 60/69, 731/740 —
-          # the same fetch line-number inflation seen in #258 and
-          # #262 (and every round); module names, property
-          # (tools:) and value match exactly. (2) the cc_binary_
-          # host stub substitution for a genrule tools: edge is
-          # unproven in the narrow sense (no prior round stubbed
-          # a cc host binary) — but unlike the #246/#250 honest
-          # limits, this one is CODE-PROVEN at the check level
-          # (genrule.go requires a HostToolProvider with a valid
-          # HostToolPath, and the upstream definitions show both
-          # tools ARE cc_binary_host modules consumed exactly
-          # this way).
-          # PRUNE ALTERNATIVES CONSIDERED AND REJECTED (recorded):
-          # filegroup stub for either tool (fails the
-          # HostToolProvider check — "X" is not a host tool
-          # provider); cc_library stub (fails the HostToolPath
-          # check — host tool missing output file); rust_library
-          # stub (same failure); device-only cc_binary (not a
-          # host module — the tool dep resolves in the host
-          # variation); prune the five consumer dirs (the
-          # genrules are referenced by the same-file cc_library /
-          # cc_library_static modules as generated_headers /
-          # generated_sources, so pruning would leave dangling
-          # references); sync frameworks/proto_logging /
-          # external/protobuf (FORBIDDEN); ALLOW_MISSING_
-          # DEPENDENCIES (FORBIDDEN); preemptively stub other
-          # tools: names (stub ONLY what a raw log reports).
-          # WATCH ITEMS (not implemented): (1) other tools: names
-          # that may surface once their genrules are reached (same
-          # host-binary reasoning if reported — stub ONLY what a
-          # raw log reports). (2) the #262 watch items (other
-          # apex_available names — same filegroup fix if reported;
-          # the vendorapex siblings; CtsShimPrivUpgradeWrongSHA;
-          # sharedlibs siblings). (3) carried: the #258 / #254 /
-          # #250 / #246 / #242 watch items (see the #262 block
-          # above). (4) if a future round fails past Soong at
-          # compile/link with a host toolchain actually running,
-          # dummy gcc filegroup contents may need to become real
-          # libgcc/sysroot files (carried from #238).
-          # NOT STUBBED (never reported in any raw log, runs #6–
-          # #266 — same list as the #262 block above, carried
-          # forward unchanged; no removals this round, since
-          # neither new tool was on that list): see the #262
-          # block above for the full list.
-          # FIRST-EVER reported: the first cc_binary_host stubs;
-          # the first gensrcs consumer (applied_backported_fix_
-          # binpbs); the first round whose fix is two stubs for a
-          # 9-line error set shared identically by four runs; the
-          # first StatsD / protobuf-tool reference in any wave.
-          # NO WORKFLOW COMPACTION THIS ROUND: the workflow is
-          # 437,937 bytes, ~74 KB under the 500 KB limit; the
-          # pointer block says the next compaction compacts
-          # #227–#230 onward the same way.
-          # CACHE NOTE (runs #263/#264/#265/#266): Restore is
-          # expected to miss (0s, sync ~10 min) and no Save step is
-          # expected — save-always still does not save (#266:
-          # Restore 0s MISS, sync 11m27s; no "Cache saved" line;
-          # Post Restore step skipped); the separate restore+save
-          # steps need his word (see the manifest). Expect Restore
-          # to miss and sync ~10 min on the next run too.
+          # (The #263/#264/#265/#266 prose was removed in the
+          # #308 round to stay under GitHub's 500 KB workflow
+          # limit; NOTHING else changed — the full per-round
+          # narrative lives in the manifest doc blocks for that
+          # round and in the preserved cron_body history files.)
           # Runs #267/#268/#269 fix: 1 stub (java_binary_host apksigner), 1 dummy file, no prunes.
           # Runs #267 (46136504065, stubs push 91bdd61, 16m30s, job
           # 140952883103), #268 (46136746102, manifest push 3b17b61,
@@ -3986,12 +3748,109 @@ jobs:
           # NO COMPACTION this round: the workflow is 481,278 bytes
           # (~30.0 KB under the limit) and the #306 additions are
           # ~14.6 KB — the margin stays ~16 KB. The next compaction
-          # round, when needed, compacts the #263–#266 block onward.
+          # round, when needed, compacts the #267–#269 block onward.
           # CACHE NOTE (run #306): Restore is expected to miss
           # (0s, sync ~9-10 min) and no Save step is expected —
           # save-always still does not save (#306: Restore 0s
           # MISS, sync 9m53s, NO Post Restore step log in the
           # archive; same manifest key as #303/#304/#305). Expect the
+          # same next run.
+          # Run #308 fix: 274 filegroup stubs for the ckati "missing required modules" check (build/make/core/main.mk:551). No new prunes, no new projects (still 32).
+          # Run #308 (46237487831, manual dispatch ~12:49 IST
+          # 2026-11-29 on commit c4773eb — the #306 fix, job
+          # 141266643815, 14m54s / job 14m49s) FAILED on a NEW class
+          # — "missing required modules" — the first failure AFTER
+          # Soong bootstrap PASSED (Build-log line 1133: "[100%
+          # 114/114] analyzing Android.bp files and generating ninja
+          # file at out/soong/build.yuzora_lights.ninja", no FAILED
+          # ninja line after it). The build then died in the
+          # ckati/make phase at 07:34:42 UTC. 471 lines, ONE class:
+          # `TARGET module <requirer> requires non-existent TARGET
+          # module: <missing>` (lines 1147–1614), 274 distinct
+          # missing modules, 37 requirers; then main.mk:547 warning
+          # + main.mk:551 error + "ckati failed with: exit status 1".
+          # The bulk is fonts: generic_system_fonts alone requires
+          # 208 font files; libc* variants require tzdata_prebuilt
+          # + tz_version_prebuilt (19 x 2); checkinput 16,
+          # shell_and_utilities_system 13, dumpstate 13.
+          # Sibling #307 (46237173798, push-triggered 12:45 IST on
+          # f430e28 — stubs only, OLD workflow) failed at Soong on
+          # ONE line, the predicted partial-code error (the
+          # api-levels-annotations-dir source path does not exist —
+          # the dir creation lives in the #306 workflow); already
+          # fixed in #308's code, so #307 contributes NOTHING to
+          # the union. (The browser's "Revert" run-title read was a
+          # misread: the API confirms HEAD c4773eb is the #306 fix,
+          # not a revert.)
+          # The #306 fix HELD completely (0 lint / undefined /
+          # missing-output / dex-jar / min_sdk / host-tool /
+          # disabled-module / cmake_snapshot / apex_available /
+          # com.android.runtime / does-not-exist lines; the 210
+          # "error:" lines are 209 echoed ::error:: guard lines +
+          # 1 genuine main.mk error). Every prior fix held too.
+          # MECHANISM (proven in the local tree + build/make
+          # source): main.mk select-bitness-of-required-modules
+          # iterates ALL_MODULES and demands every `required:`
+          # entry exist as a make module —
+          # `$(if $(ALL_MODULES.$(r_j).PATH),$(r_j))` — EXISTENCE-
+          # ONLY, type irrelevant (same precedent as #255
+          # com.android.virt filegroup for the existence-only
+          # apex_available check). Unlike Soong's first-error
+          # abort, this check is EXHAUSTIVE (collects all 471,
+          # prints them all), so one round clears the class.
+          # The 37 requirers are synced modules whose `required:`
+          # lists point at unsynced projects: generic_system_fonts
+          # (phony, generic/Android.bp:153, 208 fonts);
+          # libc (bionic/libc/Android.bp:1583, tzdata_prebuilt +
+          # tz_version_prebuilt — one 2-entry list x 19 variants);
+          # llndk_libs (build/soong/cc/Android.bp:127, libRS /
+          # libandroid_net / libft2 / libmediandk);
+          # shell_and_utilities_* (system/core/shell_and_utilities/
+          # Android.bp, 5 lists); checkinput (inputflinger);
+          # dumpstate; init_second_stage.recovery / init.rc;
+          # selinux_policy_system(_soong) (secilc); libfs_mgr*
+          # (e2freefrag / e2fsdroid.recovery); libgpuwork
+          # (bpfloader); gpuservice; asan_extract.
+          # Variant-suffixed names need their OWN stubs: PROVEN —
+          # e2fsdroid IS stubbed as cc_binary since #276, yet
+          # e2fsdroid.recovery is still reported missing (a plain
+          # stub creates no .recovery make module). So sh.recovery,
+          # toybox.vendor_ramdisk, e2fsdroid.recovery,
+          # mke2fs.recovery, make_f2fs.recovery,
+          # sload_f2fs.recovery, sh.vendor_ramdisk, toybox_vendor,
+          # awk_vendor, mkshrc_vendor, sh_vendor, ziptool.recovery,
+          # toybox_recovery are stubbed under their exact literal
+          # names. All 274 names verified: valid charset, zero
+          # collisions with existing stubs, none defined in the
+          # synced tree (spot-checked sh/toybox/secilc/
+          # tzdata_prebuilt/libRS/awk/bpfloader/e2freefrag).
+          # NOT setting BUILD_BROKEN_MISSING_REQUIRED_MODULES: it
+          # disables the check in the same `ifneq` as the forbidden
+          # ALLOW_MISSING_DEPENDENCIES — same bypass class, against
+          # 300 rounds of precedent. The tree fix is cheap
+          # (existence-only), and none of the 274 is in the lights
+          # HAL build closure (Soong passed with all of them
+          # absent), so they are never built — they only have to
+          # exist for the check.
+          # FIX: 274 new filegroup stubs in yuzora-stubs/Android.bp
+          # (exact literal names, shared dummy src
+          # yuzora-required-dummy.txt — one empty text file,
+          # created by the prune step); prune step creates the
+          # dummy + per-name stub-presence loop; pre-build guards
+          # re-check the dummy + count 274 filegroup stubs between
+          # the __YUZZORA_REQUIRED_308_BEGIN__/__END__ markers.
+          # No prunes; no manifest/README change.
+          # COMPACTION (this round): the #263/#264/#265/#266
+          # comment block (244 lines, 14992 bytes) was reduced to
+          # its one-line pointer the same way as the #255–#258
+          # block in the #304 round and the #259–#262 block in the
+          # #305 round; the next compaction round, when needed,
+          # compacts the #267/#268/#269 block onward.
+          # CACHE NOTE (run #308): Restore is expected to miss
+          # (0s, sync ~9-10 min) and no Save step is expected —
+          # save-always still does not save (#308: Restore 0s
+          # MISS, sync 10m38s, NO Post Restore step log in the
+          # archive; same manifest key as #303–#307). Expect the
           # same next run.
           # system/apex/tests + the two MTE test dirs (runs #75/#76/#77 fix — see the comment
           # block at the top of this step). system/apex/tests holds only host test cases +
@@ -4601,6 +4460,15 @@ jobs:
           done
           # Run #306 fix: verify all 9 new stubs are present in yuzora-stubs/Android.bp.
           for stub in yuzora-api-levels-annotations-dir api_versions_public api_versions_system api_versions_module_lib api_versions_system_server sdk-annotations.zip sdk-annotations-system.zip sdk-annotations-module-lib.zip sdk-annotations-system-server.zip; do
+            grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
+          done
+          # Run #308 fix: the 274 required-module stubs (see the comment block) share one dummy src.
+          # A filegroup's srcs must exist at Soong parse time; the prune step creates the single shared
+          # empty text file, and the loop below verifies all 274 stubs are present in yuzora-stubs/Android.bp.
+          printf '// Placeholder - see the run #308 comment above.\n' > yuzora-stubs/yuzora-required-dummy.txt
+          test -f yuzora-stubs/yuzora-required-dummy.txt || { echo "::error::stub source missing after creation: yuzora-stubs/yuzora-required-dummy.txt"; exit 1; }
+          # Run #308 fix: verify all 274 new stubs are present in yuzora-stubs/Android.bp.
+          for stub in AndroidClock.ttf Bug-115739809 CarroisGothicSC-Regular.ttf ComingSoon.ttf CtsHardwareTestCases CtsInputTestCases CtsSecurityBulletinHostTestCases CtsSecurityTestCases CtsViewTestCases CtsWidgetTestCases CtsWindowManagerDeviceWindow CutiveMono.ttf DancingScript-Regular.ttf DroidSansMono.ttf FrameworksCoreTests FrameworksServicesTests InputTests NotoColorEmoji.ttf NotoColorEmojiFlags.ttf NotoNaskhArabic-Bold.ttf NotoNaskhArabic-Regular.ttf NotoNaskhArabicUI-Bold.ttf NotoNaskhArabicUI-Regular.ttf NotoSansAdlam-VF.ttf NotoSansAhom-Regular.otf NotoSansAnatolianHieroglyphs-Regular.otf NotoSansArmenian-VF.ttf NotoSansAvestan-Regular.ttf NotoSansBalinese-Regular.ttf NotoSansBamum-Regular.ttf NotoSansBassaVah-Regular.otf NotoSansBatak-Regular.ttf NotoSansBengali-VF.ttf NotoSansBengaliUI-VF.ttf NotoSansBhaiksuki-Regular.otf NotoSansBrahmi-Regular.ttf NotoSansBuginese-Regular.ttf NotoSansBuhid-Regular.ttf NotoSansCJK-Regular.ttc NotoSansCanadianAboriginal-Regular.ttf NotoSansCarian-Regular.ttf NotoSansChakma-Regular.otf NotoSansCham-Bold.ttf NotoSansCham-Regular.ttf NotoSansCherokee-Regular.ttf NotoSansCoptic-Regular.ttf NotoSansCuneiform-Regular.ttf NotoSansCypriot-Regular.ttf NotoSansDeseret-Regular.ttf NotoSansDevanagari-VF.ttf NotoSansDevanagariUI-VF.ttf NotoSansEgyptianHieroglyphs-Regular.ttf NotoSansElbasan-Regular.otf NotoSansEthiopic-VF.ttf NotoSansGeorgian-VF.ttf NotoSansGlagolitic-Regular.ttf NotoSansGothic-Regular.ttf NotoSansGrantha-Regular.ttf NotoSansGujarati-Bold.ttf NotoSansGujarati-Regular.ttf NotoSansGujaratiUI-Bold.ttf NotoSansGujaratiUI-Regular.ttf NotoSansGunjalaGondi-Regular.otf NotoSansGurmukhi-VF.ttf NotoSansGurmukhiUI-VF.ttf NotoSansHanifiRohingya-Regular.otf NotoSansHanunoo-Regular.ttf NotoSansHatran-Regular.otf NotoSansHebrew-Bold.ttf NotoSansHebrew-Regular.ttf NotoSansImperialAramaic-Regular.ttf NotoSansInscriptionalPahlavi-Regular.ttf NotoSansInscriptionalParthian-Regular.ttf NotoSansJavanese-Regular.otf NotoSansKaithi-Regular.ttf NotoSansKannada-VF.ttf NotoSansKannadaUI-VF.ttf NotoSansKayahLi-Regular.ttf NotoSansKharoshthi-Regular.ttf NotoSansKhmer-VF.ttf NotoSansKhmerUI-Bold.ttf NotoSansKhmerUI-Regular.ttf NotoSansKhojki-Regular.otf NotoSansLao-Bold.ttf NotoSansLao-Regular.ttf NotoSansLaoUI-Bold.ttf NotoSansLaoUI-Regular.ttf NotoSansLepcha-Regular.ttf NotoSansLimbu-Regular.ttf NotoSansLinearA-Regular.otf NotoSansLinearB-Regular.ttf NotoSansLisu-Regular.ttf NotoSansLycian-Regular.ttf NotoSansLydian-Regular.ttf NotoSansMalayalam-VF.ttf NotoSansMalayalamUI-VF.ttf NotoSansMandaic-Regular.ttf NotoSansManichaean-Regular.otf NotoSansMarchen-Regular.otf NotoSansMasaramGondi-Regular.otf NotoSansMedefaidrin-VF.ttf NotoSansMeeteiMayek-Regular.ttf NotoSansMeroitic-Regular.otf NotoSansMiao-Regular.otf NotoSansModi-Regular.ttf NotoSansMongolian-Regular.ttf NotoSansMro-Regular.otf NotoSansMultani-Regular.otf NotoSansMyanmar-Bold.otf NotoSansMyanmar-Medium.otf NotoSansMyanmar-Regular.otf NotoSansMyanmarUI-Bold.otf NotoSansMyanmarUI-Medium.otf NotoSansMyanmarUI-Regular.otf NotoSansNKo-Regular.ttf NotoSansNabataean-Regular.otf NotoSansNewTaiLue-Regular.ttf NotoSansNewa-Regular.otf NotoSansOgham-Regular.ttf NotoSansOlChiki-Regular.ttf NotoSansOldItalic-Regular.ttf NotoSansOldNorthArabian-Regular.otf NotoSansOldPermic-Regular.otf NotoSansOldPersian-Regular.ttf NotoSansOldSouthArabian-Regular.ttf NotoSansOldTurkic-Regular.ttf NotoSansOriya-Bold.ttf NotoSansOriya-Regular.ttf NotoSansOriyaUI-Bold.ttf NotoSansOriyaUI-Regular.ttf NotoSansOsage-Regular.ttf NotoSansOsmanya-Regular.ttf NotoSansPahawhHmong-Regular.otf NotoSansPalmyrene-Regular.otf NotoSansPauCinHau-Regular.otf NotoSansPhagsPa-Regular.ttf NotoSansPhoenician-Regular.ttf NotoSansRejang-Regular.ttf NotoSansRunic-Regular.ttf NotoSansSamaritan-Regular.ttf NotoSansSaurashtra-Regular.ttf NotoSansSharada-Regular.otf NotoSansShavian-Regular.ttf NotoSansSinhala-VF.ttf NotoSansSinhalaUI-VF.ttf NotoSansSoraSompeng-Regular.otf NotoSansSoyombo-VF.ttf NotoSansSundanese-Regular.ttf NotoSansSylotiNagri-Regular.ttf NotoSansSymbols-Regular-Subsetted.ttf NotoSansSymbols-Regular-Subsetted2.ttf NotoSansSyriacEastern-Regular.ttf NotoSansSyriacEstrangela-Regular.ttf NotoSansSyriacWestern-Regular.ttf NotoSansTagalog-Regular.ttf NotoSansTagbanwa-Regular.ttf NotoSansTaiLe-Regular.ttf NotoSansTaiTham-Regular.ttf NotoSansTaiViet-Regular.ttf NotoSansTakri-VF.ttf NotoSansTamil-VF.ttf NotoSansTamilUI-VF.ttf NotoSansTelugu-VF.ttf NotoSansTeluguUI-VF.ttf NotoSansThaana-Bold.ttf NotoSansThaana-Regular.ttf NotoSansThai-Bold.ttf NotoSansThai-Regular.ttf NotoSansThaiUI-Bold.ttf NotoSansThaiUI-Regular.ttf NotoSansTifinagh-Regular.otf NotoSansUgaritic-Regular.ttf NotoSansVai-Regular.ttf NotoSansWancho-Regular.otf NotoSansWarangCiti-Regular.otf NotoSansYi-Regular.ttf NotoSerif-Bold.ttf NotoSerif-BoldItalic.ttf NotoSerif-Italic.ttf NotoSerif-Regular.ttf NotoSerifArmenian-VF.ttf NotoSerifBengali-VF.ttf NotoSerifCJK-Regular.ttc NotoSerifDevanagari-VF.ttf NotoSerifDogra-Regular.ttf NotoSerifEthiopic-VF.ttf NotoSerifGeorgian-VF.ttf NotoSerifGujarati-VF.ttf NotoSerifGurmukhi-VF.ttf NotoSerifHebrew-Bold.ttf NotoSerifHebrew-Regular.ttf NotoSerifHentaigana.ttf NotoSerifKannada-VF.ttf NotoSerifKhmer-Bold.otf NotoSerifKhmer-Regular.otf NotoSerifLao-Bold.ttf NotoSerifLao-Regular.ttf NotoSerifMalayalam-VF.ttf NotoSerifMyanmar-Bold.otf NotoSerifMyanmar-Regular.otf NotoSerifNyiakengPuachueHmong-VF.ttf NotoSerifSinhala-VF.ttf NotoSerifTamil-VF.ttf NotoSerifTelugu-VF.ttf NotoSerifThai-Bold.ttf NotoSerifThai-Regular.ttf NotoSerifTibetan-VF.ttf NotoSerifYezidi-VF.ttf Roboto-Regular.ttf RobotoFlex-Regular.ttf RobotoStatic-Regular.ttf SourceSansPro-Bold.ttf SourceSansPro-BoldItalic.ttf SourceSansPro-Italic.ttf SourceSansPro-Regular.ttf SourceSansPro-SemiBold.ttf SourceSansPro-SemiBoldItalic.ttf awk awk_vendor bc bpfloader bugreport_procdump bzip2 dmabuf_dump e2freefrag e2fsdroid.recovery font_fallback.xml fonts.xml fsck.exfat fsverity_init init_recovery.rc ip iptables libRS libandroid_net libandroid_runtime libft2 libinputservice_test libmediandk libpalmrejection_test librank libservices.core lpdump lpdumpd make_f2fs.recovery mke2fs.recovery mkfs.exfat mkshrc mkshrc_vendor monkey_test newfs_msdos platform-bootclasspath procrank screencap secilc sh sh.recovery sh.vendor_ramdisk sh_vendor showmap simpleperf simpleperf_app_runner sload_f2fs.recovery ss tcpdump toybox toybox.vendor_ramdisk toybox_recovery toybox_vendor tz_version_prebuilt tzdata_prebuilt vdc ziptool ziptool.recovery; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
           # Dummy source for the runs #131/#132/#133/#134 aidl_library stub
@@ -6125,6 +5993,14 @@ jobs:
             { grep -A1 'genrule {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::pre-build guard: stub $stub is not a genrule"; exit 1; }
           done
           { grep -A1 'droiddoc_exported_dir {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "yuzora-api-levels-annotations-dir"' || { echo "::error::pre-build guard: stub yuzora-api-levels-annotations-dir is not a droiddoc_exported_dir"; exit 1; }
+          # Run #308 fix: the shared dummy for the 274 required-module stubs must exist at build time.
+          test -f yuzora-stubs/yuzora-required-dummy.txt || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/yuzora-required-dummy.txt"; exit 1; }
+          # Run #308 fix: all 274 required-module stubs must be present at build time (count check between
+          # the markers — the per-name check runs in the prune step; a truncated stubs copy would drop the count).
+          test "$(sed -n '/__YUZZORA_REQUIRED_308_BEGIN__/,/__YUZZORA_REQUIRED_308_END__/p' yuzora-stubs/Android.bp | grep -c 'name: "')" -eq 274 || { echo "::error::pre-build guard: expected 274 run #308 stubs in yuzora-stubs/Android.bp"; exit 1; }
+          # Run #308 fix: all 274 must be filegroups (the existence-only check needs a module, and filegroup
+          # is the minimal type — same precedent as #255 com.android.virt).
+          test "$(sed -n '/__YUZZORA_REQUIRED_308_BEGIN__/,/__YUZZORA_REQUIRED_308_END__/p' yuzora-stubs/Android.bp | grep -c '^filegroup {')" -eq 274 || { echo "::error::pre-build guard: expected 274 run #308 filegroup stubs in yuzora-stubs/Android.bp"; exit 1; }
           if [ -d system/tools/hidl/test ]; then
             echo "::error::pre-build guard: system/tools/hidl/test present at build time"
             exit 1
