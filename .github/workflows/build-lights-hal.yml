@@ -273,19 +273,24 @@ jobs:
           grep -q "soong_config_set,samsungVars,target_specific_header_path,device/yuzora/yuzora_lights/include" \
             device/yuzora/yuzora_lights/BoardConfig.mk \
             || { echo "::error::BoardConfig.mk does not set samsungVars/target_specific_header_path to device/yuzora/yuzora_lights/include"; exit 1; }
-          # Run #314 fix: the device mk must filter the 34 host tools
-          # the inherited base product lists in PRODUCT_HOST_PACKAGES
-          # but this tree cannot build (runs #313/#314,
-          # main.mk:1136). A phony stub does NOT satisfy that check
-          # (e2fsck/fsck.f2fs/lpdump/mkfs.erofs/tune2fs are phony
-          # stubs and still failed it), so the filter-out is the fix.
-          grep -q 'PRODUCT_HOST_PACKAGES := $(filter-out' \
-            device/yuzora/yuzora_lights/yuzora_lights.mk \
-            || { echo "::error::yuzora_lights.mk is missing the run #314 PRODUCT_HOST_PACKAGES filter-out"; exit 1; }
-          for m in BugReport adb adevice ahat atest bcc bit dexdump dexlist dump.erofs e2fsck flags_health_check fsck.f2fs hprof-conv icu-data_host_i18n_apex idmap2 incident_report ld.mc lpdump mkfs.erofs oatdump sgdisk sqlite3 tinyplay tune2fs tz_version_host tz_version_host_tzdata_apex tzdata_host tzdata_host_tzdata_apex tzdata_icu_res_files_host_prebuilts tzlookup.xml_host_tzdata_apex unwind_info unwind_reg_info unwind_symbols; do
-            grep -Fq -- "$m" device/yuzora/yuzora_lights/yuzora_lights.mk \
-              || { echo "::error::run #314 filter-out is missing host package: $m"; exit 1; }
-          done
+          # Run #316 fix: the device mk must NOT assign
+          # PRODUCT_HOST_PACKAGES. The run #314 filter-out was a
+          # no-op — runs #315/#316 failed on the identical 34
+          # entries although the installed device mk HAD the filter
+          # line + all 34 names. AOSP product config defers
+          # inheritance (core/product.mk inherit-product only
+          # appends an @inherit: tag; core/node_fns.mk import-nodes
+          # expands the tags later), so a filter in the device mk
+          # runs before the inherited names exist and removes
+          # nothing. The 34 names are removed at their source
+          # instead, by the prune step (prune_host_packages.py on
+          # build/make/target/product/*.mk); the pre-build guard
+          # re-checks the whole tree. A device-mk assignment here
+          # would only re-introduce a no-op, so fail loudly.
+          if grep -q "^PRODUCT_HOST_PACKAGES" device/yuzora/yuzora_lights/yuzora_lights.mk; then
+            echo "::error::yuzora_lights.mk assigns PRODUCT_HOST_PACKAGES — run #316: a device-mk filter is a no-op under AOSP import-nodes; the removal lives in the prune step"
+            exit 1
+          fi
           echo "Fork code + header verification passed."
 
       - name: Stub vendor/lineage envsetup.sh
@@ -3680,6 +3685,30 @@ jobs:
           # names>, $(PRODUCT_HOST_PACKAGES)). Guard: the "Verify
           # fork code + header" step greps the device mk for the
           # filter-out line + all 34 names (fixed-string).
+          # #316 CORRECTION (2026-11-29): this fix FAILED in runs
+          # #315 (46255828195) and #316 (46255966862) — BOTH failed
+          # on the IDENTICAL 34 entries (same list, same order,
+          # main.mk:1136). The filter-out was a NO-OP, not a
+          # near-miss: AOSP product config never includes product
+          # files directly. core/product.mk inherit-product only
+          # appends an @inherit:<path> tag to every product
+          # variable; the files are included later by
+          # core/node_fns.mk import-nodes, and
+          # _expand-inherited-values replaces each tag with the
+          # inherited node's value. When yuzora_lights.mk runs,
+          # PRODUCT_HOST_PACKAGES holds only the @inherit: tag for
+          # aosp_arm64.mk — the 34 names are added only when the
+          # tags expand, AFTER the filter already ran. Proven by
+          # simulation with the REAL product.mk + node_fns.mk and
+          # the REAL product files: the #314 device mk computes a
+          # final PRODUCT_HOST_PACKAGES still containing all 34
+          # names. The #314 validation was wrong because it
+          # simulated plain GNU-make include semantics. LESSON:
+          # validate product-config changes against the real
+          # import-nodes semantics, never against a plain-make
+          # model. A device-mk filter can NEVER remove inherited
+          # names; the removal must happen at the source (run
+          # #316 fix: prune_host_packages.py in the prune step).
           # CACHE NOTE (runs #313/#314): Restore missed again in
           # both (0s, sync ~11-12 min). #313's raw log reportedly
           # shows its Post Restore step SAVED a cache under the
@@ -5512,6 +5541,296 @@ jobs:
           grep -q "public class Test" system/apex/apexd/apexd_testdata/apis_for_tests/test-current.txt \
             || { echo "::error::apexs test api file has wrong content: test-current.txt"; exit 1; }
           echo "run #61 api files created: apexs test-current.txt + test-removed.txt (copied from current.txt + removed.txt)."
+          # Run #316 fix: remove the 34 unbuildable host tools from
+          # PRODUCT_HOST_PACKAGES AT THEIR SOURCE (runs #315/#316
+          # failed at main.mk:1136 on the identical 34 entries).
+          # Runs #315 (46255828195, push-triggered ~16:39 IST
+          # 2026-11-29 on commit 0ced809 — the #314 fix, job
+          # 141324097672, 13m7s) and #316 (46255966862, manual
+          # dispatch ~16:41 IST on 0ced809, job 141324522498, 15m9s)
+          # BOTH FAILED on the SAME 34 entries, same order, Build
+          # 53s / 1m22s. Steps (#315, live run page): Restore 0s
+          # MISS, Init + sync 8m50s passed, Prune 2s passed, Build
+          # 53s FAILED; #316: Restore 1s MISS, Init + sync ~12m
+          # passed, Prune passed, Build 1m22s FAILED. The #314
+          # filter-out did NOTHING: the Verify step greps passed
+          # (the installed device mk HAS the filter line + all 34
+          # names), yet main.mk:1136 still reported all 34. The
+          # #312 fix HELD completely in both runs (Soong 114/114,
+          # zero requires-non-existent lines); every prior fix held
+          # too (no error of any other class in either log).
+          # ROOT CAUSE (proven from build/make source + a
+          # simulation with the REAL product.mk + node_fns.mk and
+          # the REAL product files): AOSP product config does NOT
+          # include product makefiles directly.
+          # core/product.mk inherit-product only appends an
+          # @inherit:<path> tag to every product variable and
+          # records the file in PRODUCTS.<mk>.INHERITS_FROM. The
+          # files are included later by core/node_fns.mk
+          # import-nodes (_import-node clears the product vars,
+          # includes the file, copies the vars to PRODUCTS.<mk>.*,
+          # then recurses into the inherited nodes), and
+          # _expand-inherited-values replaces each @inherit: tag
+          # with the inherited node's value. When
+          # yuzora_lights.mk runs, PRODUCT_HOST_PACKAGES holds
+          # only the @inherit: tag for aosp_arm64.mk — the 34
+          # names are added only when the tags expand, AFTER the
+          # device-mk filter already ran. A filter in the device
+          # mk can NEVER remove inherited names. The #314
+          # validation was wrong because it simulated plain
+          # GNU-make include semantics (inherit = immediate
+          # include). LESSON: validate product-config changes
+          # against the real import-nodes semantics, never against
+          # a plain-make model. (Also ruled out by the same
+          # source: BoardConfig.mk cannot fix it either —
+          # product.mk readonly-product-vars marks
+          # PRODUCT_HOST_PACKAGES readonly once product config is
+          # loaded, so a later assignment errors.)
+          # SOURCE MAP (LineageOS lineage-22.2 tip, verified live;
+          # the manifest tracks lineage-22.2 for build/make, no tag
+          # pin): base_system.mk "Host tools to install" blocks
+          # (lines 438/474/482) contribute 33 names; media_system.mk
+          # (line 40) contributes fsck.f2fs; generic_system.mk
+          # (line 102) repeats tinyplay; base_vendor.mk (line 44)
+          # repeats icu-data_host_i18n_apex (not in our graph —
+          # base_vendor.mk is reached only via base.mk /
+          # media_vendor.mk, neither inherited here — pruned anyway
+          # for completeness). Chain (tip): aosp_arm64.mk ->
+          # generic_system.mk -> handheld_system.mk ->
+          # media_system.mk -> base_system.mk. The 5 names that ARE
+          # defined host modules (fastboot, fsck.erofs, mke2fs,
+          # pbtombstone, resize2fs — mke2fs/resize2fs are the #274
+          # cc_binary host_supported stubs) stay in the list.
+          # FIX: prune_host_packages.py (below) removes the 34
+          # names, as exact tokens, from every PRODUCT_HOST_PACKAGES
+          # assignment block in build/make/target/product/*.mk,
+          # then re-checks. The device mk LOSES its filter-out (it
+          # was a no-op) and gains a comment pointing here; the
+          # Verify step now FAILS if the device mk assigns
+          # PRODUCT_HOST_PACKAGES at all, and the pre-build guard
+          # re-runs the script in --check mode over the whole tree.
+          # No new stubs, no new prunes, no new projects (still 32).
+          # CACHE NOTE (runs #315/#316): Restore missed in both
+          # (0s / 1s, sync ~9-12 min) — #313's reported Post
+          # Restore save did NOT materialise (same manifest key;
+          # #315 Restore 0s MISS, #316 Restore 1s MISS), so
+          # save-always still saves nothing. The separate
+          # restore+save steps need his word.
+          # The script is written to a file so the pre-build guard
+          # in the Build step can re-run the SAME code in --check
+          # mode (single source of truth; the file lives in the job
+          # workspace, outside every synced project).
+          cat > yuzora-prune-host-packages.py <<'PYEOF'
+          #!/usr/bin/env python3
+          """Run #316 fix: remove 34 unbuildable host tools from PRODUCT_HOST_PACKAGES
+          assignments in the synced tree (source removal).
+
+          Why source removal, not a device-mk filter-out: AOSP product config does
+          NOT include product makefiles directly. core/product.mk `inherit-product`
+          only appends an `@inherit:<path>` tag to every product variable; the real
+          inclusion happens later in core/node_fns.mk `import-nodes` /
+          `_expand-inherited-values`, which replaces each tag with the inherited
+          node's value. When yuzora_lights.mk runs, PRODUCT_HOST_PACKAGES holds only
+          the `@inherit:` tag (the 34 names have not been added yet), so the run #314
+          `PRODUCT_HOST_PACKAGES := $(filter-out <34>, $(PRODUCT_HOST_PACKAGES))`
+          removed nothing -- runs #315/#316 failed on the identical 34 entries.
+          A device-mk filter can NEVER remove inherited names. The names must be
+          removed where they are added: the upstream product files
+          (build/make/target/product/base_system.mk "Host tools to install" block,
+          media_system.mk (fsck.f2fs), generic_system.mk (tinyplay, duplicate)).
+
+          Usage: prune_host_packages.py [--check] [root ...]
+            (no --check): remove the 34 names from every PRODUCT_HOST_PACKAGES
+                assignment block in *.mk files under the roots (default: the whole
+                tree, excluding .repo / out / .git / hardware/samsung/build-lights),
+                rewrite changed files, print a per-file removal report, then re-scan
+                and exit 1 if any name remains.
+            --check: read-only; exit 0 iff no PRODUCT_HOST_PACKAGES assignment
+                anywhere in the tree still contains any of the 34 names, and the 5
+                names that ARE defined host modules are still present.
+          """
+          import os
+          import re
+          import sys
+
+          REMOVE = set("""BugReport adb adevice ahat atest bcc bit dexdump dexlist dump.erofs e2fsck flags_health_check fsck.f2fs hprof-conv icu-data_host_i18n_apex idmap2 incident_report ld.mc lpdump mkfs.erofs oatdump sgdisk sqlite3 tinyplay tune2fs tz_version_host tz_version_host_tzdata_apex tzdata_host tzdata_host_tzdata_apex tzdata_icu_res_files_host_prebuilts tzlookup.xml_host_tzdata_apex unwind_info unwind_reg_info unwind_symbols""".split())
+          KEEP = ["fastboot", "fsck.erofs", "mke2fs", "pbtombstone", "resize2fs"]
+          ASSIGN = re.compile(r"^(\s*)PRODUCT_HOST_PACKAGES\s*(\+?=)\s*(.*)$")
+          SKIP_DIRS = {".repo", "out", ".git"}
+          SKIP_PREFIXES = ("hardware/samsung/build-lights",)
+
+          NAMES34 = sorted(REMOVE)
+
+
+          def split_comment(line):
+              i = line.find("#")
+              if i == -1:
+                  return line, ""
+              return line[:i], line[i:]
+
+
+          def iter_mk_files(roots):
+              for root in roots:
+                  for dirpath, dirnames, filenames in os.walk(root):
+                      dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+                      rel = os.path.relpath(dirpath, ".")
+                      if rel.startswith(SKIP_PREFIXES):
+                          dirnames[:] = []
+                          continue
+                      for fn in filenames:
+                          if fn.endswith(".mk"):
+                              yield os.path.join(dirpath, fn)
+
+
+          def scan_blocks(lines):
+              """Yield (start, end, block) for each PRODUCT_HOST_PACKAGES block.
+              end is exclusive. A block is the header line plus continuation lines
+              (while the previous line ends with a backslash)."""
+              i = 0
+              n = len(lines)
+              while i < n:
+                  if ASSIGN.match(lines[i]):
+                      j = i
+                      block = [lines[i]]
+                      while block[-1].rstrip().endswith("\\") and j + 1 < n:
+                          j += 1
+                          block.append(lines[j])
+                      yield i, j + 1, block
+                      i = j + 1
+                  else:
+                      i += 1
+
+
+          def block_tokens(block):
+              """All code tokens of a block (the header line contributes none)."""
+              toks = []
+              for k, raw in enumerate(block):
+                  code, _ = split_comment(raw)
+                  code = code.rstrip()
+                  if code.endswith("\\"):
+                      code = code[:-1]
+                  parts = code.split()
+                  if k == 0:
+                      parts = [p for p in parts
+                               if p not in ("PRODUCT_HOST_PACKAGES", "+=", ":=", "=")]
+                  toks.extend(parts)
+              return toks
+
+
+          def rewrite_block(block):
+              """Remove REMOVE names from a block. Returns (new_lines, dropped)."""
+              dropped = []
+              # Rebuilt code lines (header first), plus comments moved after the block.
+              code_lines = []
+              trailing_comments = []
+              for k, raw in enumerate(block):
+                  code, comment = split_comment(raw)
+                  code_r = code.rstrip()
+                  if code_r.endswith("\\"):
+                      code_r = code_r[:-1]
+                  parts = code_r.split()
+                  if k == 0:
+                      # Header line: carries no names; keep its operator, backslash
+                      # is fixed up below.
+                      code_lines.append(parts[0] + " " + parts[1] if len(parts) >= 2
+                                        else raw.rstrip())
+                      continue
+                  kept = [p for p in parts if p not in REMOVE]
+                  dropped.extend(p for p in parts if p in REMOVE)
+                  if kept:
+                      line = "    " + " ".join(kept)
+                      if comment:
+                          line += " " + comment
+                      code_lines.append(line)
+                  elif comment:
+                      # A comment-only line inside a continued block would swallow
+                      # the following lines (make joins continuations before
+                      # stripping comments), so it moves after the block.
+                      trailing_comments.append(comment)
+                  # else: line dropped entirely.
+              kept_tokens = sum(len(ln.split()) for ln in code_lines[1:])
+              if kept_tokens == 0:
+                  # Whole block emptied: replace it with a comment line.
+                  note = ("# Run #316 fix: all PRODUCT_HOST_PACKAGES entries removed here "
+                          "(were: " + ", ".join(sorted(set(dropped))) + ")")
+                  return [note] + trailing_comments, dropped
+              # Fix backslashes: every code line except the last carries one.
+              fixed = []
+              for idx, ln in enumerate(code_lines):
+                  ln = ln.rstrip()
+                  if ln.endswith("\\"):
+                      ln = ln[:-1].rstrip()
+                  if idx < len(code_lines) - 1:
+                      ln += " \\"
+                  fixed.append(ln)
+              return fixed + trailing_comments, dropped
+
+
+          def scan_tree(roots):
+              """Return (found, keep_found): found maps name -> [(file, line)], and
+              keep_found is the set of KEEP names still present in any block."""
+              found = {}
+              keep_found = set()
+              for path in sorted(iter_mk_files(roots)):
+                  with open(path, encoding="utf-8", errors="replace") as f:
+                      lines = f.read().split("\n")
+                  for start, _end, block in scan_blocks(lines):
+                      for tok in block_tokens(block):
+                          if tok in REMOVE:
+                              found.setdefault(tok, []).append((path, start + 1))
+                          if tok in KEEP:
+                              keep_found.add(tok)
+              return found, keep_found
+
+
+          def main(argv):
+              check_only = "--check" in argv
+              roots = [a for a in argv[1:] if a != "--check"] or ["."]
+              if not check_only:
+                  for path in sorted(iter_mk_files(roots)):
+                      with open(path, encoding="utf-8", errors="replace") as f:
+                          text = f.read()
+                      lines = text.split("\n")
+                      out = []
+                      i = 0
+                      per_file_dropped = []
+                      for start, end, block in scan_blocks(lines):
+                          out.extend(lines[i:start])
+                          new_block, dropped = rewrite_block(block)
+                          out.extend(new_block)
+                          per_file_dropped.extend(dropped)
+                          i = end
+                      out.extend(lines[i:])
+                      if per_file_dropped:
+                          with open(path, "w", encoding="utf-8") as f:
+                              f.write("\n".join(out))
+                          print("run #316 pruned %s: removed %d (%s)"
+                                % (path, len(per_file_dropped),
+                                   ", ".join(sorted(set(per_file_dropped)))))
+              found, keep_found = scan_tree(roots)
+              if found:
+                  for name in sorted(found):
+                      for path, lineno in found[name]:
+                          print("::error::run #316: %s still in PRODUCT_HOST_PACKAGES at %s:%d"
+                                % (name, path, lineno))
+                  return 1
+              missing_keep = [k for k in KEEP if k not in keep_found]
+              if missing_keep:
+                  print("::error::run #316: defined host modules missing from "
+                        "PRODUCT_HOST_PACKAGES after pruning: %s" % ", ".join(missing_keep))
+                  return 1
+              print("run #316 host-packages check passed: none of the 34 names remain; "
+                    "the 5 defined host modules (%s) are still listed."
+                    % ", ".join(KEEP))
+              return 0
+
+
+          if __name__ == "__main__":
+              sys.exit(main(sys.argv))
+
+          PYEOF
+          python3 yuzora-prune-host-packages.py
+          echo "run #316 host-packages pruned: see the per-file report above."
 
       - name: Build lights HAL
         working-directory: lights-build
@@ -6479,6 +6798,17 @@ jobs:
             echo "::error::pre-build guard: system/tools/xsdc/tests present at build time"
             exit 1
           fi
+          # Run #316 fix: no PRODUCT_HOST_PACKAGES assignment anywhere
+          # in the tree may still list any of the 34 unbuildable host
+          # tools (runs #315/#316 failed at main.mk:1136 because the
+          # run #314 device-mk filter was a no-op under AOSP
+          # import-nodes; the prune step removes the names at their
+          # source). The check script was written by the prune step
+          # (yuzora-prune-host-packages.py); --check is read-only.
+          # It also verifies the 5 defined host modules are still
+          # listed (fastboot, fsck.erofs, mke2fs, pbtombstone,
+          # resize2fs).
+          python3 yuzora-prune-host-packages.py --check || { echo "::error::pre-build guard: PRODUCT_HOST_PACKAGES still lists unbuildable host tools (run #316)"; exit 1; }
           echo "Pre-build guard passed: pruned paths absent, stubs present."
           # Single module only. No ALLOW_MISSING_DEPENDENCIES — a missing
           # dep must fail here, not be silently skipped.
