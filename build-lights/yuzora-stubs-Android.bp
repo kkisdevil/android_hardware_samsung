@@ -7001,7 +7001,11 @@ genrule {
 }
 
 // Run #308 fix: 274 filegroup stubs for the ckati "missing required modules" check (see the run #308 comment
-// block in the workflow). The check (build/make/core/main.mk select-bitness-of-required-modules) is
+// block in the workflow). Run #310 fix: the platform-bootclasspath stub is REMOVED (273 remain) — its
+// existence enabled the framework/mainline boot-image configs (dexpreopt_config.go enabledIfExists),
+// which made dex_bootjars demand all 44 PRODUCT_BOOT_JARS / PRODUCT_APEX_BOOT_JARS modules; the stub
+// is no longer needed because the prune step removes the platform-bootclasspath entry from init.rc's
+// required: list (init.rc was its ONLY requirer — run #308 raw log line 7785). The check (build/make/core/main.mk select-bitness-of-required-modules) is
 // existence-only: any module type satisfies it, and a filegroup is the minimal type (same precedent as #255
 // com.android.virt). The 274 names are the exact distinct missing modules from run #308's Build log (471 lines,
 // 37 requirers); the check is exhaustive, so one round clears the class. Variant-suffixed names (sh.recovery,
@@ -9013,14 +9017,6 @@ filegroup {
 
 filegroup {
     name: "newfs_msdos",
-    srcs: ["yuzora-required-dummy.txt"],
-    visibility: [
-        "//visibility:public",
-    ],
-}
-
-filegroup {
-    name: "platform-bootclasspath",
     srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
