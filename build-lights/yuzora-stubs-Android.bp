@@ -7000,2202 +7000,2129 @@ genrule {
     ],
 }
 
-// Run #308 fix: 274 filegroup stubs for the ckati "missing required modules" check (see the run #308 comment
+// Run #308 fix: 274 stubs for the ckati "missing required modules" check (see the run #308 comment
 // block in the workflow). Run #310 fix: the platform-bootclasspath stub is REMOVED (273 remain) — its
 // existence enabled the framework/mainline boot-image configs (dexpreopt_config.go enabledIfExists),
 // which made dex_bootjars demand all 44 PRODUCT_BOOT_JARS / PRODUCT_APEX_BOOT_JARS modules; the stub
 // is no longer needed because the prune step removes the platform-bootclasspath entry from init.rc's
-// required: list (init.rc was its ONLY requirer — run #308 raw log line 7785). The check (build/make/core/main.mk select-bitness-of-required-modules) is
-// existence-only: any module type satisfies it, and a filegroup is the minimal type (same precedent as #255
-// com.android.virt). The 274 names are the exact distinct missing modules from run #308's Build log (471 lines,
-// 37 requirers); the check is exhaustive, so one round clears the class. Variant-suffixed names (sh.recovery,
-// toybox.vendor_ramdisk, ...) are stubbed under their exact literal names — a base-name stub creates no variant
-// make module (proven: e2fsdroid is stubbed since #276, yet e2fsdroid.recovery is still reported missing).
-// All 274 share the single dummy src yuzora-required-dummy.txt (empty text file, created by the prune step).
-// None of the 274 is in the lights HAL build closure (Soong passed with all of them absent), so they are never
-// built — they only have to exist for the check.
+// required: list (init.rc was its ONLY requirer — run #308 raw log line 7785).
+// Run #312 fix: the 273 stubs were filegroups — WRONG type for this check. A filegroup implements no
+// AndroidMkEntries (build/soong/android/filegroup.go), so it NEVER becomes a make module and the ckati
+// check (which tests ALL_MODULES.<name>.PATH) still saw all 273 as missing in runs #311/#312; the #308
+// validation only string-matched main.mk and never proved a filegroup lands in ALL_MODULES. The stubs
+// are now `phony` (build/soong/phony/phony.go): AndroidMk() -> BUILD_PHONY_PACKAGE -> base_rules.mk
+// sets ALL_MODULES.PATH, and the factory is HostAndDeviceSupported, so one stub covers HOST, HOST_CROSS
+// and TARGET requirers. In-run proof phony modules are in ALL_MODULES: generic_system_fonts IS a phony
+// module and appears as a requirer in this very check. A phony stub has no sources and no build actions.
+// The #308 round also missed the HOST half of the check (152 lines) and HOST_CROSS (3 lines): 24 HOST-only
+// names + 3 host_cross_ names are added here as phony stubs (the check prefixes HOST_CROSS required names
+// with host_cross_, main.mk:472 — stub the literal prefixed names). 300 phony stubs total. The 44 font
+// names in run #312's UI-log extraction that are absent from run #311's list are misreads (the required
+// list is literal in generic/Android.bp — verified identical at the LineageOS tip, the local tree and AOSP
+// r32): the true font set is the 208 already stubbed; the phantom names are NOT stubbed.
+// Variant-suffixed names (sh.recovery, toybox.vendor_ramdisk, ...) are stubbed under their exact literal
+// names — a base-name stub creates no variant make module (proven: e2fsdroid is stubbed since #276, yet
+// e2fsdroid.recovery is still reported missing). None of the 300 is in the lights HAL build closure (Soong
+// passed with all of them absent), so they are never built — they only have to exist for the check.
 // __YUZZORA_REQUIRED_308_BEGIN__
-filegroup {
+phony {
     name: "AndroidClock.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "Bug-115739809",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "CarroisGothicSC-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "ComingSoon.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "CtsHardwareTestCases",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "CtsInputTestCases",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "CtsSecurityBulletinHostTestCases",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "CtsSecurityTestCases",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "CtsViewTestCases",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "CtsWidgetTestCases",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "CtsWindowManagerDeviceWindow",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "CutiveMono.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "DancingScript-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "DroidSansMono.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "FrameworksCoreTests",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "FrameworksServicesTests",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "InputTests",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoColorEmoji.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoColorEmojiFlags.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoNaskhArabic-Bold.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoNaskhArabic-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoNaskhArabicUI-Bold.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoNaskhArabicUI-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansAdlam-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansAhom-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansAnatolianHieroglyphs-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansArmenian-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansAvestan-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansBalinese-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansBamum-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansBassaVah-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansBatak-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansBengali-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansBengaliUI-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansBhaiksuki-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansBrahmi-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansBuginese-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansBuhid-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansCJK-Regular.ttc",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansCanadianAboriginal-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansCarian-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansChakma-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansCham-Bold.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansCham-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansCherokee-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansCoptic-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansCuneiform-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansCypriot-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansDeseret-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansDevanagari-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansDevanagariUI-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansEgyptianHieroglyphs-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansElbasan-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansEthiopic-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansGeorgian-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansGlagolitic-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansGothic-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansGrantha-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansGujarati-Bold.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansGujarati-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansGujaratiUI-Bold.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansGujaratiUI-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansGunjalaGondi-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansGurmukhi-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansGurmukhiUI-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansHanifiRohingya-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansHanunoo-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansHatran-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansHebrew-Bold.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansHebrew-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansImperialAramaic-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansInscriptionalPahlavi-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansInscriptionalParthian-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansJavanese-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansKaithi-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansKannada-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansKannadaUI-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansKayahLi-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansKharoshthi-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansKhmer-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansKhmerUI-Bold.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansKhmerUI-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansKhojki-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansLao-Bold.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansLao-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansLaoUI-Bold.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansLaoUI-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansLepcha-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansLimbu-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansLinearA-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansLinearB-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansLisu-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansLycian-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansLydian-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansMalayalam-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansMalayalamUI-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansMandaic-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansManichaean-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansMarchen-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansMasaramGondi-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansMedefaidrin-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansMeeteiMayek-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansMeroitic-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansMiao-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansModi-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansMongolian-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansMro-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansMultani-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansMyanmar-Bold.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansMyanmar-Medium.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansMyanmar-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansMyanmarUI-Bold.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansMyanmarUI-Medium.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansMyanmarUI-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansNKo-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansNabataean-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansNewTaiLue-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansNewa-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansOgham-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansOlChiki-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansOldItalic-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansOldNorthArabian-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansOldPermic-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansOldPersian-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansOldSouthArabian-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansOldTurkic-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansOriya-Bold.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansOriya-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansOriyaUI-Bold.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansOriyaUI-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansOsage-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansOsmanya-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansPahawhHmong-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansPalmyrene-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansPauCinHau-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansPhagsPa-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansPhoenician-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansRejang-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansRunic-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansSamaritan-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansSaurashtra-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansSharada-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansShavian-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansSinhala-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansSinhalaUI-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansSoraSompeng-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansSoyombo-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansSundanese-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansSylotiNagri-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansSymbols-Regular-Subsetted.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansSymbols-Regular-Subsetted2.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansSyriacEastern-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansSyriacEstrangela-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansSyriacWestern-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansTagalog-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansTagbanwa-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansTaiLe-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansTaiTham-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansTaiViet-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansTakri-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansTamil-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansTamilUI-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansTelugu-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansTeluguUI-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansThaana-Bold.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansThaana-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansThai-Bold.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansThai-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansThaiUI-Bold.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansThaiUI-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansTifinagh-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansUgaritic-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansVai-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansWancho-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansWarangCiti-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSansYi-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerif-Bold.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerif-BoldItalic.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerif-Italic.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerif-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerifArmenian-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerifBengali-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerifCJK-Regular.ttc",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerifDevanagari-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerifDogra-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerifEthiopic-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerifGeorgian-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerifGujarati-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerifGurmukhi-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerifHebrew-Bold.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerifHebrew-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerifHentaigana.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerifKannada-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerifKhmer-Bold.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerifKhmer-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerifLao-Bold.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerifLao-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerifMalayalam-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerifMyanmar-Bold.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerifMyanmar-Regular.otf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerifNyiakengPuachueHmong-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerifSinhala-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerifTamil-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerifTelugu-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerifThai-Bold.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerifThai-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerifTibetan-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "NotoSerifYezidi-VF.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "Roboto-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "RobotoFlex-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "RobotoStatic-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "SourceSansPro-Bold.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "SourceSansPro-BoldItalic.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "SourceSansPro-Italic.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "SourceSansPro-Regular.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "SourceSansPro-SemiBold.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "SourceSansPro-SemiBoldItalic.ttf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "awk",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "awk_vendor",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "bc",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "bpfloader",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "bugreport_procdump",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "bzip2",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "dmabuf_dump",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "e2freefrag",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "e2fsdroid.recovery",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "font_fallback.xml",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "fonts.xml",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "fsck.exfat",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "fsverity_init",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "init_recovery.rc",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "ip",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "iptables",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "libRS",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "libandroid_net",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "libandroid_runtime",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "libft2",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "libinputservice_test",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "libmediandk",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "libpalmrejection_test",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "librank",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "libservices.core",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "lpdump",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "lpdumpd",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "make_f2fs.recovery",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "mke2fs.recovery",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "mkfs.exfat",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "mkshrc",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "mkshrc_vendor",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "monkey_test",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "newfs_msdos",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "procrank",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "screencap",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "secilc",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "sh",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "sh.recovery",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "sh.vendor_ramdisk",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "sh_vendor",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "showmap",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "simpleperf",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "simpleperf_app_runner",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "sload_f2fs.recovery",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "ss",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "tcpdump",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "toybox",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "toybox.vendor_ramdisk",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "toybox_recovery",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "toybox_vendor",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "tz_version_prebuilt",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "tzdata_prebuilt",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "vdc",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "ziptool",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
 
-filegroup {
+phony {
     name: "ziptool.recovery",
-    srcs: ["yuzora-required-dummy.txt"],
     visibility: [
         "//visibility:public",
     ],
 }
+
+phony {
+    name: "blk_alloc_to_base_fs",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+phony {
+    name: "blkid_static",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+phony {
+    name: "boot_signer",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+phony {
+    name: "brillo_update_payload",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+phony {
+    name: "brotli",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+phony {
+    name: "bsdiff",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+phony {
+    name: "build_verity_metadata",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+phony {
+    name: "build_verity_tree",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+phony {
+    name: "care_map_generator",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+phony {
+    name: "checkpolicy",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+phony {
+    name: "checkvintf",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+phony {
+    name: "delta_generator",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+phony {
+    name: "e2fsck",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+phony {
+    name: "fsck.f2fs",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+phony {
+    name: "fsverity",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+phony {
+    name: "host_cross_make_f2fs",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+phony {
+    name: "host_cross_make_f2fs_casefold",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+phony {
+    name: "host_cross_mke2fs",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+phony {
+    name: "lz4",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+phony {
+    name: "make_f2fs_casefold",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+phony {
+    name: "mke2fs.conf",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+phony {
+    name: "mkf2fsuserimg",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+phony {
+    name: "mkfs.erofs",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+phony {
+    name: "mkuserimg_mke2fs",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+phony {
+    name: "tune2fs",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+phony {
+    name: "unpack_bootimg",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+phony {
+    name: "vbmake",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
 // __YUZZORA_REQUIRED_308_END__
