@@ -6878,3 +6878,124 @@ java_binary_host {
         "//visibility:public",
     ],
 }
+
+// Run #306 fix: 9 new stubs (see the comment block in the prune step
+// of .github/workflows/build-lights-hal.yml for the per-module
+// verification). Soong's lint singleton (build/soong/java/lint.go
+// copyLintDependencies) demands 8 lint-database modules, in order:
+// api_versions_public, sdk-annotations.zip, api_versions_system,
+// sdk-annotations-system.zip, api_versions_module_lib,
+// sdk-annotations-module-lib.zip, api_versions_system_server,
+// sdk-annotations-system-server.zip — all 8 code-proven, so all 8
+// stubbed in this one round. Upstream (frameworks/base/api/
+// StubLibraries.bp + Android.bp): api_versions_* are droidstubs and
+// sdk-annotations*.zip are java_genrule. The .api_versions.xml output
+// tag is registered ONLY by droidstubs, and only when
+// api_levels_annotations_enabled is true (droidstubs.go:1367,
+// :899-901); the api_levels_annotations_dirs dep is a
+// droiddoc_exported_dir stub pointing at a prune-step-created dir.
+// The annotations stubs are plain genrule, NOT filegroup: a filegroup
+// never sets an OutputFilesProvider, so OutputFileForModule from the
+// lint singleton could not read its output (module.go:2723-2735);
+// genrule sets a default output (genrule.go:691). Deviation from
+// upstream java_genrule is deliberate — the lint check is
+// provider-based, not type-based. The droidstubs reuse the existing
+// Empty.java; the genrules copy a valid empty zip dummy created by
+// the prune step. Lint outputs are not in the lights HAL target
+// closure, so metalava never runs in this build — the stubs only have
+// to satisfy generation.
+droiddoc_exported_dir {
+    name: "yuzora-api-levels-annotations-dir",
+    path: "api-levels-annotations-dir",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+droidstubs {
+    name: "api_versions_public",
+    srcs: ["Empty.java"],
+    generate_stubs: false,
+    api_levels_annotations_enabled: true,
+    api_levels_annotations_dirs: ["yuzora-api-levels-annotations-dir"],
+    api_levels_sdk_type: "public",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+droidstubs {
+    name: "api_versions_system",
+    srcs: ["Empty.java"],
+    generate_stubs: false,
+    api_levels_annotations_enabled: true,
+    api_levels_annotations_dirs: ["yuzora-api-levels-annotations-dir"],
+    api_levels_sdk_type: "system",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+droidstubs {
+    name: "api_versions_module_lib",
+    srcs: ["Empty.java"],
+    generate_stubs: false,
+    api_levels_annotations_enabled: true,
+    api_levels_annotations_dirs: ["yuzora-api-levels-annotations-dir"],
+    api_levels_sdk_type: "module-lib",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+droidstubs {
+    name: "api_versions_system_server",
+    srcs: ["Empty.java"],
+    generate_stubs: false,
+    api_levels_annotations_enabled: true,
+    api_levels_annotations_dirs: ["yuzora-api-levels-annotations-dir"],
+    api_levels_sdk_type: "system-server",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+genrule {
+    name: "sdk-annotations.zip",
+    srcs: ["sdk-annotations.zip"],
+    out: ["annotations.zip"],
+    cmd: "cp $(in) $(out)",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+genrule {
+    name: "sdk-annotations-system.zip",
+    srcs: ["sdk-annotations-system.zip"],
+    out: ["annotations.zip"],
+    cmd: "cp $(in) $(out)",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+genrule {
+    name: "sdk-annotations-module-lib.zip",
+    srcs: ["sdk-annotations-module-lib.zip"],
+    out: ["annotations.zip"],
+    cmd: "cp $(in) $(out)",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+genrule {
+    name: "sdk-annotations-system-server.zip",
+    srcs: ["sdk-annotations-system-server.zip"],
+    out: ["annotations.zip"],
+    cmd: "cp $(in) $(out)",
+    visibility: [
+        "//visibility:public",
+    ],
+}
