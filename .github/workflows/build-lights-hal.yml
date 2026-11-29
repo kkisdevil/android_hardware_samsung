@@ -4033,6 +4033,116 @@ jobs:
           # save-always still does not save (#300: Restore 0s
           # MISS, sync 10m1s, Post Restore 0s, same manifest key
           # as #299 which also missed). Expect the same next run.
+          # Run #302 fix: apex_available: ["//apex_available:platform", "com.android.runtime"] on 22 stubs (21 in yuzora-stubs-Android.bp + llvmlibc in the workflow heredoc). No new stubs, no prunes, no new projects (still 32).
+          # Run #302 (46222368346, manual dispatch ~09:23 IST
+          # 2026-11-29 on commit 79c47c5 — the #300 fix:
+          # cmake_snapshot_supported: true on libssl +
+          # libcrypto, job 141219742204) FAILED at Soong
+          # bootstrap, 12m23s. Sibling #301 (46222094126,
+          # push-triggered ~09:19 IST on stubs 4262508 + old
+          # workflow 9924d49, job 141218870879) FAILED
+          # IDENTICALLY — same 50 errors, same class, error
+          # set diff-identical; no new class from the sibling.
+          # Steps #302: Restore 0s MISS, Init + sync 8m56s
+          # passed, Prune passed, Build ~44s FAILED (exit 1).
+          # NO Post Restore step in #302's logs at all — no
+          # cache was saved. Whole Build-step logs (1,645
+          # lines each) have EXACTLY 50 genuine errors, ONE
+          # new class: apex_available.
+          # THE #300 FIX HELD: zero cmake_snapshot_supported
+          # errors in either run. The #299 fix held too
+          # (zero "does not exist"); #298/#296/#294/#292/
+          # #290/#288/#286/#284/#282 held too (zero
+          # "undefined module" / "missing output file" /
+          # dex-jar / min_sdk / "not a host tool provider" /
+          # "depends on disabled module" lines).
+          # libcharger_sysprop is a confirmed phantom again
+          # (0 in both Build logs).
+          # THE 50 ERRORS (verbatim, #302 line 1100 first):
+          # error: bionic/apex/Android.bp:32:1: module
+          # "com.android.runtime" variant
+          # "android_common_hwasan_com.android.runtime":
+          # "crash_dump" requires
+          # "libnative_bridge_support_accessor_headers" that
+          # doesn't list the APEX under 'apex_available'.
+          # Every error is followed by a Dependency path block
+          # + 'Consider adding "com.android.runtime" to
+          # 'apex_available' property of "<module>"'. The
+          # union is 22 required modules: libunwindstack,
+          # libprotobuf-cpp-lite, gwp_asan_headers, llvmlibc,
+          # libziparchive, libz, libscudo, libprocinfo,
+          # libarm-optimized-routines-string,
+          # libarm-optimized-routines-math, libmemunreachable,
+          # libmemory_trace, liblzma, libdexfile, gwp_asan,
+          # scudo_headers, linkerconfig,
+          # libunwindstack_no_dex,
+          # libnative_bridge_support_accessor_headers,
+          # libnative_bridge_guest_state_accessor,
+          # libdexfile_support, gwp_asan_crash_handler.
+          # Every other "error:" match in the Build range is a
+          # literal echo "::error::pre-build guard: ..." script
+          # line, never emitted — the guards passed.
+          # MECHANISM (proven against local Soong): the error
+          # is Soong's apex dep-availability check,
+          # build/soong/apex/apex.go:2739 (byte-for-byte,
+          # hint at :2741) — it walks the apex payload deps
+          # and errors for each dep where
+          # !to.AvailableFor(apexName). apex_available
+          # defaults to ["//apex_available:platform"] when
+          # unset (android/apex.go:252, :408), so our stubs are
+          # platform-only and the runtime apex cannot use
+          # them. The cite is the apex itself: synced
+          # bionic/apex/Android.bp:32 is apex {
+          # name: "com.android.runtime" }. WHY THE HWASAN
+          # VARIANT: the apex lists libc_hwasan under arch
+          # arm64 native_shared_libs, so the whole closure
+          # builds hwasan. ALL 22 are our stubs — none exists
+          # anywhere else in the synced tree (21 in
+          # yuzora-stubs-Android.bp; llvmlibc in the workflow
+          # heredoc, #147). UPSTREAM FORM (checked live):
+          # AOSP libz carries static: { apex_available:
+          # ["com.android.runtime", "com.android.appsearch"]
+          # } and zlib_google_compression_utils_portable
+          # carries top-level ["com.android.runtime",
+          # "//apex_available:platform"]. The fix uses the
+          # top-level form — the check's own hint names the
+          # top-level property, and it covers both shared and
+          # static variants. WHY NOW: latent since the runtime
+          # apex first entered this graph; the #300 fix cleared
+          # the cmake_snapshot check, exposing the next check
+          # in the same batch (same one-layer-deeper pattern
+          # as #30/#33/#75/#102). WHY ONLY these 22: the
+          # complete transitive closure of the apex's
+          # apex-variant deps that are stubbed and lack the
+          # property; every other dep is a real synced module
+          # that already carries it upstream, or is in the
+          # same apex.
+          # FIX: add `apex_available: [
+          # "//apex_available:platform", "com.android.runtime"
+          # ],` after `host_supported: true,` on all 22 stubs
+          # (21 in the stubs file + llvmlibc in the workflow
+          # heredoc — the workflow's only code change this
+          # round). Platform stays FIRST: dropping it would
+          # remove platform availability and break platform
+          # consumers. No per-stub comment notes this round
+          # (21 modules; this block documents the fix).
+          # NOT FIXED (0 genuine errors): the six cc_binary +
+          # host_supported: true stubs remain narrow-sense
+          # unproven until a run clears Soong generation;
+          # bundletool same status; vendorapex / sharedlibs
+          # siblings + CtsShimPrivUpgradeWrongSHA watch only;
+          # libcharger_sysprop confirmed phantom again.
+          # WATCH ITEM: a later run may report the same error
+          # for a different stub (another dep of the runtime
+          # closure, or a dep of a different apex) — same
+          # property insertion, fix only if a raw log reports
+          # it.
+          # CACHE NOTE (run #302): Restore is expected to miss
+          # (0s, sync ~9 min) and no Save step is expected —
+          # save-always still does not save (#302: Restore 0s
+          # MISS, sync 8m56s, NO Post Restore step in the
+          # logs; #301: Restore 0s MISS, same manifest key as
+          # #300 which also missed). Expect the same next run.
           # system/apex/tests + the two MTE test dirs (runs #75/#76/#77 fix — see the comment
           # block at the top of this step). system/apex/tests holds only host test cases +
           # testdata (see the comment block); the MTE dirs hold host tests referencing the same
@@ -4589,6 +4699,10 @@ jobs:
               stl: "none",
               system_shared_libs: [],
               host_supported: true,
+              apex_available: [
+                  "//apex_available:platform",
+                  "com.android.runtime",
+              ],
               visibility: [
                   "//visibility:public",
               ],
