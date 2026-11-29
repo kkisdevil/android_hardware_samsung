@@ -3848,6 +3848,98 @@ jobs:
           # save-always still does not save (#298: Restore 0s
           # MISS, sync 9m20s, same manifest key as #296/#297
           # which also missed). Expect the same next run.
+          # Run #299 fix: mkdir frameworks/base/core/java (empty dir, prune step + pre-build guard). No new stubs, no prunes, no new projects (still 32).
+          # Run #299 (46215641939, manual dispatch ~07:54 IST
+          # 2026-11-29 on commit 3e11fb2 — the #298 fix:
+          # mkdir development/host/windows/usb/api stub dir for
+          # libfastboot windows include_dirs, job 141199006095)
+          # FAILED at Soong bootstrap, 16m21s. Steps: Restore 0s
+          # MISS, Init + sync 11m44s passed, Prune 4s passed,
+          # Build 54s FAILED (exit 1). Whole Build-step log
+          # (1,102 lines, whole-log read live via "View raw
+          # logs") has EXACTLY 1 genuine error, 1 new class:
+          # libvibrator linux_glibc_x86_64_static source path
+          # "frameworks/base/core/java" does not exist.
+          # The #298 fix HELD: zero genuine
+          # "development/host/windows/usb/api" errors — the 2
+          # matches in the Build log are echoed script text
+          # (the #298 comment + the pre-build guard line),
+          # never emitted. The #296/#294/#292/#290/#288/#286/
+          # #284/#282 fixes held too (zero "undefined module"
+          # / "missing output file" / dex-jar / min_sdk /
+          # "not a host tool provider" / "depends on disabled
+          # module" lines in the Build log). No sibling this
+          # round (no stubs push, so no auto-triggered run).
+          # THE 1 ERROR (verbatim, Build-step line 1096):
+          # error: frameworks/native/libs/vibrator/Android.bp:
+          # 49:1: module "libvibrator" variant
+          # "linux_glibc_x86_64_static": source path
+          # "frameworks/base/core/java" does not exist. The
+          # second "error:" line in the log (line 1102) is only
+          # the generic "Error: Process completed with exit
+          # code 1." The 199 "error:" matches are 198 literal
+          # echo "::error::pre-build guard: ..." script lines
+          # in the echoed workflow, never emitted — the
+          # pre-build guard passed. UI reads are not
+          # authoritative; the whole-log raw-log counts are
+          # the authority here.
+          # MECHANISM (proven against the local synced tree):
+          # libvibrator (cc_library, synced frameworks/native/
+          # libs/vibrator/Android.bp:49) declares aidl
+          # include_dirs ["frameworks/base/core/java"] (:70).
+          # The dir lives in the frameworks/base project —
+          # NOT synced (manifest stays 32 projects; the
+          # manifest's own comments say "Do NOT sync
+          # frameworks/base"), so the path does not exist.
+          # Soong validates every source path at bootstrap
+          # (build/soong/android/paths.go:1374: ReportPathErrorf
+          # "source path %q does not exist") — same error class
+          # as #288 (external/protobuf/src) and #298
+          # (development/host/windows/usb/api). WHY NOW: latent
+          # since #125; the #298 fix cleared the libfastboot
+          # check, exposing the next check in the same batch
+          # (same one-layer-deeper pattern as #30/#33/#75/#102).
+          # WHY ONLY this one: it is the only include_dirs /
+          # srcs path in the libvibrator closure that points
+          # outside the synced tree — every other libvibrator
+          # dep resolves in-tree or is a stub.
+          # FIX: mkdir -p frameworks/base/core/java in the
+          # prune step + test -d guard (prune + pre-build
+          # guard), same pattern as #288's external/protobuf/src
+          # and #298's development/host/windows/usb/api. The
+          # dir is EMPTY by design: this failure is Soong's
+          # bootstrap path-existence check only — exactly as
+          # #288/#298. There is already a frameworks/base
+          # precedent in the workflow itself: the prune step
+          # creates frameworks/base/boot/boot-image-profile.txt
+          # as a dummy (listed as a source path by the .impl
+          # modules of test_framework-apexd; frameworks/base is
+          # NOT synced). Syncing frameworks/base was rejected
+          # (new project + the largest tree in AOSP, against
+          # the standing rule); patching vibrator/Android.bp to
+          # drop the include_dirs was rejected (modifies
+          # upstream semantics).
+          # NOT FIXED (0 genuine errors): the six cc_binary +
+          # host_supported: true stubs remain narrow-sense
+          # unproven until a run clears Soong generation;
+          # bundletool same status; vendorapex / sharedlibs
+          # siblings + CtsShimPrivUpgradeWrongSHA watch only;
+          # libcharger_sysprop confirmed phantom again (0 in
+          # the Build log).
+          # WATCH ITEM: if a later phase actually compiles
+          # libvibrator's AIDL, the aidl compiler resolves
+          # imports through frameworks/base/core/java —
+          # libvibrator's AIDL may import types whose .aidl
+          # files live in frameworks/base. An empty dir would
+          # then fail aidl compilation with a missing-import
+          # error. Fix only if a raw log reports it — same rule
+          # as #298's adb_api.h watch item.
+          # CACHE NOTE (run #299): Restore is expected to miss
+          # (0s, sync ~10-12 min) and no Save step is expected —
+          # save-always still does not save (#299: Restore 0s
+          # MISS, sync 11m44s, Post Restore skipped, same
+          # manifest key as #298 which also missed). Expect the
+          # same next run.
           # system/apex/tests + the two MTE test dirs (runs #75/#76/#77 fix — see the comment
           # block at the top of this step). system/apex/tests holds only host test cases +
           # testdata (see the comment block); the MTE dirs hold host tests referencing the same
@@ -4366,6 +4458,21 @@ jobs:
           # matters. Same pattern as #288's external/protobuf/src.
           mkdir -p development/host/windows/usb/api
           test -d development/host/windows/usb/api || { echo "::error::stub source missing after creation: development/host/windows/usb/api"; exit 1; }
+          # Run #299 fix: libvibrator declares aidl
+          # include_dirs ["frameworks/base/core/java"]
+          # (frameworks/native/libs/vibrator/Android.bp:70);
+          # frameworks/base is NOT synced, so the dir does
+          # not exist and Soong fails generation ("source path
+          # ... does not exist", android/paths.go:1374).
+          # Create the empty dir — this failure is Soong's
+          # bootstrap path-existence check only, so only
+          # existence matters. Same pattern as #288's
+          # external/protobuf/src and #298's
+          # development/host/windows/usb/api. (Precedent: the
+          # prune step already creates frameworks/base/boot/
+          # boot-image-profile.txt as a dummy.)
+          mkdir -p frameworks/base/core/java
+          test -d frameworks/base/core/java || { echo "::error::stub source missing after creation: frameworks/base/core/java"; exit 1; }
           # Dummy source for the runs #131/#132/#133/#134 aidl_library stub
           # above: an aidl_library needs at least one .aidl source, and the
           # path must match the declared package. liblogd is never compiled
@@ -5845,6 +5952,9 @@ jobs:
           # Run #298 fix: the development/host/windows/usb/api dir (created
           # by the prune step for libfastboot's windows include_dirs) must exist at build time.
           test -d development/host/windows/usb/api || { echo "::error::pre-build guard: stub source missing at build time: development/host/windows/usb/api"; exit 1; }
+          # Run #299 fix: the frameworks/base/core/java dir (created
+          # by the prune step for libvibrator's aidl include_dirs) must exist at build time.
+          test -d frameworks/base/core/java || { echo "::error::pre-build guard: stub source missing at build time: frameworks/base/core/java"; exit 1; }
           if [ -d system/tools/hidl/test ]; then
             echo "::error::pre-build guard: system/tools/hidl/test present at build time"
             exit 1
