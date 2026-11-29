@@ -3940,6 +3940,99 @@ jobs:
           # MISS, sync 11m44s, Post Restore skipped, same
           # manifest key as #298 which also missed). Expect the
           # same next run.
+          # Run #300 fix: cmake_snapshot_supported: true on the libssl + libcrypto stubs. No new stubs, no prunes, no new projects (still 32).
+          # Run #300 (46218792267, manual dispatch ~08:35 IST
+          # 2026-11-29 on commit 9924d49 — the #299 fix:
+          # mkdir frameworks/base/core/java stub dir for
+          # libvibrator aidl include_dirs, job 141208707951)
+          # FAILED at Soong bootstrap, 13m37s.
+          # Steps: Restore 0s MISS, Init + sync 10m1s passed,
+          # Prune 1s passed, Build 46s FAILED (exit 1). Whole
+          # Build-step log (1,106 lines) has EXACTLY 2 genuine
+          # errors, 1 new class: libssl + libcrypto
+          # cmake_snapshot_supported for binder_sdk.
+          # The #299 fix HELD: zero genuine "does not exist"
+          # errors — the 3 "frameworks/base/core/java" matches
+          # in the Build log are echoed script text (the #299
+          # comment + the pre-build guard line), never emitted.
+          # The #298 fix HELD too (3 matches, echoed script
+          # text only); #296/#294/#292/#290/#288/#286/#284/
+          # #282 held too (zero "undefined module" / "missing
+          # output file" / dex-jar / min_sdk / "not a host tool
+          # provider" / "depends on disabled module" lines).
+          # No sibling this round (no stubs push, so no
+          # auto-triggered run).
+          # THE 2 ERRORS (verbatim, Build-step lines 1099-1100):
+          # error: yuzora-stubs/Android.bp:1916:1: module
+          # "libssl" variant "linux_glibc_x86_64_static":
+          # cmake_snapshot_supported: Pregenerated CMake
+          # snapshots not supported, despite being requested
+          # for binder_sdk. error: yuzora-stubs/Android.bp:
+          # 1509:1: module "libcrypto" variant
+          # "linux_glibc_x86_64_shared": cmake_snapshot_
+          # supported: Pregenerated CMake snapshots not
+          # supported, despite being requested for binder_sdk.
+          # Every other "error:" match in the Build range is a
+          # literal echo "::error::pre-build guard: ..." script
+          # line, never emitted — the guards passed. The "#
+          # error: ..." comment lines at 03:18:36 belong to the
+          # Prune step, not to Build. UI reads are not
+          # authoritative; the whole-log raw-log counts are
+          # the authority here.
+          # MECHANISM (proven against local Soong): binder_sdk
+          # is a cc_cmake_snapshot module in the synced
+          # frameworks/native/libs/binder/Android.bp:88
+          # (include_sources: true, :109) whose library_mapping
+          # maps libssl + libcrypto as pregenerated packages
+          # (external/boringssl — NOT synced, hence the stubs).
+          # Soong build/soong/cc/cmake_snapshot.go:418-421
+          # errors for each pregenerated module that does not
+          # set cmake_snapshot_supported (a plain *bool on cc
+          # modules, cc.go:412) when include_sources is true.
+          # The error text matches byte-for-byte, including the
+          # module cites: our stubs file lines 1916:1 (libssl,
+          # cc_library { — name at 1917) and 1509:1 (libcrypto,
+          # name at 1510). UPSTREAM mirrors this exactly: AOSP
+          # commit "Mark boringssl cmake snapshot supported"
+          # (2024-05-22, Tomasz Wasilczyk, Bug 302718225, Test:
+          # m binder_sdk) added the property to boringssl's
+          # libssl + libcrypto; every other snapshot participant
+          # in the synced tree carries it too (googletest_cmake,
+          # libgtest, libbinder, liblog_stub). WHY NOW: latent
+          # since #125; the #299 fix cleared the libvibrator
+          # source-path check, exposing the next check in the
+          # same batch (same one-layer-deeper pattern as
+          # #30/#33/#75/#102). WHY ONLY these two: they are the
+          # only pregenerated-mapped modules in the binder_sdk
+          # closure that lack the property — the other three
+          # (libgtest, libgtest_main, googletest_cmake) are REAL
+          # synced modules (external/googletest is in the
+          # 32-project manifest) and already carry it upstream.
+          # libcrypto_static is NOT in binder_sdk's mapping —
+          # not a candidate, zero errors for it.
+          # FIX: add `cmake_snapshot_supported: true,` to the
+          # libssl + libcrypto stubs (after host_supported:
+          # true). No workflow code change — the prune-step +
+          # guard stub-presence loops check by name only.
+          # Syncing external/boringssl was rejected (new 33rd
+          # project, against the standing rule); the stubs exist
+          # precisely because it is not synced.
+          # NOT FIXED (0 genuine errors): the six cc_binary +
+          # host_supported: true stubs remain narrow-sense
+          # unproven until a run clears Soong generation;
+          # bundletool same status; vendorapex / sharedlibs
+          # siblings + CtsShimPrivUpgradeWrongSHA watch only;
+          # libcharger_sysprop confirmed phantom again.
+          # WATCH ITEM: a later run may report the same error
+          # for a different stub mapped as pregenerated by the
+          # googletest snapshot (or libcrypto_static if a future
+          # snapshot maps it) — same one-line property insertion,
+          # fix only if a raw log reports it.
+          # CACHE NOTE (run #300): Restore is expected to miss
+          # (0s, sync ~10 min) and no Save step is expected —
+          # save-always still does not save (#300: Restore 0s
+          # MISS, sync 10m1s, Post Restore 0s, same manifest key
+          # as #299 which also missed). Expect the same next run.
           # system/apex/tests + the two MTE test dirs (runs #75/#76/#77 fix — see the comment
           # block at the top of this step). system/apex/tests holds only host test cases +
           # testdata (see the comment block); the MTE dirs hold host tests referencing the same
