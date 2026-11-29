@@ -1406,7 +1406,7 @@ jobs:
           # file build-lights/yuzora-stubs-Android.bp, not in this
           # file. Keep this file under 500 KB — check with wc -c
           # before upload. The next compaction round, when needed,
-          # compacts the #267/#268/#269 block onward the same way.
+          # compacts the #270/#271/#272/#273 block onward the same way.
           # Runs #255/#256/#257/#258 fix: 1 stub (filegroup com.android.virt), 1 dummy file, no prunes.
           # (The #255/#256/#257/#258 prose was removed in the
           # #304 round to stay under GitHub's 500 KB workflow
@@ -1426,242 +1426,11 @@ jobs:
           # narrative lives in the manifest doc blocks for that
           # round and in the preserved cron_body history files.)
           # Runs #267/#268/#269 fix: 1 stub (java_binary_host apksigner), 1 dummy file, no prunes.
-          # Runs #267 (46136504065, stubs push 91bdd61, 16m30s, job
-          # 140952883103), #268 (46136746102, manifest push 3b17b61,
-          # 12m30s, job 140953629953) and #269 (46136962348, manual
-          # dispatch ~16:15 IST 2026-11-28 on commit 10fbd21, 13m31s,
-          # job 140954298379) ALL FAILED at Soong ninja-file
-          # generation, on the SAME fix code (head 10fbd21 — the
-          # runs #263/#264/#265/#266 2-stub fix, workflow 127640b).
-          # Steps (#269, live run page): Restore 0s MISS, sync
-          # 10m37s, Prune passed, Build 1m37s FAILED (exit 1),
-          # Verify / Disk usage / Upload 0s (no artifact). #268:
-          # job 12m28s. #267: job 16m26s. #267 tests the stubs
-          # commit only, with the OLD workflow (073f12d — no
-          # new-stub dummy creation); #268 tests the full #266 fix
-          # code (its parent is 127640b, the workflow push, which
-          # got NO separate run); #269 (manual dispatch) is the
-          # primary. Commit 127640b (workflow push) got NO separate
-          # run: the runs list shows #267 = 91bdd61 immediately
-          # followed by #268 = 3b17b61, consecutive run numbers
-          # leaving no slot for 127640b; 3b17b61's parent is
-          # 127640b, so 127640b's workflow code was first exercised
-          # by #268 (likely one push — inference, not verified from
-          # the UI). Same pattern as 073f12d in the #266 round and
-          # b25967b in the #262 round.
-          # THE #266 FIX HELD COMPLETELY: zero stats-log-api-gen /
-          # aprotoc errors in #267, #268 AND #269
-          # ("stats-log-api-gen" 0/0, "aprotoc" 0/0 in every job)
-          # — the FIRST cc_binary_host stub pair for a genrule
-          # tools: edge is now PROVEN end to end. The #262 fix HELD
-          # too (zero cxxbridge errors) and the #258 / #254 / #250
-          # / #246 / #242 / #238 / #234 / #230 / #226 fixes HELD too.
-          # NEW FAILURE LAYER — genrule tools: host-tool edge,
-          # THIRTEENTH WAVE of the same phase as
-          # #230/#234/#238/#242/#246/#250/#254/#258/#262/#266, and
-          # the SAME FAILURE CLASS as #262/#266 (a missing HOST
-          # TOOL, not an undefined module in the usual dep sense).
-          # Raw job logs (only lines starting "error:" counted, "#"
-          # echoes and "Or did you mean" excluded): EVERY run
-          # reports EXACTLY the same 2 lines — NO subset
-          # variation this round, the fifth round in a row with
-          # zero subset variation (after #251–#254, #255–#258,
-          # #259–#262 and #263–#266; contrast #250: 37/26/23/5).
-          # Only the ORDER varies. UNION: 1 distinct
-          # new module, 6 genuine lines total (2 + 2 + 2).
-          #   error: system/apex/shim/build/Android.bp:
-          #   411:1: "com.android.apex.rotation.key.bob.rot.
-          #   rollback" depends on undefined module "apksigner".
-          #   error: system/apex/shim/build/Android.bp:
-          #   397:1: "com.android.apex.rotation.key.bob.rot"
-          #   depends on undefined module "apksigner".
-          #   (#269 log lines 1007–1010; #268 lines 1007–1010;
-          #   #267 lines 992–995.) Each followed by Or did you mean
-          #   ["apksig"]? GitHub log search per job: "undefined
-          #   module" 2/2, "apksigner" 2/2, "stats-log-api-gen" 0/0,
-          #   "aprotoc" 0/0, "not a valid module name" 0/0,
-          #   "cxxbridge" 0/0, in every run. The 100 "error:"
-          #   substring matches the log search reports are the
-          #   literal "::error::" strings inside the step scripts
-          #   echoed at the top of each step's log — script text,
-          #   not errors that fired. The "libcharger_sysprop" lines
-          #   are a CONFIRMED PHANTOM again: zero genuine errors
-          #   in #267–#269 (only "#" comment lines). Same class as
-          #   #152/#161/#174/#177/#182/#186/#194/#198/#202/#206/
-          #   #210/#214/#218/#222/#226/#230/#234/#238/#242/#246/
-          #   #250/#254/#258/#262/#266. Raw-log archive could not be
-          #   downloaded (API logs endpoint 403 rate-limit / not
-          #   accessible); the counts are from the GitHub log
-          #   viewer — but the line SET is identical across three
-          #   independent runs, so the verbatim text is solid.
-          # MECHANISM — PHASE MASKING, thirteenth wave: the
-          # stats-log-api-gen / aprotoc errors of wave #266 masked
-          # this check — the genrule tool-dep validation failed
-          # before (or instead of) these two genrules being
-          # reached. With both tools now defined, the next missing
-          # host tool surfaces. Same "new layer each round" pattern
-          # as every wave since #174.
-          # ROOT CAUSE — apksigner: upstream it is the APK signing
-          # and verification command-line tool (sign, verify,
-          # rotate, --lineage). Both reporting modules are genrules
-          # in SYNCED system/apex (AOSP android-15.0.0_r32, per the
-          # manifest pin), each with tools: ["apksigner"] and cmd
-          # "$(location :apksigner) ..." — verified against the
-          # canonical Googlesource file platform/system/apex/shim/
-          # build/Android.bp at android-15.0.0_r32: the .rot genrule
-          # rotates a key (old signer alice, new signer bob) and the
-          # .rot.rollback genrule is the same rotate command plus
-          # --set-rollback true. The other $(location :apksigner)
-          # consumers in the same file (the signed_bob sign
-          # genrules) resolve through the same single module, so ONE
-          # stub covers every consumer in the file. Upstream the
-          # tool is defined in platform/tools/apksig/Android.bp
-          # (android-15.0.0_r32, display lines 212–234, true lines
-          # ~106–117) as java_binary_host, with defaults
-          # apksigner-defaults, wrapper etc/apksigner and static_libs
-          # apksig — verified by browser fetch of the canonical
-          # Googlesource file at that tag. The defining project
-          # (tools/apksig) is UNSYNCED — NOT among the 32 manifest
-          # projects; never sync it. Its sibling apksig (the
-          # java_library_host Soong suggests with "Or did you mean")
-          # is in the same unsynced project — and is NOT a
-          # substitute: a java_library_host has no host-tool output.
-          # TYPE REQUIREMENT — the SAME conclusion as #262/#266,
-          # from the same method (read the Soong side first, then
-          # the upstream type), and this time with the Java side
-          # fetched verbatim: Soong build/soong/genrule/genrule.go
-          # hard-requires a tools: dep to be a host tool
-          # (toolDepsMutator, hostToolDependencyTag;
-          # generateCommonBuildActions: "X" is not a host tool
-          # provider / host tool "X" missing output file — see
-          # the #262 block above for the line numbers). A
-          # filegroup stub FAILS the first check; a
-          # java_library_host / cc_library / rust_library stub
-          # FAILS the second (no host tool output); a device-only
-          # cc_binary is not a host module; a cc_binary_host stub
-          # would satisfy the graph check but is the WRONG upstream
-          # type for a Java tool. The stub MUST be java_binary_host
-          # — the exact upstream type. CODE-PROVEN at the check
-          # level, more strongly than #266: build/soong/java/
-          # java.go at android-15.0.0_r32, fetched verbatim —
-          # func (j *Binary) HostToolPath() android.OptionalPath
-          # (display line 3698, true line ~1849) returns the binary
-          # file, so java_binary_host IS a HostToolProvider; and
-          # main_class is required ONLY for device binaries without
-          # a wrapper (display lines 3730–3744) — for host binaries
-          # without a wrapper Soong uses the default
-          # build/soong/scripts/jar-wrapper.sh (display lines
-          # 3774–3778), so a minimal stub (name + srcs + public
-          # visibility) passes GenerateAndroidBuildActions. The
-          # upstream defaults / wrapper / static_libs all live in
-          # the unsynced tools/apksig project and MUST NOT be
-          # referenced (each would itself be an undefined-module
-          # error). No sdk_version on the stub (host binaries do
-          # not take one); no new projects (still 32); no prunes.
-          # FIX — STUB apksigner in yuzora-stubs/Android.bp as
-          # java_binary_host, srcs [ApksignerMain.java], public
-          # visibility. The prune step creates the dummy main source
-          # (valid `public class ApksignerMain { public static void
-          # main(String[] args) { } }` — valid Java, parsed locally
-          # with javalang in validation; the file name MUST match
-          # the public class name, a Java rule, which is why this
-          # dummy is CamelCase while the .cc/.rs dummies are
-          # snake_case). The dummy binary is never built or run:
-          # the two genrules are NOT in the lights HAL target
-          # closure (system/apex shim test apexes are not deps of
-          # android.hardware.light-service.samsung), so the stub
-          # only has to exist with a valid host-tool output path
-          # for Soong's graph validation. The prune-step check and
-          # the pre-build guard both verify the new stub, its type,
-          # and the dummy file. EMPIRICAL PROOF of the inert-stub
-          # logic, from run #267: it used the OLD workflow
-          # (073f12d), which never created the new dummy files, yet
-          # showed ZERO stats-log-api-gen / aprotoc errors — Soong
-          # graph validation needs the module to exist with a valid
-          # host-tool output path; a missing src file does not fail
-          # bootstrap (the binary is never built).
-          # OPEN QUESTIONS (recorded honestly, NOT blockers): (1)
-          # the java_binary_host stub substitution for a genrule
-          # tools: edge is unproven in the narrow sense (no prior
-          # round stubbed a Java host binary) — but unlike the
-          # #246/#250 honest limits, this one is CODE-PROVEN at the
-          # check level, and MORE strongly than #266: the Java-side
-          # HostToolPath implementation and the host-binary wrapper
-          # default were both fetched verbatim this round. (2) No
-          # local javac exists on this VM, so the dummy .java file
-          # is validated by real Java syntax parsing (javalang, in
-          # a venv) plus a negative control, not by compilation —
-          # the dummy is never compiled in the build either
-          # (genrules outside the target closure). (3) Soong's "Or
-          # did you mean ["apksig"]?" suggestion is edit-distance
-          # only; apksig is the library in the same unsynced
-          # project and cannot satisfy a tools: edge. (4) log
-          # positions Android.bp:397:1 / :411:1 vs the fetched file
-          # rendering the same genrules at displayed lines ~795 /
-          # ~822 — RESOLVED: the browser fetch renders ~2x the true
-          # line count, so the log positions ARE the true block
-          # starts (see research-270-modules.md).
-          # PRUNE ALTERNATIVES CONSIDERED AND REJECTED (recorded):
-          # filegroup stub (fails the HostToolProvider check);
-          # java_library_host / cc_library / rust_library stub
-          # (fails the HostToolPath check); device-only cc_binary
-          # (not a host module); cc_binary_host stub (satisfies the
-          # graph check but is the wrong upstream type for a Java
-          # tool); prune system/apex/shim/build whole (the file
-          # also defines hash_of_dev_null + keys used by KEPT
-          # modules; breaks stub precedent for test-module
-          # consumers — same rejection as #250); sync tools/apksig
-          # (FORBIDDEN); ALLOW_MISSING_DEPENDENCIES (FORBIDDEN);
-          # preemptively stub other tools: names (stub ONLY what a
-          # raw log reports).
-          # WATCH ITEMS (not implemented): (1) other tools: names
-          # that may surface once their genrules are reached (same
-          # host-binary reasoning if reported — NOTE 3 in the cron
-          # body now covers the Java case: java_binary_host for
-          # Java tools; stub ONLY what a raw log reports). (2) the
-          # other $(location :apksigner) consumers in shim/build/
-          # Android.bp (the signed_bob genrules) resolve through
-          # the same single stub — no separate action. (3) the #266
-          # watch items (other apex_available names — same
-          # filegroup fix if reported; the vendorapex siblings;
-          # CtsShimPrivUpgradeWrongSHA; sharedlibs siblings). (4)
-          # carried: the #258 / #254 / #250 / #246 / #242 watch
-          # items (see the #266 block above). (5) if a future round
-          # fails past Soong at compile/link with a host toolchain
-          # actually running, dummy gcc filegroup contents may need
-          # to become real libgcc/sysroot files (carried from #238).
-          # NOT STUBBED (never reported in any raw log, runs #6–
-          # #269 — same list as the #266 block above, carried
-          # forward unchanged, plus the two below; no removals this
-          # round, since apksigner was not on that list): apksig
-          # (java_library_host in unsynced tools/apksig — the "Or
-          # did you mean" suggestion, NOT a substitute for the
-          # apksigner CLI); apksigner-kms (java_binary_host sibling
-          # in the same file, referenced by nothing in the synced
-          # tree).
-          # FIRST-EVER reported: the first java_binary_host stub;
-          # the first Java-tool failure in any wave; the first
-          # round whose fix is a single stub for a 2-line error set
-          # shared identically by three runs; the first round where
-          # the fix round also compacts the workflow.
-          # WORKFLOW COMPACTION THIS ROUND: the workflow was
-          # 456,360 bytes, ~55 KB under the 500 KB limit, and the
-          # #270 block adds ~16 KB, which would drop the margin
-          # under 50 KB — so the #227–#230 through #243–#246
-          # comment blocks were compacted (1,202 lines, 75,275
-          # bytes of pure prose, verified zero code lines in the
-          # range), replaced by a one-line-pointer block in the same
-          # form as the #234 and #250 compactions. New boundary:
-          # the #247 block stays intact. The next compaction round,
-          # when needed, compacts the #247/#248/#249/#250 block
-          # onward the same way.
-          # CACHE NOTE (runs #267/#268/#269): Restore is
-          # expected to miss (0s, sync ~10 min) and no Save step is
-          # expected — save-always still does not save (#269:
-          # Restore 0s MISS, sync 10m37s; no "Cache saved" line;
-          # Post Restore step skipped); the separate restore+save
-          # steps need his word (see the manifest). Expect Restore
-          # to miss and sync ~10 min on the next run too.
+          # (The #267/#268/#269 prose was removed in the
+          # #310 round to stay under GitHub's 500 KB workflow
+          # limit; NOTHING else changed — the full per-round
+          # narrative lives in the manifest doc blocks for that
+          # round and in the preserved cron_body history files.)
           # Runs #271/#272/#273 fix: 2 stubs (python_binary_host mkbootimg + cc_binary_host sefcontext_compile), 2 dummy files, no prunes.
           # Runs #270 (46140307538, stubs push 0faf1ae, 12m21s, job
           # 140964543532), #271 (46140592028, manifest push 513a405,
@@ -3748,7 +3517,7 @@ jobs:
           # NO COMPACTION this round: the workflow is 481,278 bytes
           # (~30.0 KB under the limit) and the #306 additions are
           # ~14.6 KB — the margin stays ~16 KB. The next compaction
-          # round, when needed, compacts the #267–#269 block onward.
+          # round, when needed, compacts the #270–#273 block onward.
           # CACHE NOTE (run #306): Restore is expected to miss
           # (0s, sync ~9-10 min) and no Save step is expected —
           # save-always still does not save (#306: Restore 0s
@@ -3845,13 +3614,148 @@ jobs:
           # its one-line pointer the same way as the #255–#258
           # block in the #304 round and the #259–#262 block in the
           # #305 round; the next compaction round, when needed,
-          # compacts the #267/#268/#269 block onward.
+          # compacts the #270/#271/#272/#273 block onward.
           # CACHE NOTE (run #308): Restore is expected to miss
           # (0s, sync ~9-10 min) and no Save step is expected —
           # save-always still does not save (#308: Restore 0s
           # MISS, sync 10m38s, NO Post Restore step log in the
           # archive; same manifest key as #303–#307). Expect the
           # same next run.
+          # Run #310 fix: un-require platform-bootclasspath (remove its stub + the init.rc edge) so the
+          # framework/mainline boot-image configs stay disabled, as in #308. No new stubs, no new projects (still 32).
+          # Run #310 (46240726624, manual dispatch ~13:32 IST
+          # 2026-11-29 on commit a084d36 — the #308 fix, job
+          # 141276692910, 14m54s / job 14m51s) FAILED on a NEW class
+          # — Soong bootstrap "dex_bootjars depends on undefined
+          # module" x44 (build/soong/Android.bp:115:1) — a REGRESSION
+          # from #308, where Soong bootstrap PASSED (Build-log line
+          # 1133: "[100% 114/114] analyzing Android.bp files and
+          # generating ninja file"). Build-log lines 1144–1226, 44
+          # distinct undefined modules, ONE requirer (dex_bootjars),
+          # then "FAILED: out/soong/build.yuzora_lights.ninja" +
+          # "soong bootstrap failed with: exit status 1". The UI read
+          # reported only 11 framework-* modules; the raw log is
+          # authoritative (44 — full list in the diagnosis file).
+          # The 44 (sorted): android.net.ipsec.ike, apache-xml,
+          # bouncycastle, conscrypt, core-icu4j, core-libart,
+          # core-oj, framework-adservices, framework-appsearch,
+          # framework-bluetooth, framework-configinfrastructure,
+          # framework-connectivity, framework-connectivity-b,
+          # framework-connectivity-t, framework-crashrecovery,
+          # framework-devicelock, framework-graphics,
+          # framework-healthfitness, framework-location,
+          # framework-mediaprovider, framework-minus-apex,
+          # framework-nfc, framework-ondeviceintelligence,
+          # framework-ondevicepersonalization, framework-pdf,
+          # framework-pdf-v, framework-permission,
+          # framework-permission-s, framework-photopicker,
+          # framework-profiling, framework-ranging,
+          # framework-scheduling, framework-sdkextensions,
+          # framework-sdksandbox, framework-statsd,
+          # framework-tethering, framework-uwb,
+          # framework-virtualization, framework-wifi, ims-common,
+          # okhttp, telephony-common, updatable-media, voip-common.
+          # NOT in the list (already resolve): `framework` and
+          # `ext` — both already stubbed as java_library (the
+          # framework stub is the proven shape: srcs Empty.java,
+          # sdk_version "none", system_modules "none").
+          # Sibling #309 (46240226889 — NOTE: the run ID 46240029085
+          # in the #310 cron body 404s; the real #309 is
+          # 46240226889 — push-triggered ~13:25 IST on bffd249 —
+          # stubs only, OLD workflow, job 141275127234, 14m46s)
+          # failed on the SAME 44 dex_bootjars errors (identical
+          # 44-name set, verified by diff). Its predicted
+          # partial-code error (missing dummy sources) did NOT
+          # appear as a distinct class — the dex_bootjars errors
+          # abort Soong analysis before source-path validation.
+          # #309 contributes NOTHING new to the union.
+          # MECHANISM (proven in the local synced tree + Soong
+          # source — a SELF-INFLICTED phase-masking inversion
+          # caused by the #308 fix itself):
+          # build/soong/java/dexpreopt_config.go genBootImageConfigRaw
+          # gates the framework + mainline boot-image configs on
+          # `enabledIfExists: "platform-bootclasspath"` (lines 85,
+          # 98; the ART image is gated on
+          # "art-bootclasspath-fragment", which does not exist —
+          # the ART image stays disabled). isEnabled is pure
+          # existence: `ctx.OtherModuleExists(image.enabledIfExists)`
+          # (dexpreopt_bootjars.go:454). DexpreoptBootJarsMutator
+          # adds deps on the whole module list of every ENABLED
+          # config (PRODUCT_BOOT_JARS for framework,
+          # PRODUCT_APEX_BOOT_JARS for mainline). In #308,
+          # platform-bootclasspath did NOT exist → both configs
+          # DISABLED → no boot-jar deps → Soong passed. The #308
+          # fix stubbed it as a filegroup (ckati existence-only
+          # check) → it now EXISTS → both configs ENABLED → the
+          # mutator demands all 44 boot jars (frameworks/base,
+          # libcore, external/* — unsynced) → Soong fails. The
+          # ONLY other production references to
+          # "platform-bootclasspath" in Soong are the same
+          # existence-gated ones (dexpreopt_bootjars.go:535,
+          # guarded by OtherModuleExists); NO unconditional
+          # AddDependency on it exists anywhere in build/soong.
+          # The ONLY requirer of platform-bootclasspath in the
+          # whole tree is `init.rc` — proven by the #308 raw log
+          # line 7785 (exhaustive ckati check): `TARGET module
+          # init.rc requires non-existent TARGET module:
+          # platform-bootclasspath`. Upstream
+          # system/core/rootdir/Android.bp prebuilt_etc "init.rc"
+          # required: ["fsverity_init", "platform-bootclasspath",
+          # "init.boringssl.zygote64.rc",
+          # "init.boringssl.zygote64_32.rc"].
+          # FIX REJECTED: stub the 44 as java_library. It would
+          # clear dep resolution, but dex_bootjars'
+          # GenerateAndroidBuildActions runs
+          # getDexJarForApex for EVERY jar BEFORE the
+          # SkipDexpreoptBootJars check, and for APEX jars
+          # (apex != "platform", not prebuilt) it takes the
+          # fragment branch: getBootclasspathFragmentByApex →
+          # nil (no bootclasspath_fragment modules in the tree)
+          # → ModuleErrorf "Boot jar 'X' is from APEX 'Y', but a
+          # bootclasspath_fragment ... doesn't exist". 37 of the
+          # 44 are APEX jars (32 in PRODUCT_APEX_BOOT_JARS + 5
+          # ART-only: apache-xml, bouncycastle, core-libart,
+          # core-oj, okhttp; only 7 are platform jars), so the
+          # 44 stubs would immediately fail on ~37 fragment
+          # errors, whose fix (real bootclasspath_fragment stubs
+          # per apex, with hidden-API processing against the
+          # monolithic files owned by the platform-bootclasspath
+          # module — a filegroup in our tree, not the real type)
+          # is at least two more rounds of unproven stub types,
+          # to build boot images the lights HAL never needs.
+          # FIX: un-require platform-bootclasspath and remove its
+          # stub. Prune step seds system/core/rootdir/Android.bp
+          # (delete the "platform-bootclasspath", line from
+          # init.rc's required: list — same pattern as the
+          # aosp_shared_system_image disable: count == 1 before,
+          # verify gone + the other three entries intact after);
+          # prune per-name loop drops platform-bootclasspath
+          # (274 -> 273 names); pre-build guards re-check the 273
+          # counts + that init.rc no longer requires
+          # platform-bootclasspath. This restores the PROVEN #308
+          # Soong state (bootstrap passed) while keeping the ckati
+          # check green (all other 273 stubs still exist, and no
+          # module requires platform-bootclasspath any more) — the
+          # next run should pass BOTH phases and reach real
+          # compilation of android.hardware.light-service.samsung
+          # for the first time.
+          # The #308 fix HELD at the level it could be tested
+          # (zero genuine "missing required modules" / ckati lines
+          # in #310 — the run died in Soong first; zero genuine
+          # errors of any other class; the 256 "error:" lines are
+          # 212 echoed ::error:: guard lines + the 44 genuine
+          # dex_bootjars errors). Every prior fix held too.
+          # COMPACTION (this round): the #267/#268/#269 comment
+          # block (237 lines, 15,246 bytes) was reduced to its
+          # one-line pointer the same way as the #263–#266 block
+          # in the #308 round; the next compaction round, when
+          # needed, compacts the #270–#273 block onward.
+          # CACHE NOTE (run #310): Restore is expected to miss
+          # (1s, sync ~10 min) and no Save step is expected —
+          # save-always still does not save (#310: Restore 1s
+          # MISS, sync 10m1s, Post Restore step appears at 0s in
+          # the UI but saves nothing; same manifest key as
+          # #303–#309). Expect the same next run.
           # system/apex/tests + the two MTE test dirs (runs #75/#76/#77 fix — see the comment
           # block at the top of this step). system/apex/tests holds only host test cases +
           # testdata (see the comment block); the MTE dirs hold host tests referencing the same
@@ -4462,15 +4366,33 @@ jobs:
           for stub in yuzora-api-levels-annotations-dir api_versions_public api_versions_system api_versions_module_lib api_versions_system_server sdk-annotations.zip sdk-annotations-system.zip sdk-annotations-module-lib.zip sdk-annotations-system-server.zip; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
-          # Run #308 fix: the 274 required-module stubs (see the comment block) share one dummy src.
+          # Run #308 fix: the 273 remaining required-module stubs (see the comment block) share one dummy src.
           # A filegroup's srcs must exist at Soong parse time; the prune step creates the single shared
-          # empty text file, and the loop below verifies all 274 stubs are present in yuzora-stubs/Android.bp.
+          # empty text file, and the loop below verifies all 273 stubs are present in yuzora-stubs/Android.bp.
           printf '// Placeholder - see the run #308 comment above.\n' > yuzora-stubs/yuzora-required-dummy.txt
           test -f yuzora-stubs/yuzora-required-dummy.txt || { echo "::error::stub source missing after creation: yuzora-stubs/yuzora-required-dummy.txt"; exit 1; }
-          # Run #308 fix: verify all 274 new stubs are present in yuzora-stubs/Android.bp.
-          for stub in AndroidClock.ttf Bug-115739809 CarroisGothicSC-Regular.ttf ComingSoon.ttf CtsHardwareTestCases CtsInputTestCases CtsSecurityBulletinHostTestCases CtsSecurityTestCases CtsViewTestCases CtsWidgetTestCases CtsWindowManagerDeviceWindow CutiveMono.ttf DancingScript-Regular.ttf DroidSansMono.ttf FrameworksCoreTests FrameworksServicesTests InputTests NotoColorEmoji.ttf NotoColorEmojiFlags.ttf NotoNaskhArabic-Bold.ttf NotoNaskhArabic-Regular.ttf NotoNaskhArabicUI-Bold.ttf NotoNaskhArabicUI-Regular.ttf NotoSansAdlam-VF.ttf NotoSansAhom-Regular.otf NotoSansAnatolianHieroglyphs-Regular.otf NotoSansArmenian-VF.ttf NotoSansAvestan-Regular.ttf NotoSansBalinese-Regular.ttf NotoSansBamum-Regular.ttf NotoSansBassaVah-Regular.otf NotoSansBatak-Regular.ttf NotoSansBengali-VF.ttf NotoSansBengaliUI-VF.ttf NotoSansBhaiksuki-Regular.otf NotoSansBrahmi-Regular.ttf NotoSansBuginese-Regular.ttf NotoSansBuhid-Regular.ttf NotoSansCJK-Regular.ttc NotoSansCanadianAboriginal-Regular.ttf NotoSansCarian-Regular.ttf NotoSansChakma-Regular.otf NotoSansCham-Bold.ttf NotoSansCham-Regular.ttf NotoSansCherokee-Regular.ttf NotoSansCoptic-Regular.ttf NotoSansCuneiform-Regular.ttf NotoSansCypriot-Regular.ttf NotoSansDeseret-Regular.ttf NotoSansDevanagari-VF.ttf NotoSansDevanagariUI-VF.ttf NotoSansEgyptianHieroglyphs-Regular.ttf NotoSansElbasan-Regular.otf NotoSansEthiopic-VF.ttf NotoSansGeorgian-VF.ttf NotoSansGlagolitic-Regular.ttf NotoSansGothic-Regular.ttf NotoSansGrantha-Regular.ttf NotoSansGujarati-Bold.ttf NotoSansGujarati-Regular.ttf NotoSansGujaratiUI-Bold.ttf NotoSansGujaratiUI-Regular.ttf NotoSansGunjalaGondi-Regular.otf NotoSansGurmukhi-VF.ttf NotoSansGurmukhiUI-VF.ttf NotoSansHanifiRohingya-Regular.otf NotoSansHanunoo-Regular.ttf NotoSansHatran-Regular.otf NotoSansHebrew-Bold.ttf NotoSansHebrew-Regular.ttf NotoSansImperialAramaic-Regular.ttf NotoSansInscriptionalPahlavi-Regular.ttf NotoSansInscriptionalParthian-Regular.ttf NotoSansJavanese-Regular.otf NotoSansKaithi-Regular.ttf NotoSansKannada-VF.ttf NotoSansKannadaUI-VF.ttf NotoSansKayahLi-Regular.ttf NotoSansKharoshthi-Regular.ttf NotoSansKhmer-VF.ttf NotoSansKhmerUI-Bold.ttf NotoSansKhmerUI-Regular.ttf NotoSansKhojki-Regular.otf NotoSansLao-Bold.ttf NotoSansLao-Regular.ttf NotoSansLaoUI-Bold.ttf NotoSansLaoUI-Regular.ttf NotoSansLepcha-Regular.ttf NotoSansLimbu-Regular.ttf NotoSansLinearA-Regular.otf NotoSansLinearB-Regular.ttf NotoSansLisu-Regular.ttf NotoSansLycian-Regular.ttf NotoSansLydian-Regular.ttf NotoSansMalayalam-VF.ttf NotoSansMalayalamUI-VF.ttf NotoSansMandaic-Regular.ttf NotoSansManichaean-Regular.otf NotoSansMarchen-Regular.otf NotoSansMasaramGondi-Regular.otf NotoSansMedefaidrin-VF.ttf NotoSansMeeteiMayek-Regular.ttf NotoSansMeroitic-Regular.otf NotoSansMiao-Regular.otf NotoSansModi-Regular.ttf NotoSansMongolian-Regular.ttf NotoSansMro-Regular.otf NotoSansMultani-Regular.otf NotoSansMyanmar-Bold.otf NotoSansMyanmar-Medium.otf NotoSansMyanmar-Regular.otf NotoSansMyanmarUI-Bold.otf NotoSansMyanmarUI-Medium.otf NotoSansMyanmarUI-Regular.otf NotoSansNKo-Regular.ttf NotoSansNabataean-Regular.otf NotoSansNewTaiLue-Regular.ttf NotoSansNewa-Regular.otf NotoSansOgham-Regular.ttf NotoSansOlChiki-Regular.ttf NotoSansOldItalic-Regular.ttf NotoSansOldNorthArabian-Regular.otf NotoSansOldPermic-Regular.otf NotoSansOldPersian-Regular.ttf NotoSansOldSouthArabian-Regular.ttf NotoSansOldTurkic-Regular.ttf NotoSansOriya-Bold.ttf NotoSansOriya-Regular.ttf NotoSansOriyaUI-Bold.ttf NotoSansOriyaUI-Regular.ttf NotoSansOsage-Regular.ttf NotoSansOsmanya-Regular.ttf NotoSansPahawhHmong-Regular.otf NotoSansPalmyrene-Regular.otf NotoSansPauCinHau-Regular.otf NotoSansPhagsPa-Regular.ttf NotoSansPhoenician-Regular.ttf NotoSansRejang-Regular.ttf NotoSansRunic-Regular.ttf NotoSansSamaritan-Regular.ttf NotoSansSaurashtra-Regular.ttf NotoSansSharada-Regular.otf NotoSansShavian-Regular.ttf NotoSansSinhala-VF.ttf NotoSansSinhalaUI-VF.ttf NotoSansSoraSompeng-Regular.otf NotoSansSoyombo-VF.ttf NotoSansSundanese-Regular.ttf NotoSansSylotiNagri-Regular.ttf NotoSansSymbols-Regular-Subsetted.ttf NotoSansSymbols-Regular-Subsetted2.ttf NotoSansSyriacEastern-Regular.ttf NotoSansSyriacEstrangela-Regular.ttf NotoSansSyriacWestern-Regular.ttf NotoSansTagalog-Regular.ttf NotoSansTagbanwa-Regular.ttf NotoSansTaiLe-Regular.ttf NotoSansTaiTham-Regular.ttf NotoSansTaiViet-Regular.ttf NotoSansTakri-VF.ttf NotoSansTamil-VF.ttf NotoSansTamilUI-VF.ttf NotoSansTelugu-VF.ttf NotoSansTeluguUI-VF.ttf NotoSansThaana-Bold.ttf NotoSansThaana-Regular.ttf NotoSansThai-Bold.ttf NotoSansThai-Regular.ttf NotoSansThaiUI-Bold.ttf NotoSansThaiUI-Regular.ttf NotoSansTifinagh-Regular.otf NotoSansUgaritic-Regular.ttf NotoSansVai-Regular.ttf NotoSansWancho-Regular.otf NotoSansWarangCiti-Regular.otf NotoSansYi-Regular.ttf NotoSerif-Bold.ttf NotoSerif-BoldItalic.ttf NotoSerif-Italic.ttf NotoSerif-Regular.ttf NotoSerifArmenian-VF.ttf NotoSerifBengali-VF.ttf NotoSerifCJK-Regular.ttc NotoSerifDevanagari-VF.ttf NotoSerifDogra-Regular.ttf NotoSerifEthiopic-VF.ttf NotoSerifGeorgian-VF.ttf NotoSerifGujarati-VF.ttf NotoSerifGurmukhi-VF.ttf NotoSerifHebrew-Bold.ttf NotoSerifHebrew-Regular.ttf NotoSerifHentaigana.ttf NotoSerifKannada-VF.ttf NotoSerifKhmer-Bold.otf NotoSerifKhmer-Regular.otf NotoSerifLao-Bold.ttf NotoSerifLao-Regular.ttf NotoSerifMalayalam-VF.ttf NotoSerifMyanmar-Bold.otf NotoSerifMyanmar-Regular.otf NotoSerifNyiakengPuachueHmong-VF.ttf NotoSerifSinhala-VF.ttf NotoSerifTamil-VF.ttf NotoSerifTelugu-VF.ttf NotoSerifThai-Bold.ttf NotoSerifThai-Regular.ttf NotoSerifTibetan-VF.ttf NotoSerifYezidi-VF.ttf Roboto-Regular.ttf RobotoFlex-Regular.ttf RobotoStatic-Regular.ttf SourceSansPro-Bold.ttf SourceSansPro-BoldItalic.ttf SourceSansPro-Italic.ttf SourceSansPro-Regular.ttf SourceSansPro-SemiBold.ttf SourceSansPro-SemiBoldItalic.ttf awk awk_vendor bc bpfloader bugreport_procdump bzip2 dmabuf_dump e2freefrag e2fsdroid.recovery font_fallback.xml fonts.xml fsck.exfat fsverity_init init_recovery.rc ip iptables libRS libandroid_net libandroid_runtime libft2 libinputservice_test libmediandk libpalmrejection_test librank libservices.core lpdump lpdumpd make_f2fs.recovery mke2fs.recovery mkfs.exfat mkshrc mkshrc_vendor monkey_test newfs_msdos platform-bootclasspath procrank screencap secilc sh sh.recovery sh.vendor_ramdisk sh_vendor showmap simpleperf simpleperf_app_runner sload_f2fs.recovery ss tcpdump toybox toybox.vendor_ramdisk toybox_recovery toybox_vendor tz_version_prebuilt tzdata_prebuilt vdc ziptool ziptool.recovery; do
+          # Run #308 fix: verify all 273 remaining stubs are present in yuzora-stubs/Android.bp.
+          # (Run #310 fix: platform-bootclasspath removed from the list.)
+          for stub in AndroidClock.ttf Bug-115739809 CarroisGothicSC-Regular.ttf ComingSoon.ttf CtsHardwareTestCases CtsInputTestCases CtsSecurityBulletinHostTestCases CtsSecurityTestCases CtsViewTestCases CtsWidgetTestCases CtsWindowManagerDeviceWindow CutiveMono.ttf DancingScript-Regular.ttf DroidSansMono.ttf FrameworksCoreTests FrameworksServicesTests InputTests NotoColorEmoji.ttf NotoColorEmojiFlags.ttf NotoNaskhArabic-Bold.ttf NotoNaskhArabic-Regular.ttf NotoNaskhArabicUI-Bold.ttf NotoNaskhArabicUI-Regular.ttf NotoSansAdlam-VF.ttf NotoSansAhom-Regular.otf NotoSansAnatolianHieroglyphs-Regular.otf NotoSansArmenian-VF.ttf NotoSansAvestan-Regular.ttf NotoSansBalinese-Regular.ttf NotoSansBamum-Regular.ttf NotoSansBassaVah-Regular.otf NotoSansBatak-Regular.ttf NotoSansBengali-VF.ttf NotoSansBengaliUI-VF.ttf NotoSansBhaiksuki-Regular.otf NotoSansBrahmi-Regular.ttf NotoSansBuginese-Regular.ttf NotoSansBuhid-Regular.ttf NotoSansCJK-Regular.ttc NotoSansCanadianAboriginal-Regular.ttf NotoSansCarian-Regular.ttf NotoSansChakma-Regular.otf NotoSansCham-Bold.ttf NotoSansCham-Regular.ttf NotoSansCherokee-Regular.ttf NotoSansCoptic-Regular.ttf NotoSansCuneiform-Regular.ttf NotoSansCypriot-Regular.ttf NotoSansDeseret-Regular.ttf NotoSansDevanagari-VF.ttf NotoSansDevanagariUI-VF.ttf NotoSansEgyptianHieroglyphs-Regular.ttf NotoSansElbasan-Regular.otf NotoSansEthiopic-VF.ttf NotoSansGeorgian-VF.ttf NotoSansGlagolitic-Regular.ttf NotoSansGothic-Regular.ttf NotoSansGrantha-Regular.ttf NotoSansGujarati-Bold.ttf NotoSansGujarati-Regular.ttf NotoSansGujaratiUI-Bold.ttf NotoSansGujaratiUI-Regular.ttf NotoSansGunjalaGondi-Regular.otf NotoSansGurmukhi-VF.ttf NotoSansGurmukhiUI-VF.ttf NotoSansHanifiRohingya-Regular.otf NotoSansHanunoo-Regular.ttf NotoSansHatran-Regular.otf NotoSansHebrew-Bold.ttf NotoSansHebrew-Regular.ttf NotoSansImperialAramaic-Regular.ttf NotoSansInscriptionalPahlavi-Regular.ttf NotoSansInscriptionalParthian-Regular.ttf NotoSansJavanese-Regular.otf NotoSansKaithi-Regular.ttf NotoSansKannada-VF.ttf NotoSansKannadaUI-VF.ttf NotoSansKayahLi-Regular.ttf NotoSansKharoshthi-Regular.ttf NotoSansKhmer-VF.ttf NotoSansKhmerUI-Bold.ttf NotoSansKhmerUI-Regular.ttf NotoSansKhojki-Regular.otf NotoSansLao-Bold.ttf NotoSansLao-Regular.ttf NotoSansLaoUI-Bold.ttf NotoSansLaoUI-Regular.ttf NotoSansLepcha-Regular.ttf NotoSansLimbu-Regular.ttf NotoSansLinearA-Regular.otf NotoSansLinearB-Regular.ttf NotoSansLisu-Regular.ttf NotoSansLycian-Regular.ttf NotoSansLydian-Regular.ttf NotoSansMalayalam-VF.ttf NotoSansMalayalamUI-VF.ttf NotoSansMandaic-Regular.ttf NotoSansManichaean-Regular.otf NotoSansMarchen-Regular.otf NotoSansMasaramGondi-Regular.otf NotoSansMedefaidrin-VF.ttf NotoSansMeeteiMayek-Regular.ttf NotoSansMeroitic-Regular.otf NotoSansMiao-Regular.otf NotoSansModi-Regular.ttf NotoSansMongolian-Regular.ttf NotoSansMro-Regular.otf NotoSansMultani-Regular.otf NotoSansMyanmar-Bold.otf NotoSansMyanmar-Medium.otf NotoSansMyanmar-Regular.otf NotoSansMyanmarUI-Bold.otf NotoSansMyanmarUI-Medium.otf NotoSansMyanmarUI-Regular.otf NotoSansNKo-Regular.ttf NotoSansNabataean-Regular.otf NotoSansNewTaiLue-Regular.ttf NotoSansNewa-Regular.otf NotoSansOgham-Regular.ttf NotoSansOlChiki-Regular.ttf NotoSansOldItalic-Regular.ttf NotoSansOldNorthArabian-Regular.otf NotoSansOldPermic-Regular.otf NotoSansOldPersian-Regular.ttf NotoSansOldSouthArabian-Regular.ttf NotoSansOldTurkic-Regular.ttf NotoSansOriya-Bold.ttf NotoSansOriya-Regular.ttf NotoSansOriyaUI-Bold.ttf NotoSansOriyaUI-Regular.ttf NotoSansOsage-Regular.ttf NotoSansOsmanya-Regular.ttf NotoSansPahawhHmong-Regular.otf NotoSansPalmyrene-Regular.otf NotoSansPauCinHau-Regular.otf NotoSansPhagsPa-Regular.ttf NotoSansPhoenician-Regular.ttf NotoSansRejang-Regular.ttf NotoSansRunic-Regular.ttf NotoSansSamaritan-Regular.ttf NotoSansSaurashtra-Regular.ttf NotoSansSharada-Regular.otf NotoSansShavian-Regular.ttf NotoSansSinhala-VF.ttf NotoSansSinhalaUI-VF.ttf NotoSansSoraSompeng-Regular.otf NotoSansSoyombo-VF.ttf NotoSansSundanese-Regular.ttf NotoSansSylotiNagri-Regular.ttf NotoSansSymbols-Regular-Subsetted.ttf NotoSansSymbols-Regular-Subsetted2.ttf NotoSansSyriacEastern-Regular.ttf NotoSansSyriacEstrangela-Regular.ttf NotoSansSyriacWestern-Regular.ttf NotoSansTagalog-Regular.ttf NotoSansTagbanwa-Regular.ttf NotoSansTaiLe-Regular.ttf NotoSansTaiTham-Regular.ttf NotoSansTaiViet-Regular.ttf NotoSansTakri-VF.ttf NotoSansTamil-VF.ttf NotoSansTamilUI-VF.ttf NotoSansTelugu-VF.ttf NotoSansTeluguUI-VF.ttf NotoSansThaana-Bold.ttf NotoSansThaana-Regular.ttf NotoSansThai-Bold.ttf NotoSansThai-Regular.ttf NotoSansThaiUI-Bold.ttf NotoSansThaiUI-Regular.ttf NotoSansTifinagh-Regular.otf NotoSansUgaritic-Regular.ttf NotoSansVai-Regular.ttf NotoSansWancho-Regular.otf NotoSansWarangCiti-Regular.otf NotoSansYi-Regular.ttf NotoSerif-Bold.ttf NotoSerif-BoldItalic.ttf NotoSerif-Italic.ttf NotoSerif-Regular.ttf NotoSerifArmenian-VF.ttf NotoSerifBengali-VF.ttf NotoSerifCJK-Regular.ttc NotoSerifDevanagari-VF.ttf NotoSerifDogra-Regular.ttf NotoSerifEthiopic-VF.ttf NotoSerifGeorgian-VF.ttf NotoSerifGujarati-VF.ttf NotoSerifGurmukhi-VF.ttf NotoSerifHebrew-Bold.ttf NotoSerifHebrew-Regular.ttf NotoSerifHentaigana.ttf NotoSerifKannada-VF.ttf NotoSerifKhmer-Bold.otf NotoSerifKhmer-Regular.otf NotoSerifLao-Bold.ttf NotoSerifLao-Regular.ttf NotoSerifMalayalam-VF.ttf NotoSerifMyanmar-Bold.otf NotoSerifMyanmar-Regular.otf NotoSerifNyiakengPuachueHmong-VF.ttf NotoSerifSinhala-VF.ttf NotoSerifTamil-VF.ttf NotoSerifTelugu-VF.ttf NotoSerifThai-Bold.ttf NotoSerifThai-Regular.ttf NotoSerifTibetan-VF.ttf NotoSerifYezidi-VF.ttf Roboto-Regular.ttf RobotoFlex-Regular.ttf RobotoStatic-Regular.ttf SourceSansPro-Bold.ttf SourceSansPro-BoldItalic.ttf SourceSansPro-Italic.ttf SourceSansPro-Regular.ttf SourceSansPro-SemiBold.ttf SourceSansPro-SemiBoldItalic.ttf awk awk_vendor bc bpfloader bugreport_procdump bzip2 dmabuf_dump e2freefrag e2fsdroid.recovery font_fallback.xml fonts.xml fsck.exfat fsverity_init init_recovery.rc ip iptables libRS libandroid_net libandroid_runtime libft2 libinputservice_test libmediandk libpalmrejection_test librank libservices.core lpdump lpdumpd make_f2fs.recovery mke2fs.recovery mkfs.exfat mkshrc mkshrc_vendor monkey_test newfs_msdos procrank screencap secilc sh sh.recovery sh.vendor_ramdisk sh_vendor showmap simpleperf simpleperf_app_runner sload_f2fs.recovery ss tcpdump toybox toybox.vendor_ramdisk toybox_recovery toybox_vendor tz_version_prebuilt tzdata_prebuilt vdc ziptool ziptool.recovery; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
+          # Run #310 fix: init.rc requires platform-bootclasspath — the ONLY requirer of that module in the
+          # whole tree (run #308 raw log line 7785, exhaustive ckati check), and the platform-bootclasspath
+          # stub is what enables the framework/mainline boot-image configs (see the comment block): remove
+          # that one entry from init.rc's required: list so the stub can go. The other three required
+          # entries (fsverity_init, init.boringssl.zygote64.rc, init.boringssl.zygote64_32.rc) stay.
+          # Upstream: system/core/rootdir/Android.bp, prebuilt_etc "init.rc", required: [ ... ].
+          f=system/core/rootdir/Android.bp
+          n=$(grep -c 'name: "init.rc"' "$f" || true)
+          [ "$n" -eq 1 ] || { echo "::error::init.rc occurs ${n}x in $f (expected 1)"; exit 1; }
+          n=$(grep -c 'platform-bootclasspath' "$f" || true)
+          [ "$n" -eq 1 ] || { echo "::error::platform-bootclasspath occurs ${n}x in $f (expected 1)"; exit 1; }
+          sed -i '/"platform-bootclasspath",/d' "$f"
+          if grep -Fq 'platform-bootclasspath' "$f"; then echo "::error::platform-bootclasspath still present in $f after sed"; exit 1; fi
+          { grep -A8 'name: "init.rc"' "$f" || true; } | grep -Fq '        "fsverity_init",' || { echo "::error::init.rc lost its fsverity_init required entry in $f"; exit 1; }
+          { grep -A8 'name: "init.rc"' "$f" || true; } | grep -Fq '        "init.boringssl.zygote64.rc",' || { echo "::error::init.rc lost its init.boringssl.zygote64.rc required entry in $f"; exit 1; }
+          { grep -A8 'name: "init.rc"' "$f" || true; } | grep -Fq '        "init.boringssl.zygote64_32.rc",' || { echo "::error::init.rc lost its init.boringssl.zygote64_32.rc required entry in $f"; exit 1; }
+          echo "run #310 removed: platform-bootclasspath from init.rc required in $f."
           # Dummy source for the runs #131/#132/#133/#134 aidl_library stub
           # above: an aidl_library needs at least one .aidl source, and the
           # path must match the declared package. liblogd is never compiled
@@ -5993,14 +5915,17 @@ jobs:
             { grep -A1 'genrule {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::pre-build guard: stub $stub is not a genrule"; exit 1; }
           done
           { grep -A1 'droiddoc_exported_dir {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "yuzora-api-levels-annotations-dir"' || { echo "::error::pre-build guard: stub yuzora-api-levels-annotations-dir is not a droiddoc_exported_dir"; exit 1; }
-          # Run #308 fix: the shared dummy for the 274 required-module stubs must exist at build time.
+          # Run #308 fix: the shared dummy for the 273 remaining required-module stubs must exist at build time.
           test -f yuzora-stubs/yuzora-required-dummy.txt || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/yuzora-required-dummy.txt"; exit 1; }
-          # Run #308 fix: all 274 required-module stubs must be present at build time (count check between
+          # Run #308 fix: all 273 required-module stubs must be present at build time (count check between
           # the markers — the per-name check runs in the prune step; a truncated stubs copy would drop the count).
-          test "$(sed -n '/__YUZZORA_REQUIRED_308_BEGIN__/,/__YUZZORA_REQUIRED_308_END__/p' yuzora-stubs/Android.bp | grep -c 'name: "')" -eq 274 || { echo "::error::pre-build guard: expected 274 run #308 stubs in yuzora-stubs/Android.bp"; exit 1; }
-          # Run #308 fix: all 274 must be filegroups (the existence-only check needs a module, and filegroup
+          test "$(sed -n '/__YUZZORA_REQUIRED_308_BEGIN__/,/__YUZZORA_REQUIRED_308_END__/p' yuzora-stubs/Android.bp | grep -c 'name: "')" -eq 273 || { echo "::error::pre-build guard: expected 273 run #308 stubs in yuzora-stubs/Android.bp"; exit 1; }
+          # Run #308 fix: all 273 must be filegroups (the existence-only check needs a module, and filegroup
           # is the minimal type — same precedent as #255 com.android.virt).
-          test "$(sed -n '/__YUZZORA_REQUIRED_308_BEGIN__/,/__YUZZORA_REQUIRED_308_END__/p' yuzora-stubs/Android.bp | grep -c '^filegroup {')" -eq 274 || { echo "::error::pre-build guard: expected 274 run #308 filegroup stubs in yuzora-stubs/Android.bp"; exit 1; }
+          test "$(sed -n '/__YUZZORA_REQUIRED_308_BEGIN__/,/__YUZZORA_REQUIRED_308_END__/p' yuzora-stubs/Android.bp | grep -c '^filegroup {')" -eq 273 || { echo "::error::pre-build guard: expected 273 run #308 filegroup stubs in yuzora-stubs/Android.bp"; exit 1; }
+          # Run #310 fix: init.rc must no longer require platform-bootclasspath at build time (same check
+          # as the prune step above — the stub is gone, so the edge must be gone too).
+          if grep -Fq 'platform-bootclasspath' system/core/rootdir/Android.bp; then echo "::error::pre-build guard: init.rc still requires platform-bootclasspath at build time"; exit 1; fi
           if [ -d system/tools/hidl/test ]; then
             echo "::error::pre-build guard: system/tools/hidl/test present at build time"
             exit 1
