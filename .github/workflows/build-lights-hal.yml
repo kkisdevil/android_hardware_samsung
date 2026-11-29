@@ -5431,6 +5431,87 @@ jobs:
           # was 507,269 bytes, ~4.7 KB under the limit, and the #324
           # additions need the room); the next compaction round
           # compacts the #299 block onward.
+          # Run #327 fix: Verify + Upload paths vendor/ ->
+          # system/vendor/ (TARGET_OUT_VENDOR is system/vendor).
+          # No new stubs, no new prunes, no new projects (still 33).
+          # Device mk UNCHANGED (e5273cd); manifest UNCHANGED (43c86ae).
+          # Runs #325/#326 (partial code, expected failures, NOT
+          # diagnosed): #325 (46307484377, stubs push 0cbe666, 12m39s)
+          # failed on the old manifest; #326 (46308288622, README
+          # push c9f1bd5, 15m06s) failed in Verify sync — "missing
+          # synced project:
+          # prebuilts/gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8"
+          # — because both ran before the manifest push landed.
+          # Run #327 (46308961642, push-triggered ~02:22 IST
+          # 2026-11-30 on commit 43c86ae — the #324 fix: sync
+          # prebuilts/gcc sysroot, job 141490720524) FAILED overall
+          # 14m08s — but the BUILD SUCCEEDED. This is the FIRST
+          # successful build in the whole series.
+          # Steps (whole raw log, job-logs.txt): Restore 0s MISS
+          # (new manifest key), Init + sync 10m04s passed, Verify
+          # sync 0s passed (gcc project present), Prune 5s passed,
+          # Build 2m21s SUCCESS, Verify built binary 0s FAILED
+          # (exit 1). No artifacts (Upload skipped).
+          # THE #324 FIX HELD COMPLETELY: zero "features.h" in the
+          # whole job log (0 "FAILED", 0 "fatal"); all three #324
+          # targets compile now (libbase abi_compatibility.cpp,
+          # fmtlib format.cc, libbase chrono_utils.cpp); ninja
+          # reached 385/385 and "build completed successfully
+          # (02:04)". The sysroot link step also passed (crt1.o /
+          # libc / libgcc resolved from the synced gcc tree).
+          # THE #323 FIX IS PROVEN: the VINTF manifest was copied
+          # ("[ 96% 372/385] Copy xml: .../system/vendor/etc/vintf/
+          # manifest/android.hardware.light-service.samsung.xml") —
+          # copy-vintf-manifest-checked ran assemble_vintf, so the
+          # cc_binary_host stub + copy-dummy worked end to end.
+          # The module compiled, linked and stripped in the same
+          # build (Lights.cpp, service.cpp, link, strip, Prebuilt).
+          # THE FAILURE (verbatim, the ONLY genuine error lines):
+          #   Error:built binary missing:
+          #   out/target/product/yuzora_lights/vendor/bin/hw/
+          #   android.hardware.light-service.samsung
+          #   Error:Process completed with exit code 1.
+          # ROOT CAUSE: the Verify script (and the Upload step)
+          # assumed a separate vendor image and looked under
+          # out/target/product/yuzora_lights/vendor/..., but
+          # TARGET_OUT_VENDOR is $(PRODUCT_OUT)/system/vendor in
+          # this minimal `m` build (no BOARD_USES_VENDORIMAGE /
+          # TARGET_COPY_OUT_VENDOR=vendor), so the build installs
+          # everything under system/vendor/. Proven verbatim from
+          # the #327 raw log: "[100% 385/385] Install: .../system/
+          # vendor/bin/hw/android.hardware.light-service.samsung",
+          # "[ 96% 371/385] Install: .../system/vendor/etc/init/
+          # android.hardware.light-service.samsung.rc", "[ 96%
+          # 372/385] Copy xml: .../system/vendor/etc/vintf/
+          # manifest/android.hardware.light-service.samsung.xml",
+          # "[ 99% 382/385] Copy symbols with mapping: .../symbols/
+          # system/vendor/bin/hw/android.hardware.light-service.
+          # samsung". (The manifest path was already proven by the
+          # #323 error line naming system/vendor/etc/vintf/.)
+          # THE FIX: six path corrections vendor/ -> system/vendor/
+          # (BIN, UNSTRIPPED, the find path, the three Upload
+          # paths) + a one-line pointer above BIN. The Verify
+          # step's later branches (AArch64 check,
+          # handleNotificationsNoOp symbol check) never ran in
+          # #327 — execution stopped at the line-4 test — so #328
+          # is their first test.
+          # NEXT-WAVE CHECK (read live, NOT fixed): the six
+          # cc_binary + host_supported: true stubs' narrow-sense
+          # HostToolPath question is STILL untested — this build
+          # creates no images, so those filesystem tools are
+          # almost certainly outside this target's closure; no
+          # error implicates them, but no log line shows them
+          # built or invoked either.
+          # CACHE NOTE (run #327): Restore 0s MISS (new key
+          # lights-repo-40b1cd86… — the manifest changed), sync
+          # 10m04s, NO save step exists and Post Restore skipped —
+          # save-always still saves nothing (#315–#327 all Restore
+          # 0–1s MISS). The separate restore+save steps need his word.
+          # COMPACTION (this round): none — the workflow was
+          # 506,300 bytes, ~5.7 KB under the limit, and this fix
+          # adds ~5.2 KB, leaving only ~460 bytes of margin; the
+          # NEXT fix round MUST compact the #299 block onward
+          # before adding anything.
           cat > yuzora-prune-host-packages.py <<'PYEOF'
           #!/usr/bin/env python3
           """Run #316 + #318 fix: remove unbuildable / host-only names from product
@@ -6750,7 +6831,10 @@ jobs:
         working-directory: lights-build
         run: |
           set -euo pipefail
-          BIN="out/target/product/yuzora_lights/vendor/bin/hw/android.hardware.light-service.samsung"
+          # Run #327 fix: TARGET_OUT_VENDOR is system/vendor here
+          # (no separate vendor image) — the build installs the
+          # binary, .rc and VINTF manifest under system/vendor/.
+          BIN="out/target/product/yuzora_lights/system/vendor/bin/hw/android.hardware.light-service.samsung"
           test -f "$BIN" || { echo "::error::built binary missing: $BIN"; exit 1; }
           ls -l "$BIN"
           file "$BIN"
@@ -6760,7 +6844,7 @@ jobs:
           # Proof the fork's code is actually IN the binary: the
           # unstripped copy keeps symbols. (Soong strips the installed
           # binary, so check symbols/ not the installed path.)
-          UNSTRIPPED="out/target/product/yuzora_lights/symbols/vendor/bin/hw/android.hardware.light-service.samsung"
+          UNSTRIPPED="out/target/product/yuzora_lights/symbols/system/vendor/bin/hw/android.hardware.light-service.samsung"
           if [ -f "$UNSTRIPPED" ]; then
             if nm "$UNSTRIPPED" 2>/dev/null | grep -q "handleNotificationsNoOp"; then
               echo "Fork code confirmed: handleNotificationsNoOp present in unstripped binary."
@@ -6773,7 +6857,7 @@ jobs:
           fi
           # The .rc and VINTF fragment should be installed alongside the
           # binary; warn (do not fail) if their install paths differ.
-          find out/target/product/yuzora_lights/vendor/etc -name "*light-service.samsung*" -print || true
+          find out/target/product/yuzora_lights/system/vendor/etc -name "*light-service.samsung*" -print || true
           # Build info for the artifact.
           {
             echo "product: yuzora_lights-trunk_staging-userdebug"
@@ -6801,9 +6885,9 @@ jobs:
         with:
           name: lights-hal-m51
           path: |
-            lights-build/out/target/product/yuzora_lights/vendor/bin/hw/android.hardware.light-service.samsung
-            lights-build/out/target/product/yuzora_lights/vendor/etc/init/android.hardware.light-service.samsung.rc
-            lights-build/out/target/product/yuzora_lights/vendor/etc/vintf/manifest/android.hardware.light-service.samsung.xml
+            lights-build/out/target/product/yuzora_lights/system/vendor/bin/hw/android.hardware.light-service.samsung
+            lights-build/out/target/product/yuzora_lights/system/vendor/etc/init/android.hardware.light-service.samsung.rc
+            lights-build/out/target/product/yuzora_lights/system/vendor/etc/vintf/manifest/android.hardware.light-service.samsung.xml
             lights-build/build-lights.log
             lights-build/BUILD_INFO.txt
           retention-days: 14
