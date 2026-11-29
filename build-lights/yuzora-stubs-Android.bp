@@ -9126,3 +9126,21 @@ phony {
 }
 
 // __YUZZORA_REQUIRED_308_END__
+
+// Run #323 fix: 1 new stub (see the comment block in the prune step of
+// .github/workflows/build-lights-hal.yml for the per-module verification).
+// assemble_vintf is a cc_binary_host upstream (system/libvintf/Android.bp,
+// AOSP r32, srcs assemble_vintf_main.cpp) — the host tool the build's
+// copy-vintf-manifest-checked rule runs to install the lights service's
+// VINTF fragment. system/libvintf is unsynced, so the stub provides the
+// binary; its dummy copies the fragment verbatim to the output (see the
+// prune-step heredoc). stl "" mirrors the fec host-binary stub (#294:
+// the dummy uses only C library calls).
+cc_binary_host {
+    name: "assemble_vintf",
+    srcs: ["assemble_vintf_main.cc"],
+    stl: "",
+    visibility: [
+        "//visibility:public",
+    ],
+}
