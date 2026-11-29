@@ -1145,6 +1145,10 @@ cc_binary {
     name: "linkerconfig",
     srcs: ["empty.c"],
     host_supported: true,
+    apex_available: [
+        "//apex_available:platform",
+        "com.android.runtime",
+    ],
     visibility: [
         "//visibility:public",
     ],
@@ -1465,6 +1469,10 @@ cc_library {
     name: "libz",
     srcs: ["empty.c"],
     host_supported: true,
+    apex_available: [
+        "//apex_available:platform",
+        "com.android.runtime",
+    ],
     target: { windows: { enabled: true } },
     visibility: [
         "//visibility:public",
@@ -1529,6 +1537,10 @@ cc_library {
     name: "libprotobuf-cpp-lite",
     srcs: ["empty.c"],
     host_supported: true,
+    apex_available: [
+        "//apex_available:platform",
+        "com.android.runtime",
+    ],
     target: { windows: { enabled: true } },
     visibility: [
         "//visibility:public",
@@ -1562,6 +1574,10 @@ cc_library_headers {
 cc_library_headers {
     name: "gwp_asan_headers",
     host_supported: true,
+    apex_available: [
+        "//apex_available:platform",
+        "com.android.runtime",
+    ],
     system_shared_libs: [],
     visibility: [
         "//visibility:public",
@@ -1951,6 +1967,10 @@ cc_library {
     name: "libprocinfo",
     srcs: ["empty.c"],
     host_supported: true,
+    apex_available: [
+        "//apex_available:platform",
+        "com.android.runtime",
+    ],
     target: { windows: { enabled: true } },
     visibility: [
         "//visibility:public",
@@ -2691,6 +2711,10 @@ cc_library {
     name: "libziparchive",
     srcs: ["empty.c"],
     host_supported: true,
+    apex_available: [
+        "//apex_available:platform",
+        "com.android.runtime",
+    ],
     target: { windows: { enabled: true } },
     visibility: [
         "//visibility:public",
@@ -2876,6 +2900,10 @@ cc_library {
     name: "liblzma",
     srcs: ["empty.c"],
     host_supported: true,
+    apex_available: [
+        "//apex_available:platform",
+        "com.android.runtime",
+    ],
     target: { windows: { enabled: true } },
     visibility: [
         "//visibility:public",
@@ -2984,6 +3012,10 @@ cc_library {
     name: "libunwindstack",
     srcs: ["empty.c"],
     host_supported: true,
+    apex_available: [
+        "//apex_available:platform",
+        "com.android.runtime",
+    ],
     target: { windows: { enabled: true } },
     visibility: [
         "//visibility:public",
@@ -3105,6 +3137,10 @@ cc_library_static {
     name: "libunwindstack_no_dex",
     srcs: ["empty.c"],
     host_supported: true,
+    apex_available: [
+        "//apex_available:platform",
+        "com.android.runtime",
+    ],
     target: { windows: { enabled: true } },
     visibility: [
         "//visibility:public",
@@ -3873,6 +3909,10 @@ cc_library_static {
     stl: "none",
     system_shared_libs: [],
     host_supported: true,
+    apex_available: [
+        "//apex_available:platform",
+        "com.android.runtime",
+    ],
     visibility: [
         "//visibility:public",
     ],
@@ -3883,6 +3923,10 @@ cc_library_static {
     stl: "none",
     system_shared_libs: [],
     host_supported: true,
+    apex_available: [
+        "//apex_available:platform",
+        "com.android.runtime",
+    ],
     visibility: [
         "//visibility:public",
     ],
@@ -4165,6 +4209,10 @@ cc_library_static {
     stl: "none",
     system_shared_libs: [],
     host_supported: true,
+    apex_available: [
+        "//apex_available:platform",
+        "com.android.runtime",
+    ],
     visibility: [
         "//visibility:public",
     ],
@@ -4175,6 +4223,10 @@ cc_library_static {
     stl: "none",
     system_shared_libs: [],
     host_supported: true,
+    apex_available: [
+        "//apex_available:platform",
+        "com.android.runtime",
+    ],
     visibility: [
         "//visibility:public",
     ],
@@ -4500,6 +4552,10 @@ cc_library {
     name: "libdexfile_support",
     srcs: ["empty.c"],
     host_supported: true,
+    apex_available: [
+        "//apex_available:platform",
+        "com.android.runtime",
+    ],
     target: { windows: { enabled: true } },
     visibility: [
         "//visibility:public",
@@ -4509,6 +4565,10 @@ cc_library {
     name: "libdexfile",
     srcs: ["empty.c"],
     host_supported: true,
+    apex_available: [
+        "//apex_available:platform",
+        "com.android.runtime",
+    ],
     target: { windows: { enabled: true } },
     visibility: [
         "//visibility:public",
@@ -4601,6 +4661,10 @@ cc_library_static {
     name: "libmemory_trace",
     srcs: ["empty.c"],
     host_supported: true,
+    apex_available: [
+        "//apex_available:platform",
+        "com.android.runtime",
+    ],
     target: { windows: { enabled: true } },
     visibility: [
         "//visibility:public",
@@ -4610,6 +4674,10 @@ cc_library {
     name: "libmemunreachable",
     srcs: ["empty.c"],
     host_supported: true,
+    apex_available: [
+        "//apex_available:platform",
+        "com.android.runtime",
+    ],
     target: { windows: { enabled: true } },
     visibility: [
         "//visibility:public",
@@ -4627,6 +4695,10 @@ cc_library {
 cc_library_headers {
     name: "scudo_headers",
     host_supported: true,
+    apex_available: [
+        "//apex_available:platform",
+        "com.android.runtime",
+    ],
     visibility: [
         "//visibility:public",
     ],
@@ -4635,6 +4707,10 @@ cc_library_static {
     name: "gwp_asan_crash_handler",
     srcs: ["empty.c"],
     host_supported: true,
+    apex_available: [
+        "//apex_available:platform",
+        "com.android.runtime",
+    ],
     target: { windows: { enabled: true } },
     visibility: [
         "//visibility:public",
@@ -4693,6 +4769,10 @@ cc_library {
 cc_library_headers {
     name: "libnative_bridge_support_accessor_headers",
     host_supported: true,
+    apex_available: [
+        "//apex_available:platform",
+        "com.android.runtime",
+    ],
     visibility: [
         "//visibility:public",
     ],
@@ -4701,6 +4781,10 @@ cc_library {
     name: "libnative_bridge_guest_state_accessor",
     srcs: ["empty.c"],
     host_supported: true,
+    apex_available: [
+        "//apex_available:platform",
+        "com.android.runtime",
+    ],
     target: { windows: { enabled: true } },
     visibility: [
         "//visibility:public",
