@@ -6245,18 +6245,13 @@ filegroup {
 //   (UNSYNCED project prebuilts/sdk), srcs public/android.jar. The
 //   stub mirrors it: srcs android.jar (relative to the stubs dir —
 //   the workflow creates a valid empty zip), public visibility.
-// gcc.lib, gcc.lib32, gcc.lib64 and gcc.sysroot are the GCC
-//   toolchain filegroups defined upstream in
-//   prebuilts/gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8/Android.bp
-//   (UNSYNCED project prebuilts/gcc). The stubs mirror them: one
-//   dummy source file each, public visibility. The dummy files are
-//   plainly marked NOT REAL; the lights HAL build never runs the
-//   Rust toolchain (no Rust module is in the lights service
-//   closure), so the file contents never matter — only the NAMES
-//   have to exist for Soong dep resolution. Same precedent as the
-//   avb_testkey_rsa4096 filegroup stub above (dummy source created
-//   by the workflow plus test -f guards). No sdk_version on any new
-//   stub: filegroups do not take one.
+// Run #324 fix: the gcc.lib / gcc.lib32 / gcc.lib64 / gcc.sysroot
+// filegroup stubs are REMOVED — prebuilts/gcc/linux-x86/host/
+// x86_64-linux-glibc2.17-4.8 is now synced in the manifest (33rd
+// project), so the real Android.bp defines them; keeping the stubs
+// would be duplicate module definitions and Soong would fail the
+// build. The dummy source files (yuzora-stubs/gcc.lib etc.) are no
+// longer created by the prune step and their guards are dropped.
 filegroup {
     name: "mke2fs_conf",
     srcs: ["mke2fs.conf"],
@@ -6267,34 +6262,6 @@ filegroup {
 filegroup {
     name: "current_android_jar",
     srcs: ["android.jar"],
-    visibility: [
-        "//visibility:public",
-    ],
-}
-filegroup {
-    name: "gcc.lib",
-    srcs: ["gcc.lib"],
-    visibility: [
-        "//visibility:public",
-    ],
-}
-filegroup {
-    name: "gcc.lib32",
-    srcs: ["gcc.lib32"],
-    visibility: [
-        "//visibility:public",
-    ],
-}
-filegroup {
-    name: "gcc.lib64",
-    srcs: ["gcc.lib64"],
-    visibility: [
-        "//visibility:public",
-    ],
-}
-filegroup {
-    name: "gcc.sysroot",
-    srcs: ["gcc.sysroot"],
     visibility: [
         "//visibility:public",
     ],
