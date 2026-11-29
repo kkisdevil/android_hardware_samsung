@@ -273,6 +273,19 @@ jobs:
           grep -q "soong_config_set,samsungVars,target_specific_header_path,device/yuzora/yuzora_lights/include" \
             device/yuzora/yuzora_lights/BoardConfig.mk \
             || { echo "::error::BoardConfig.mk does not set samsungVars/target_specific_header_path to device/yuzora/yuzora_lights/include"; exit 1; }
+          # Run #314 fix: the device mk must filter the 34 host tools
+          # the inherited base product lists in PRODUCT_HOST_PACKAGES
+          # but this tree cannot build (runs #313/#314,
+          # main.mk:1136). A phony stub does NOT satisfy that check
+          # (e2fsck/fsck.f2fs/lpdump/mkfs.erofs/tune2fs are phony
+          # stubs and still failed it), so the filter-out is the fix.
+          grep -q 'PRODUCT_HOST_PACKAGES := $(filter-out' \
+            device/yuzora/yuzora_lights/yuzora_lights.mk \
+            || { echo "::error::yuzora_lights.mk is missing the run #314 PRODUCT_HOST_PACKAGES filter-out"; exit 1; }
+          for m in BugReport adb adevice ahat atest bcc bit dexdump dexlist dump.erofs e2fsck flags_health_check fsck.f2fs hprof-conv icu-data_host_i18n_apex idmap2 incident_report ld.mc lpdump mkfs.erofs oatdump sgdisk sqlite3 tinyplay tune2fs tz_version_host tz_version_host_tzdata_apex tzdata_host tzdata_host_tzdata_apex tzdata_icu_res_files_host_prebuilts tzlookup.xml_host_tzdata_apex unwind_info unwind_reg_info unwind_symbols; do
+            grep -Fq -- "$m" device/yuzora/yuzora_lights/yuzora_lights.mk \
+              || { echo "::error::run #314 filter-out is missing host package: $m"; exit 1; }
+          done
           echo "Fork code + header verification passed."
 
       - name: Stub vendor/lineage envsetup.sh
@@ -3601,6 +3614,80 @@ jobs:
           # MISS, sync 11m28s, Post Restore step appears at 0s in
           # the UI but saves nothing; same manifest key as
           # #303–#311). Expect the same next run.
+          # Run #314 fix: filter the 34 host tools the inherited
+          # base product lists in PRODUCT_HOST_PACKAGES out of the
+          # product in the device mk (yuzora_lights.mk) — no new
+          # stubs, no new prunes, no new projects (still 32).
+          # Runs #314 (46252031846, manual dispatch ~15:52 IST
+          # 2026-11-29 on commit 77296e2 — the #312 fix, job
+          # 141312196771, 16m25s) and #313 (46251941371,
+          # push-triggered ~15:51 IST on the SAME full fix code,
+          # job 141311904841, 16m25s) BOTH FAILED on the SAME new
+          # class — ckati "includes non-existent modules in
+          # PRODUCT_HOST_PACKAGES" (main.mk:1136). Build-log tail:
+          # 34 offending entries, then main.mk:1136 error +
+          # "ckati failed with: exit status 1". Steps (#314, live
+          # run page): Restore 0s MISS, Init + sync 11m43s passed,
+          # Prune 5s passed, Build 1m9s FAILED; #313: Restore 0s
+          # MISS, sync 11m55s, Prune 4s, Build 1m17s FAILED. No
+          # artifact from either run.
+          # The #312 fix HELD completely (0 "requires
+          # non-existent" lines in both runs; Soong bootstrap
+          # PASSED — "[100% 114/114] analyzing Android.bp files
+          # and generating ninja file"). Every prior fix held too
+          # (no error of any other class in either log).
+          # ROOT CAUSE (proven by the #313/#314 logs + build/make
+          # source): the check is NOT the required-modules check.
+          # main.mk:2137-2143 (LineageOS lineage-22.2 tip; the
+          # pinned build/make revision reports it at main.mk:1136)
+          # tests, for each m in PRODUCT_HOST_PACKAGES,
+          # ALL_MODULES.<m>.REQUIRED_FROM_HOST or a host INSTALLED
+          # path under $(HOST_OUT_ROOT) — NOT ALL_MODULES.PATH.
+          # The 34 names come from build/make/target/product/
+          # base_system.mk's "Host tools to install" block,
+          # inherited via aosp_arm64.mk -> generic_system.mk ->
+          # mainline_system.mk -> base_system.mk (33 of 34 verified
+          # at the lineage-22.2 tip; fsck.f2fs is not in tip's
+          # block, so it comes from the manifest-pinned revision's
+          # product files or another inherited product file — the
+          # filter-out covers it regardless of source). Their
+          # sources live in unsynced projects (art, frameworks/base,
+          # external/*) or pruned subtrees, so no host module
+          # exists for them in this tree. The 5 names from the same
+          # upstream block that ARE defined as host modules here
+          # (fastboot, fsck.erofs, mke2fs, pbtombstone, resize2fs —
+          # mke2fs/resize2fs are the #274 cc_binary host_supported
+          # stubs) passed the check and stay in the list.
+          # WHY NOT STUB (proven in-run, not assumed): 5 of the 34
+          # (e2fsck, fsck.f2fs, lpdump, mkfs.erofs, tune2fs) are
+          # ALREADY phony stubs from the #312 fix — and they STILL
+          # fail this check in #313/#314. A phony satisfies the
+          # required-modules check (base_rules.mk sets
+          # ALL_MODULES.PATH) but not this one: it requires nothing
+          # (REQUIRED_FROM_HOST empty — base_rules.mk:2244 only
+          # records a host module's own required modules) and it
+          # installs nothing (no SOONG install pairs;
+          # base_rules.mk:1854-1876; phony_package.mk: FAKE class,
+          # -timestamp suffix). For THIS check the module type is
+          # decisive, and no stub type that installs nothing under
+          # $(HOST_OUT_ROOT) can pass it. Removing the names from
+          # the product list is the fix; none of the 34 is needed
+          # for the build-only lights HAL (build target is the
+          # single module android.hardware.light-service.samsung).
+          # FIX: one filter-out in yuzora_lights.mk (after the
+          # inherit-product line, so it sees the full inherited
+          # list): PRODUCT_HOST_PACKAGES := $(filter-out <34
+          # names>, $(PRODUCT_HOST_PACKAGES)). Guard: the "Verify
+          # fork code + header" step greps the device mk for the
+          # filter-out line + all 34 names (fixed-string).
+          # CACHE NOTE (runs #313/#314): Restore missed again in
+          # both (0s, sync ~11-12 min). #313's raw log reportedly
+          # shows its Post Restore step SAVED a cache under the
+          # same manifest key; #314's raw log shows no save. If
+          # #313's save is real, the next run's Restore should HIT
+          # and sync in ~1 min — watch it; a hit settles the
+          # question, a miss confirms save-always still saves
+          # nothing.
           # system/apex/tests + the two MTE test dirs (runs #75/#76/#77 fix — see the comment
           # block at the top of this step). system/apex/tests holds only host test cases +
           # testdata (see the comment block); the MTE dirs hold host tests referencing the same
