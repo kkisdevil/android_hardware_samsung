@@ -3767,6 +3767,87 @@ jobs:
           # save-always still does not save (#296: Restore 1s
           # MISS, sync 9m40s; Post Restore "Cache save failed").
           # Expect the same next run.
+          # Run #298 fix: mkdir development/host/windows/usb/api (empty dir, prune step + pre-build guard). No new stubs, no prunes, no new projects (still 32).
+          # Run #298 (46212506750, manual dispatch ~07:13 IST
+          # 2026-11-29 on commit 363aec2 — the #296 fix:
+          # windows-enable avb_headers + bootimg_headers, job
+          # 141189131151) FAILED at Soong bootstrap, 12m57s.
+          # Steps: Restore 0s MISS, Init + sync 9m20s passed,
+          # Prune 1s passed, Build 46s FAILED (exit 1). Whole
+          # Build-step log (1,099 lines) has EXACTLY 1 genuine
+          # error, 1 new class: libfastboot windows_x86_static
+          # source path "development/host/windows/usb/api" does
+          # not exist.
+          # The #296 fix HELD: zero genuine "depends on disabled
+          # module" / undefined-module / dex-jar / min_sdk
+          # lines (0 matches job-wide, both runs). Sibling #297
+          # (46212207736, auto, stubs push fa4cd83, OLD workflow)
+          # failed ~07:23 IST on the IDENTICAL error line —
+          # the workflow diff this round was comment-only, so
+          # #297 tests the SAME fix code, NOT partial code. The
+          # union across both runs is the SAME 1 line.
+          # THE 1 ERROR (verbatim, Build-step line 1093, both runs):
+          # error: system/core/fastboot/Android.bp:280:1: module
+          # "libfastboot" variant "windows_x86_static": source
+          # path "development/host/windows/usb/api" does not
+          # exist. The second "error:" line in each log (line
+          # 1099) is only the generic "Error: Process completed
+          # with exit code 1." The ~100 "error:" matches GitHub
+          # Search-logs reports are literal echo "::error::..."
+          # script text in the echoed workflow (lines 38-909),
+          # never emitted — the pre-build guard passed. UI reads
+          # are not authoritative; the whole-log Search-logs
+          # counts are the authority here.
+          # MECHANISM (proven against local Soong): libfastboot
+          # (cc_library_host_static, synced system/core/fastboot/
+          # Android.bp:280) declares target.windows include_dirs
+          # ["development/host/windows/usb/api"] (:320) for its
+          # windows variant (windows srcs usb_windows.cpp, which
+          # includes <adb_api.h> from that dir). The dir lives in
+          # the development project (platform/development,
+          # host/windows/usb/api) — NOT synced (manifest stays
+          # 32 projects), so the path does not exist. Soong
+          # validates every source path at bootstrap
+          # (build/soong/android/paths.go:1374: ReportPathErrorf
+          # "source path %q does not exist") — same error class
+          # as #288 (external/protobuf/src). WHY NOW: latent
+          # since #125; the #296 fix cleared the disabled-module
+          # check, exposing the next check in the same batch
+          # (same one-layer-deeper pattern as #30/#33/#75/#102).
+          # WHY ONLY this one: it is the only include_dirs /
+          # srcs path in the libfastboot windows closure that
+          # points outside the synced tree — every other
+          # libfastboot dep resolves in-tree or is a stub.
+          # FIX: mkdir -p development/host/windows/usb/api in
+          # the prune step + test -d guard (prune + pre-build
+          # guard), same pattern as #288's external/protobuf/src.
+          # The dir is EMPTY by design: the windows variant is
+          # never compiled for this target (build runs m
+          # android.hardware.light-service.samsung, device-only),
+          # so only bootstrap path-existence matters — exactly
+          # as #288, where metrics.proto imports nothing from
+          # the created dir. Syncing the development project was
+          # rejected (new project + huge tree, against the
+          # standing rule); patching fastboot/Android.bp to drop
+          # the include_dirs was rejected (modifies upstream
+          # semantics; the #296 direction feeds the windows
+          # chain, it does not cut it).
+          # NOT FIXED (0 genuine errors): the six cc_binary +
+          # host_supported: true stubs remain narrow-sense
+          # unproven until a run clears Soong generation;
+          # bundletool same status; vendorapex / sharedlibs
+          # siblings + CtsShimPrivUpgradeWrongSHA watch only;
+          # libcharger_sysprop confirmed phantom again (0 in
+          # both logs).
+          # WATCH ITEM: if a future run ever compiles the
+          # windows variant, usb_windows.cpp will need adb_api.h
+          # (upstream development/host/windows/usb/api/adb_api.h)
+          # + usb100.h — fix only if a raw log reports it.
+          # CACHE NOTE (run #298): Restore is expected to miss
+          # (0s, sync ~10 min) and no Save step is expected —
+          # save-always still does not save (#298: Restore 0s
+          # MISS, sync 9m20s, same manifest key as #296/#297
+          # which also missed). Expect the same next run.
           # system/apex/tests + the two MTE test dirs (runs #75/#76/#77 fix — see the comment
           # block at the top of this step). system/apex/tests holds only host test cases +
           # testdata (see the comment block); the MTE dirs hold host tests referencing the same
@@ -4274,6 +4355,17 @@ jobs:
           # build/make/ci, which would then fail too.
           mkdir -p external/protobuf/src
           test -d external/protobuf/src || { echo "::error::stub source missing after creation: external/protobuf/src"; exit 1; }
+          # Run #298 fix: libfastboot's windows variant declares
+          # include_dirs ["development/host/windows/usb/api"]
+          # (system/core/fastboot/Android.bp:320); the development
+          # project is NOT synced, so the dir does not exist and
+          # Soong fails generation ("source path ... does not
+          # exist", android/paths.go:1374). Create the empty dir -
+          # the windows variant is never compiled for this
+          # device-only target, so only bootstrap path-existence
+          # matters. Same pattern as #288's external/protobuf/src.
+          mkdir -p development/host/windows/usb/api
+          test -d development/host/windows/usb/api || { echo "::error::stub source missing after creation: development/host/windows/usb/api"; exit 1; }
           # Dummy source for the runs #131/#132/#133/#134 aidl_library stub
           # above: an aidl_library needs at least one .aidl source, and the
           # path must match the declared package. liblogd is never compiled
@@ -5750,6 +5842,9 @@ jobs:
           # by the prune step for soong-metrics-proto-py's proto
           # include_dirs) must exist at build time.
           test -d external/protobuf/src || { echo "::error::pre-build guard: stub source missing at build time: external/protobuf/src"; exit 1; }
+          # Run #298 fix: the development/host/windows/usb/api dir (created
+          # by the prune step for libfastboot's windows include_dirs) must exist at build time.
+          test -d development/host/windows/usb/api || { echo "::error::pre-build guard: stub source missing at build time: development/host/windows/usb/api"; exit 1; }
           if [ -d system/tools/hidl/test ]; then
             echo "::error::pre-build guard: system/tools/hidl/test present at build time"
             exit 1
