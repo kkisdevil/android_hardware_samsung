@@ -17,34 +17,22 @@ PRODUCT_MANUFACTURER := YuZora
 # module to be installable. aosp_arm64.mk already sets the product to
 # vendor via its base inheritance; nothing else is needed here.
 
-# Run #314 fix: the inherited AOSP base product
-# (build/make/target/product/base_system.mk, via aosp_arm64.mk)
-# lists 34 host tools in PRODUCT_HOST_PACKAGES that do not exist
-# as host modules in this minimal tree (their sources live in
-# unsynced projects — art, frameworks/base, external/* — or pruned
-# subtrees), so build/make/core/main.mk's
-# "includes non-existent modules in PRODUCT_HOST_PACKAGES" check
-# fails the build (runs #313/#314, main.mk:1136, 34 offending
-# entries). Five of the 34 are already phony stubs from the #312
-# fix (e2fsck, fsck.f2fs, lpdump, mkfs.erofs, tune2fs) and STILL
-# fail the check — a phony stub satisfies the required-modules
-# check (ALL_MODULES.PATH) but NOT this one, which tests
-# ALL_MODULES.<m>.REQUIRED_FROM_HOST or a host INSTALLED path
-# (base_rules.mk: a phony requires nothing and installs nothing).
-# Stubbing cannot fix this check, so drop the 34 names from the
-# product list instead. None of them is needed for the build-only
-# lights HAL (the build target is the single module
-# android.hardware.light-service.samsung). The five names from
-# base_system.mk's list that ARE defined as host modules in this
-# tree (fastboot, fsck.erofs, mke2fs, pbtombstone, resize2fs)
-# stay in the list.
-PRODUCT_HOST_PACKAGES := $(filter-out \
-    BugReport adb adevice ahat atest bcc bit dexdump dexlist \
-    dump.erofs e2fsck flags_health_check fsck.f2fs hprof-conv \
-    icu-data_host_i18n_apex idmap2 incident_report ld.mc lpdump \
-    mkfs.erofs oatdump sgdisk sqlite3 tinyplay tune2fs \
-    tz_version_host tz_version_host_tzdata_apex tzdata_host \
-    tzdata_host_tzdata_apex tzdata_icu_res_files_host_prebuilts \
-    tzlookup.xml_host_tzdata_apex unwind_info unwind_reg_info \
-    unwind_symbols, \
-    $(PRODUCT_HOST_PACKAGES))
+# Run #316 fix: this file must NOT assign PRODUCT_HOST_PACKAGES.
+# The run #314 filter-out (a PRODUCT_HOST_PACKAGES filter-out
+# assignment after the inherit-product line) was a NO-OP: runs
+# #315/#316 failed on the identical 34 entries (main.mk:1136)
+# although the installed device mk HAD the filter line. AOSP
+# product config defers inheritance — core/product.mk
+# inherit-product only appends an @inherit:<path> tag to every
+# product variable, and core/node_fns.mk import-nodes expands the
+# tags later — so when this file runs, PRODUCT_HOST_PACKAGES holds
+# only the @inherit: tag and the inherited names arrive AFTER any
+# filter here runs. A device-mk filter can NEVER remove inherited
+# names. The 34 unbuildable host tools (base_system.mk "Host tools
+# to install" + media_system.mk fsck.f2fs + generic_system.mk
+# tinyplay) are removed AT THEIR SOURCE by the prune step
+# (prune_host_packages.py on build/make/target/product/*.mk); the
+# pre-build guard re-checks the whole tree. The 5 names that ARE
+# defined host modules (fastboot, fsck.erofs, mke2fs, pbtombstone,
+# resize2fs) stay listed. The Verify step fails if this file ever
+# assigns PRODUCT_HOST_PACKAGES again.
