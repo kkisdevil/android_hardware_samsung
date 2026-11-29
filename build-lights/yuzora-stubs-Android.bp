@@ -6228,10 +6228,17 @@ filegroup {
 //   mirrors the upstream type, main "avbtool.py", srcs
 //   ["avbtool.py"], dummy created by the workflow, public
 //   visibility. No required: ["fec"] (packaging hint only).
-// fec is the FEC tool binary; its Soong module definition was
-//   not located after bounded search, so no upstream type is
-//   mirrored. Its srcs entry names a dummy text file, created
-//   by the workflow, public visibility.
+// fec is the FEC tool binary, upstream a cc_binary_host in
+//   unsynced platform/system/extras/verity/fec
+//   (Android.bp:24-128, r32; srcs main.cpp + image.cpp).
+//   CONVERTED in the run #294 fix (run #294 reported "fec"
+//   is not a host tool provider — the research-276 section 6
+//   prediction came true): the stub now mirrors the upstream
+//   type, srcs ["fec_main.cc"], stl "", dummy created by the
+//   workflow, public visibility. No static_libs: upstream
+//   lists libfec + libfec_rs (both undefined in-tree) plus
+//   libcrypto_utils, libext4_utils, libsquashfs_utils (also
+//   undefined); only libbase/libz/libcrypto/liblog resolve.
 // No sdk_version on any new stub: filegroups do not take one.
 filegroup {
     name: "cts-dalvik-device-test-runner",
@@ -6256,9 +6263,10 @@ python_binary_host {
         "//visibility:public",
     ],
 }
-filegroup {
+cc_binary_host {
     name: "fec",
-    srcs: ["fec"],
+    srcs: ["fec_main.cc"],
+    stl: "",
     visibility: [
         "//visibility:public",
     ],
