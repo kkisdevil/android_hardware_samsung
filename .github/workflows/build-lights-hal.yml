@@ -3854,6 +3854,145 @@ jobs:
           # MISS, sync 9m9s, NO Post Restore step log in the
           # archive; same manifest key as #303/#304). Expect the
           # same next run.
+          # Run #306 fix: 8 lint-database stubs (4 droidstubs api_versions_* + 4 genrule sdk-annotations*.zip) + 1 droiddoc_exported_dir. No new prunes, no new projects (still 32).
+          # Run #306 (46232318463, manual dispatch ~11:40 IST
+          # 2026-11-29 on commit 260f998 — the #305 fix, job
+          # 141250636664, 14m10s) FAILED at Soong bootstrap on ONE
+          # genuine error, a NEW class — "lint: missing module",
+          # never seen before (the #281 research §3 predicted the
+          # lint database files as a future wave): exactly 1 genuine
+          # line in the whole 1,115-line Build log —
+          # `internal error: lint: missing module api_versions_public`
+          # (Build-log line 1109). No sibling this round
+          # (workflow-only push triggers no run), so the union is
+          # this run's single error.
+          # The #305 fix HELD completely (zero genuine
+          # external/skia/src/gpu errors — the 2 skia hits are
+          # echoed guard text, and the guards PASSED); every prior
+          # fix held too (0 undefined module / missing output file
+          # / dex jar / min_sdk_version / should support / not a
+          # host tool provider / depends on disabled module /
+          # cmake_snapshot_supported / apex_available /
+          # com.android.runtime / does not exist). The 202 other
+          # "error:" lines in the log are echoed pre-build-guard
+          # script text, never emitted.
+          # Mechanism PROVEN in the local synced tree: Soong's lint
+          # singleton (build/soong/java/lint.go:600-636,
+          # copyLintDependencies) runs at ninja generation for EVERY
+          # sdk kind in allLintDatabasefiles (sorted keys: SdkPublic,
+          # SdkSystem, SdkModule, SdkSystemServer). For each kind it
+          # looks the api-versions module up with findModuleOrErr;
+          # if nil and !AllowMissingDependencies() (never set —
+          # standing rule), ctx.Errorf("lint: missing module %s")
+          # (:613) and returns, aborting generation. SdkPublic is
+          # first, so #306 dies on api_versions_public — but the loop
+          # is deterministic: after it, the same iteration demands
+          # sdk-annotations.zip, then api_versions_system +
+          # sdk-annotations-system.zip, then api_versions_module_lib
+          # + sdk-annotations-module-lib.zip, then
+          # api_versions_system_server +
+          # sdk-annotations-system-server.zip. All 8 are code-proven,
+          # so all 8 are stubbed in this one round (fix the union —
+          # one module per 14-min run would burn 7 more runs). The
+          # raw log reports 1 module; the code proves the other 7.
+          # Upstream types (LineageOS base copy in
+          # hidden_files/upstream-check/los-base2/api/
+          # StubLibraries.bp:1020-1160 + api/Android.bp:253-300):
+          # api_versions_public / _system / _module_lib /
+          # _system_server are droidstubs (api_levels_annotations_
+          # enabled: true, api_levels_annotations_dirs: ["sdk-dir",
+          # "api-versions-jars-dir"], api_levels_sdk_type public /
+          # system / module-lib / system-server, generate_stubs:
+          # false); sdk-annotations.zip (and -system, -module-lib,
+          # -system-server) are java_genrule upstream.
+          # Why these exact stub shapes (all verified in local Soong):
+          # (a) the .api_versions.xml output tag is registered ONLY
+          # by droidstubs (droidstubs.go:1367, setOutputFiles), and
+          # only when api_levels_annotations_enabled is true
+          # (:899-901 — everythingArtifacts.apiVersionsXml is set
+          # inside that if); apiLevelsGenerationFlags (:557-560)
+          # errors at generation if api_levels_annotations_dirs is
+          # empty when enabled, so the stub carries one
+          # droiddoc_exported_dir (droiddoc.go:37, property path)
+          # pointing at a prune-step-created dir. extensions_info_file
+          # is omitted: it is only consulted when an extension dep
+          # matches (:620-630, :674-680), and with an empty dir there
+          # is no match — omitting it also avoids stubbing the
+          # :sdk-extensions-info filegroup.
+          # (b) the annotations lookup is OutputFileForModule(ctx, m,
+          # "") (lint.go:627). A filegroup does NOT satisfy it from a
+          # singleton context: a filegroup never calls SetOutputFiles,
+          # so no OutputFilesProvider is ever set for it
+          # (module.go:2127-2130), and the SourceFilesInfoKey fallback
+          # in outputFilesForModule (module.go:2723-2735) runs only
+          # when ctx is an OutputFilesProviderModuleContext, which
+          # singletonContextAdaptor is not (no Module() /
+          # GetOutputFiles() / EqualModules()). A filegroup stub
+          # would fail generation with "failed to get output files
+          # from module". So the annotations stubs are plain genrule
+          # (genrule.go:691 — ctx.SetOutputFiles(g.outputFiles, "")),
+          # mirroring the in-tree cxx-bridge-header /
+          # platform_tools_version shape, cmd "cp $(in) $(out)" from
+          # a valid empty zip dummy. Deviation from upstream
+          # java_genrule, deliberate: the lint singleton's check is
+          # provider-based, not type-based, and plain genrule is the
+          # minimal type that sets a default output file.
+          # (c) the droidstubs' metalava rule only runs if the
+          # api-versions.xml output is needed; lint outputs are not
+          # in the lights HAL target closure (m
+          # android.hardware.light-service.samsung, a cc target —
+          # same as the #281 jar note), so metalava never runs in
+          # this build. The stubs only have to satisfy generation.
+          # BuiltTool("metalava") / HostJavaToolPath("metalava.jar")
+          # resolve to install paths (config.go:774-790), not module
+          # lookups, so no metalava module is needed at generation.
+          # The droidstubs' srcs reuse the existing Empty.java
+          # (package yuzora.stubs; public class Empty {}) — already
+          # created + guarded by the prune step. No new dummy .java.
+          # FIX: 9 new stubs in yuzora-stubs-Android.bp (4 droidstubs
+          # api_versions_* + 4 genrule sdk-annotations*.zip + 1
+          # droiddoc_exported_dir yuzora-api-levels-annotations-dir),
+          # all public visibility; prune step creates the annotations
+          # dir + placeholder file and the 4 dummy valid empty zips
+          # (python3 zipfile, same form as com.android.virt.apex) +
+          # guards; pre-build guards re-check them + stub presence
+          # and types. No prunes; no manifest/README change.
+          # NOT FIXED (0 genuine errors): the six cc_binary +
+          # host_supported: true stubs remain narrow-sense unproven
+          # (the lint error aborts generation in #306, as the path
+          # errors did in #303/#304/#305).
+          # WATCH ITEM: libskia_renderengine is referenced
+          # (renderengine/Android.bp:121, static_libs of
+          # librenderengine_deps) but defined NOWHERE in the synced
+          # tree — it did NOT surface as undefined module in #306,
+          # because the lint singleton error aborts generation before
+          # module resolution reports it. It may surface on the NEXT
+          # run once the lint modules exist. Do NOT pre-stub it —
+          # stub ONLY what a raw log reports; if the next run reports
+          # it, add a cc_library stub (check the upstream definition
+          # type first — it is a real library, so a plain cc_library
+          # stub is the likely shape).
+          # WATCH ITEM: if a later phase actually compiles
+          # librenderengine, the compiler resolves headers through
+          # external/skia/src/gpu — an empty dir would then fail
+          # compilation with missing-header errors (same watch as
+          # #299/#304/#305). Only the bootstrap check matters now.
+          # WATCH ITEM: if lint ever actually runs on a java module
+          # in this build's closure and opens the dummy
+          # api-versions.xml / annotations.zip, the empty xml /
+          # empty zip may fail it — same watch as the #281 jar note.
+          # Lint outputs are not in the lights HAL target closure,
+          # so this is a later-phase problem.
+          # NO COMPACTION this round: the workflow is 481,278 bytes
+          # (~30.0 KB under the limit) and the #306 additions are
+          # ~14.6 KB — the margin stays ~16 KB. The next compaction
+          # round, when needed, compacts the #263–#266 block onward.
+          # CACHE NOTE (run #306): Restore is expected to miss
+          # (0s, sync ~9-10 min) and no Save step is expected —
+          # save-always still does not save (#306: Restore 0s
+          # MISS, sync 9m53s, NO Post Restore step log in the
+          # archive; same manifest key as #303/#304/#305). Expect the
+          # same next run.
           # system/apex/tests + the two MTE test dirs (runs #75/#76/#77 fix — see the comment
           # block at the top of this step). system/apex/tests holds only host test cases +
           # testdata (see the comment block); the MTE dirs hold host tests referencing the same
@@ -4433,6 +4572,37 @@ jobs:
           # external/scrypt/lib/crypto.
           mkdir -p external/skia/src/gpu
           test -d external/skia/src/gpu || { echo "::error::stub source missing after creation: external/skia/src/gpu"; exit 1; }
+          # Run #306 fix: Soong's lint singleton needs the 8 lint
+          # database modules (see the comment block). Upstream the
+          # api_versions_* modules are droidstubs and the
+          # sdk-annotations*.zip modules are java_genrule
+          # (frameworks/base/api/StubLibraries.bp + Android.bp);
+          # the 4 droidstubs + 1 droiddoc_exported_dir + 4 genrule
+          # stubs live in yuzora-stubs/Android.bp. Create the dummy
+          # sources they need: the annotations dir (with a placeholder
+          # file so the droiddoc_exported_dir glob matches) + the 4
+          # annotations zips as VALID EMPTY ZIPS (22-byte
+          # end-of-central-directory record, python3 zipfile — the
+          # exact form used for com.android.virt.apex; a 0-byte file
+          # would pass generation but break lint if it ever opened
+          # the zip). The droidstubs reuse the existing Empty.java
+          # (created + guarded above). The zips are only copied to
+          # out/lint/ by the lint singleton; lint outputs are not in
+          # the lights HAL target closure, so their contents are
+          # never read — same reasoning as the #281 jar.
+          mkdir -p yuzora-stubs/api-levels-annotations-dir
+          printf '// Placeholder - see the run #306 comment above.\n' > yuzora-stubs/api-levels-annotations-dir/placeholder.txt
+          test -d yuzora-stubs/api-levels-annotations-dir || { echo "::error::stub source missing after creation: yuzora-stubs/api-levels-annotations-dir"; exit 1; }
+          test -f yuzora-stubs/api-levels-annotations-dir/placeholder.txt || { echo "::error::stub source missing after creation: yuzora-stubs/api-levels-annotations-dir/placeholder.txt"; exit 1; }
+          for z in sdk-annotations.zip sdk-annotations-system.zip sdk-annotations-module-lib.zip sdk-annotations-system-server.zip; do
+            python3 -c "import zipfile; zipfile.ZipFile('yuzora-stubs/' + '$z', 'w').close()" || { echo "::error::stub source creation failed: yuzora-stubs/$z"; exit 1; }
+            python3 -c "import zipfile; zipfile.ZipFile('yuzora-stubs/' + '$z')" || { echo "::error::stub source is not a valid zip: yuzora-stubs/$z"; exit 1; }
+            test -s "yuzora-stubs/$z" || { echo "::error::stub source missing after creation: yuzora-stubs/$z"; exit 1; }
+          done
+          # Run #306 fix: verify all 9 new stubs are present in yuzora-stubs/Android.bp.
+          for stub in yuzora-api-levels-annotations-dir api_versions_public api_versions_system api_versions_module_lib api_versions_system_server sdk-annotations.zip sdk-annotations-system.zip sdk-annotations-module-lib.zip sdk-annotations-system-server.zip; do
+            grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
+          done
           # Dummy source for the runs #131/#132/#133/#134 aidl_library stub
           # above: an aidl_library needs at least one .aidl source, and the
           # path must match the declared package. liblogd is never compiled
@@ -5928,6 +6098,33 @@ jobs:
           # Run #305 fix: the external/skia/src/gpu dir (created
           # by the prune step for librenderengine's include_dirs) must exist at build time.
           test -d external/skia/src/gpu || { echo "::error::pre-build guard: stub source missing at build time: external/skia/src/gpu"; exit 1; }
+          # Run #306 fix: the api-levels-annotations dir + placeholder
+          # (created by the prune step for the api_versions_* droidstubs)
+          # must exist at build time.
+          test -d yuzora-stubs/api-levels-annotations-dir || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/api-levels-annotations-dir"; exit 1; }
+          test -f yuzora-stubs/api-levels-annotations-dir/placeholder.txt || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/api-levels-annotations-dir/placeholder.txt"; exit 1; }
+          # Run #306 fix: the 4 annotations zips (created by the prune
+          # step for the sdk-annotations*.zip genrule stubs) must exist
+          # at build time.
+          for z in sdk-annotations.zip sdk-annotations-system.zip sdk-annotations-module-lib.zip sdk-annotations-system-server.zip; do
+            test -s "yuzora-stubs/$z" || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/$z"; exit 1; }
+          done
+          # Run #306 fix: the 9 new stubs must be present at build time.
+          for stub in yuzora-api-levels-annotations-dir api_versions_public api_versions_system api_versions_module_lib api_versions_system_server sdk-annotations.zip sdk-annotations-system.zip sdk-annotations-module-lib.zip sdk-annotations-system-server.zip; do
+            grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
+          done
+          # Run #306 fix: the api_versions_* stubs must be droidstubs at
+          # build time (the .api_versions.xml tag is droidstubs-only).
+          for stub in api_versions_public api_versions_system api_versions_module_lib api_versions_system_server; do
+            { grep -A1 'droidstubs {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::pre-build guard: stub $stub is not a droidstubs"; exit 1; }
+          done
+          # Run #306 fix: the sdk-annotations*.zip stubs must be genrule
+          # at build time (a filegroup sets no OutputFilesProvider, so
+          # the lint singleton could not read its output).
+          for stub in sdk-annotations.zip sdk-annotations-system.zip sdk-annotations-module-lib.zip sdk-annotations-system-server.zip; do
+            { grep -A1 'genrule {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::pre-build guard: stub $stub is not a genrule"; exit 1; }
+          done
+          { grep -A1 'droiddoc_exported_dir {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "yuzora-api-levels-annotations-dir"' || { echo "::error::pre-build guard: stub yuzora-api-levels-annotations-dir is not a droiddoc_exported_dir"; exit 1; }
           if [ -d system/tools/hidl/test ]; then
             echo "::error::pre-build guard: system/tools/hidl/test present at build time"
             exit 1
