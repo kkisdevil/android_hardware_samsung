@@ -9,7 +9,7 @@ NOTIFICATIONS light commit `e7968ab`) on GitHub Actions, using a minimal
 
 A full LineageOS 22.2 sync is ~100 GB. A GitHub Actions runner has ~14 GB
 usable disk. The dependency closure of the one module, traced file-by-file
-from the real `.bp` files (2026-11-24), is **32 projects** — small enough
+from the real `.bp` files (2026-11-24), is **33 projects** — small enough
 to fit with headroom.
 
 ## The closure (how each project was found)
@@ -106,9 +106,9 @@ verification time; the workflow fails loudly if the synced code lacks
 
 ## Disk / time budget (estimated)
 
-- Sync (depth 1, no tags, 32 projects): **~5 GB** (largest: clang
+- Sync (depth 1, no tags, 33 projects): **~5 GB** (largest: clang
   prebuilt ~2 GB, frameworks/native + system/core + bionic ~1 GB
-  combined, prebuilts/rust + crates-io ~0.8 GB).
+  combined, prebuilts/rust + crates-io ~0.8 GB, prebuilts/gcc ~0.07 GB).
 - Build output (`out/`): **~1–2 GB** (Soong bootstrap + compiled libs +
   the one binary).
 - Total **~7 GB** vs ~14 GB usable on `ubuntu-24.04` — ~7 GB headroom.
@@ -151,7 +151,7 @@ at `repo init` until all four uploads land.**
 
 ## What the workflow verifies (in order)
 
-1. All 32 projects synced; `soong_config_set` defined; HAL `.bp` uses
+1. All 33 projects synced; `soong_config_set` defined; HAL `.bp` uses
    `samsung_header_path_defaults`; `clang-r536225` present.
 2. Device files copied from the manifest repo.
 3. Fork HEAD + `handleNotificationsNoOp` / `LightType::NOTIFICATIONS`
