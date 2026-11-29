@@ -7,6 +7,15 @@
 
 $(call inherit-product, $(SRC_TARGET_DIR)/product/aosp_arm64.mk)
 
+# Run #322 fix: export the hardware/samsung Soong namespace to Make.
+# The HAL is in the hardware/samsung namespace (soong_namespace in
+# hardware/samsung/Android.bp); Soong exports to Make ONLY the namespaces
+# in PRODUCT_SOONG_NAMESPACES (+ root). Without this, `m <module>` fails
+# with "ninja: unknown target" although Soong parses the module fine
+# (run #322: Soong 114/114, ckati 121/121+124/124, then ninja unknown
+# target). PRODUCT_PACKAGES is not the fix — Make visibility is.
+PRODUCT_SOONG_NAMESPACES += hardware/samsung
+
 PRODUCT_NAME := yuzora_lights
 PRODUCT_DEVICE := yuzora_lights
 PRODUCT_BRAND := YuZora
