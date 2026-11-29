@@ -1390,288 +1390,23 @@ jobs:
           # file. Keep this file under 500 KB — check with wc -c
           # before upload. The next compaction round, when needed,
           # compacts the #251/#252/#253/#254 block onward the same way.
+          # COMPACTED 2026-11-29 (run #294 fix):
+          # the full comment block for runs #251/#252/#253/#254
+          # was removed from this file to stay under GitHub's
+          # 500 KB workflow limit (the file was 477,685 bytes;
+          # the removed prose was ~17 KB).
+          # NOTHING else changed: every prune/check/guard CODE line
+          # from that round is intact below and in the stub-check
+          # and guard sections. The full per-round narrative lives
+          # in the manifest doc blocks for that round and in the
+          # preserved cron_body history files. One-line pointer:
           # Runs #251/#252/#253/#254 fix: 2 stubs (1 apex_key + 1 android_app_certificate), 4 dummy files, no prunes.
-          # Runs #251 (46118202651, stubs push 813be43, 13m25s, job
-          # 140896638449), #252 (46118430819, manifest push 06e3909,
-          # 14m16s, job 140897350032), #253 (46118510868, README push
-          # 31e5f5d, 14m47s, job 140897588941) and #254 (46118622067,
-          # manual dispatch ~12:22 IST 2026-11-28 on commit 31e5f5d,
-          # 14m09s, job 140897936267) ALL FAILED at Soong ninja-file
-          # generation, on the SAME fix code (head 31e5f5d — the
-          # runs #247/#248/#249/#250 6-stub fix, workflow b26b795).
-          # Steps (#254, GitHub API): Restore 0s MISS, sync 10m05s,
-          # Prune 4s (passed), Build 50s FAILED (exit 1), Post
-          # Restore skipped. #253: Restore 1s, sync 10m43s, Build
-          # 38s. #252: Restore 0s, sync 10m51s, Build 38s. #251:
-          # Restore 0s, sync 9m35s, Build 39s. Commit b26b795
-          # (workflow push) got NO separate run: the runs list shows
-          # #251 = 813be43 immediately followed by #252 = 06e3909,
-          # consecutive run numbers leaving no slot for b26b795;
-          # 06e3909's parent is b26b795, so b26b795's workflow code
-          # was first exercised by #252 (likely one push — inference,
-          # not verified from the UI). Same pattern as f0428ed in
-          # the #250 round.
-          # THE #250 FIX HELD COMPLETELY: zero
-          # sample_prebuilt_file / CtsShim / CtsShimPriv /
-          # CtsShimPrivUpgrade / CtsShimAddApkToApex /
-          # CtsShimTargetPSdk genuine errors in #251, #252, #253 AND
-          # #254 — the FIRST prebuilt_etc stub AND the first
-          # android_app stubs for apex apps: edges are now PROVEN.
-          # The #246 fix HELD too (zero
-          # activity_manager_procstate_aidl / libpowermanager_aidl /
-          # com.android.apex.test.sharedlibs_generated.v1.
-          # libvX_prebuilt / v2.libvY_prebuilt /
-          # com.android.apex.vendor.foo genuine errors) and the #242
-          # fix HELD (zero libvibrator_aidl / with_vintf genuine
-          # errors) and the #238 fix HELD (zero
-          # cts-dalvik-device-test-runner / py3-cmd / avbtool / fec
-          # genuine errors) and the #234 fix HELD (zero mke2fs_conf /
-          # current_android_jar / gcc.lib / gcc.lib32 / gcc.lib64 /
-          # gcc.sysroot genuine errors) and the #230 fix HELD (zero
-          # avb_testkey_rsa4096 genuine errors) and the #226 fix HELD
-          # (zero aosp_shared_system_image / libcompiler_rt /
-          # update_engine_sideload genuine errors).
-          # NEW FAILURE LAYER — the key/certificate-dep phase,
-          # NINTH WAVE of the same phase as
-          # #230/#234/#238/#242/#246/#250. Raw job logs (only
-          # "error: ... depends on undefined module ..." lines
-          # counted, "#" echoes and "Or did you mean" excluded):
-          # EVERY run reports EXACTLY the same 2 lines — NO subset
-          # variation this round, the first round with zero subset
-          # variation (contrast #250: 37/26/23/5). UNION: 2 distinct
-          # new modules, 8 genuine lines total (2 + 2 + 2 + 2).
-          #   error: system/apex/libs/libapexsupport/tests/
-          #   Android.bp:5:1: "com.android.libapexsupport.tests"
-          #   depends on undefined module
-          #   "com.android.apex.vendor.foo.key" (also the same line
-          #   with "com.android.apex.vendor.foo.certificate").
-          #   (#254/#253/#252 log lines 946+948; #251 lines 927+929.)
-          # The "libcharger_sysprop" lines are a CONFIRMED PHANTOM
-          # again: zero genuine errors in #251-#254 (only "#"
-          # comment lines). Same class as #152/#161/#174/#177/#182/
-          # #186/#194/#198/#202/#206/#210/#214/#218/#222/#226/#230/
-          # #234/#238/#242/#246/#250.
-          # MECHANISM — PHASE MASKING, ninth wave: both modules are
-          # undefined-module errors at Soong ninja-file generation
-          # — the same phase as #230/#234/#238/#242/#246/#250,
-          # resolving LATER than the filesystem Deps phase. The
-          # #250 wave and this wave never co-occur in one run's
-          # genuine set.
-          # ROOT CAUSE 1 — com.android.apex.vendor.foo.key:
-          # upstream it is an apex_key in
-          # tests/testdata/vendorapex/Android.bp (LineageOS
-          # lineage-22.2, platform/system/apex, verified by raw
-          # fetch: public_key
-          # "com.android.apex.vendor.foo.avbpubkey", private_key
-          # "com.android.apex.vendor.foo.pem"). The project
-          # platform/system/apex IS synced, but the workflow prunes
-          # system/apex/tests whole (runs #75/#76/#77 fix) — a
-          # SELF-INFLICTED prune, the same root-cause class as
-          # vendor.foo (#246) and sample_prebuilt_file (#250);
-          # un-pruning is not viable (the dir holds the 84-error
-          # host-test/tradefed family).
-          # ROOT CAUSE 2 — com.android.apex.vendor.foo.certificate:
-          # upstream it is an android_app_certificate in the SAME
-          # file (verified by the same raw fetch: certificate
-          # "com.android.apex.vendor.foo").
-          # CONSUMER — com.android.libapexsupport.tests is an
-          # apex_test in SYNCED system/apex/libs/libapexsupport/
-          # tests/Android.bp: vendor:true, installable:false,
-          # updatable:false, manifest "manifest.json",
-          # file_contexts "file_contexts", key
-          # "com.android.apex.vendor.foo.key", certificate
-          # ":com.android.apex.vendor.foo.certificate", binaries
-          # ["libapexsupport-tests"]. Dep closure: manifest.json +
-          # file_contexts exist upstream (HTTP 200); binaries
-          # libapexsupport-tests is defined in the same file; key +
-          # certificate are the ONLY undefined deps. No other
-          # consumers of the two modules in apexer/testdata or
-          # apexd_testdata (grep 0 hits). The vendorapex file also
-          # defines apex_defaults com.android.apex.vendor.foo.
-          # defaults + many sibling apex_test modules (.bar, .foo.
-          # v2, .v2_with_service, .foo.bootstrap, test.bad1/bad2/
-          # good1 wifi, etc.) — referenced by NOTHING in the synced
-          # tree, never reported: WATCH ONLY, do not stub.
-          # TYPE REQUIREMENT — a filegroup stub would NOT work here,
-          # FIRST TIME: the stub types are FORCED by Soong source
-          # code, not just matched to upstream. Soong
-          # build/soong/apex/key.go (lineage-22.2, local copy
-          # soong_apex_key.go): apexKeyProperties declares
-          # public_key / private_key with android:"path";
-          # GenerateAndroidBuildActions resolves each via the
-          # ApexKeyDir fallback then PathForModuleSrc (the file
-          # MUST exist) and errors unless the keynames match
-          # (base-minus-extension of both must be
-          # "com.android.apex.vendor.foo" — keep the exact
-          # upstream filenames). Soong build/soong/java/app.go
-          # (lineage-22.2, local copy cert_java_app.go): the apex
-          # certificate: dep is visited with certificateTag and
-          # MUST be an android_app_certificate module
-          # (ModuleErrorf "certificate dependency %q must be an
-          # android_app_certificate module", line 1136);
-          # AndroidAppCertificate.GenerateAndroidBuildActions
-          # (lines 1776-1779) does PathForModuleSrc(ctx,
-          # cert+".x509.pem") and PathForModuleSrc(ctx,
-          # cert+".pk8") — both files MUST exist. Soong
-          # build/soong/apex/apex.go: the apex DepsMutator adds the
-          # key dep with keyTag and the certificate dep with
-          # certificateTag; the dep visitor HARD-REQUIRES the
-          # types (case keyTag: child must be *apexKey, else
-          # PropertyErrorf "%q is not an apex_key module"; case
-          # certificateTag: child must be *java.
-          # AndroidAppCertificate). Citation honesty: the
-          # lineage-22.2 apex/apex.go itself was not directly
-          # fetched (the browser text fetch of the GitLab blob
-          # returned no code body); the quoted text is from the
-          # /e/OS mirror of android_build_soong (commit 6f3937cb,
-          # same AOSP Soong file), and it agrees with the
-          # lineage-22.2 key.go / app.go already in hand, which
-          # carry the same hard type checks.
-          # FIX — STUB both in yuzora-stubs/Android.bp, public
-          # visibility, same precedent as the #230/#234/#238/#242/
-          # #246/#250 stubs. The key stub as apex_key, public_key
-          # "com.android.apex.vendor.foo.avbpubkey" + private_key
-          # "com.android.apex.vendor.foo.pem" — the exact upstream
-          # filenames, so the keyname check passes. The certificate
-          # stub as android_app_certificate, certificate
-          # "com.android.apex.vendor.foo" — name + certificate
-          # only, exactly upstream. 4 dummy files, created by the
-          # prune step: avbpubkey + pem (dummy text, marked NOT A
-          # REAL KEY — follows the existing heredoc style of the
-          # testkey_rsa4096.pem / sample_prebuilt_file dummy
-          # creations), x509.pem (dummy text), pk8 (EMPTY file via
-          # ": >", test -f NOT test -s). Contents are never parsed
-          # at Soong time (only existence + keyname match are
-          # checked) and never used at build time (the apex_test
-          # consumer never builds for the lights target; nothing
-          # signs). The prune-step check and the pre-build guard
-          # both verify the new stubs, their types, and the 4
-          # dummy files. No sdk_version on either stub (neither
-          # type takes one in this shape); no new projects (still
-          # 32); no prunes.
-          # OBSERVATION — run #251 and lazy prebuilt_etc src
-          # resolution (recorded): run #251 ran on commit 813be43,
-          # which predates the workflow commit b26b795, so it ran
-          # the OLD workflow f0428ed — yet it reached Soong
-          # reporting ONLY the 2 key/certificate errors, even
-          # though that old workflow never creates the
-          # sample_prebuilt_file dummy the new prebuilt_etc stub
-          # references. Evidence that prebuilt_etc srcs are
-          # resolved LAZILY (a missing src does not error at ninja
-          # generation). This does NOT change the fix: the key /
-          # certificate files resolve EAGERLY in
-          # GenerateAndroidBuildActions (code-verified above), so
-          # their 4 dummy files MUST exist — the prune-step
-          # creation + guards are required, not optional.
-          # Honest limit: the apex_key / android_app_certificate
-          # stub substitution is unproven in the narrow sense (no
-          # prior round stubbed either type) — but unlike the
-          # #246/#250 honest limits, this one is CODE-PROVEN at
-          # the type level: apex.go hard-requires exactly these
-          # two types, and key.go / app.go resolve exactly the
-          # files the prune step creates. This run proves the
-          # substitution end to end.
-          # PRUNE ALTERNATIVES CONSIDERED AND REJECTED (recorded):
-          # un-prune system/apex/tests (re-admits the 84-error
-          # host-test/tradefed family); prune system/apex/libs/
-          # libapexsupport/tests whole (the consumer dir also
-          # defines libapexsupport-tests, used by KEPT modules;
-          # breaks stub precedent for test-module consumers);
-          # stub the two modules as filegroups (FORBIDDEN BY THE
-          # CODE: apex.go hard-requires the apex_key /
-          # android_app_certificate types); preemptively stub the
-          # vendorapex siblings (referenced by nothing in the
-          # synced tree; never reported — stub only what a raw log
-          # reports); sync platform/frameworks/base (FORBIDDEN);
-          # ALLOW_MISSING_DEPENDENCIES (FORBIDDEN).
-          # WATCH ITEMS (not implemented): (1) if a future round
-          # fails PAST Soong at compile/link and the trace shows
-          # the libapexsupport apex_test actually building, the
-          # dummy key/cert contents must become real (a real AVB
-          # key pair and a real x509/pk8 pair — the dummy text is
-          # never parsed at Soong time, but a real apex build
-          # would sign with it). (2) CtsShimPrivUpgradeWrongSHA:
-          # watch only. (3) carried: the libvibrator_aidl watch
-          # items from #242 (real AIDL if libvibrator builds;
-          # <system/audio.h> include from the bare #135
-          # libaudio_system_headers stub); the libpowermanager /
-          # libactivitymanager_aidl fallbacks from #246; the
-          # sharedlibs siblings + other vendorapex siblings (watch
-          # only); the Cts* watch items from #250 (real manifests /
-          # jni libshim_jni if a shim apex ever builds). (4) if a
-          # future round fails past Soong at compile/link with the
-          # Rust toolchain actually running, dummy gcc filegroup
-          # contents may need to become real libgcc/sysroot files
-          # (carried from #238). (5) the vendorapex siblings
-          # (.bar, .foo.v2, .v2_with_service, .foo.bootstrap, wifi
-          # test.bad1/bad2/good1, apex_defaults) — watch only.
-          # NOT STUBBED (never reported in any raw log, runs #6–
-          # #254 — do NOT stub unless a raw log reports one):
-          # CtsShimPrivUpgradeWrongSHA (in the same upstream CtsShim
-          # file, referenced by nothing in the synced tree);
-          # com.android.apex.test.sharedlibs_secondary_generated.v1.
-          # libvZ_prebuilt + the bar/foo/baz/pony .v1/.v2
-          # .libvX/.libvY/.libvZ_prebuilt family (referenced only by
-          # sharedlibs_host_tests in the pruned system/apex/tests);
-          # the other vendorapex siblings (apex_defaults
-          # com.android.apex.vendor.foo.defaults, .bar, .foo.v2,
-          # .foo.v2_with_requireNativeLibs, .foo.apex.all.ready,
-          # .foo.v1/v2_with_service, .foo.v2_with_wrong_vndk_version,
-          # .bar.v2_with_vintf, test.bad1/bad2/good1.com.android.
-          # hardware.wifi, .foo.bootstrap); libactivity_manager_
-          # procstate_aidl-cpp (cc_library in unsynced
-          # frameworks/base, consumes the same filegroup); pyfakefs
-          # (a libs: dep of both ci tests, no definition anywhere,
-          # yet never reported — python libs: edges do not surface);
-          # conv_apex_manifest, apex_compression_tool, deapexer,
-          # soong_zip, com.android.example.apex (data deps of
-          # apex_compression_test, never reported);
-          # cts-dalvik-host-test-runner (only host_required by
-          # CtsJdwpTestCases, never referenced by any aidl module);
-          # bundletool (tools: list, no definition, never
-          # reported); stdlib_prebuilts (resolves in-tree),
-          # android.hardware.common-V2-ndk, libnativebridge,
-          # libgoogle-benchmark (ALREADY stubbed as
-          # cc_library_static — a different module from -main),
-          # libcharger_sysprop (phantom), android.hardware.
-          # fastboot@1.0, android.hardware.boot@1.2,
-          # libLibGuiProperties, libcom.android.sysprop.apex,
-          # libkeymaster_messages, libkeymaster3device,
-          # android.hardware.keymaster@3.0, libactivitymanager_aidl,
-          # libbatterystats_aidl, libpower, avf_build_flags_cc
-          # (ALREADY stubbed as cc_defaults). REMOVED from the
-          # never-reported list this round:
-          # com.android.apex.vendor.foo.key +
-          # com.android.apex.vendor.foo.certificate (reported in
-          # #251–#254, now stubbed).
-          # libjnigraphics was reported in #224–#227 (via
-          # aosp_shared_system_image) but is NOT stubbed — covered
-          # by the #226 disable. android.hidl.base@1.0_hal was
-          # reported in #228 but is NOT stubbed — covered by the
-          # c2hal/test prune.
-          # FIRST-EVER reported: the first apex_key stub
-          # (com.android.apex.vendor.foo.key — the first stub whose
-          # type is FORCED by Soong source code, not just matched
-          # to upstream); the first android_app_certificate stub
-          # (com.android.apex.vendor.foo.certificate); the first
-          # round where the stub TYPE requirement was proven from
-          # Soong Go source (key.go / app.go / apex.go) before
-          # stubbing; the first round with ZERO subset variation
-          # across four sibling runs (identical 2-line sets); the
-          # first round whose fix needs 4 dummy files for 2 stubs
-          # (a key pair + a certificate pair); the first key: /
-          # certificate: apex edges in any wave.
-          # NO WORKFLOW COMPACTION THIS ROUND: the workflow is
-          # 379,438 bytes, ~133 KB under the 500 KB limit; the
-          # pointer block says the next compaction compacts
-          # #227–#230 onward the same way.
-          # CACHE NOTE (runs #251/#252/#253/#254): Restore is
-          # expected to miss (0s, sync ~10 min) and no Save step is
-          # expected — save-always still does not save (#254:
-          # Restore 0s MISS, sync 10m05s; no "Cache saved" line;
-          # Post Restore step skipped); the separate restore+save
-          # steps need his word (see the manifest). Expect Restore
-          # to miss and sync ~10 min on the next run too.
+          # SIZE LIMIT (runs #187-#190): a workflow file over 500 KB
+          # fails EVERY run at startup; stubs live in the static
+          # file build-lights/yuzora-stubs-Android.bp, not in this
+          # file. Keep this file under 500 KB — check with wc -c
+          # before upload. The next compaction round, when needed,
+          # compacts the #255/#256/#257/#258 block onward the same way.
           # Runs #255/#256/#257/#258 fix: 1 stub (filegroup com.android.virt), 1 dummy file, no prunes.
           # Runs #255 (46122605442, stubs push 9c9ef55, 11m40s, job
           # 140910170152), #256 (46122796968, manifest push 6f89051,
@@ -3890,6 +3625,75 @@ jobs:
           # (1s, sync ~9-12 min) and no Save step is expected —
           # save-always still does not save (#292: Restore 1s
           # MISS, sync 9m6s). Expect the same next run.
+          # Run #294 fix: fec filegroup -> cc_binary_host + #251-#254 compaction. No new stubs, no prunes, no new projects (still 32).
+          # Run #294 (46203285098, manual dispatch ~05:17 IST
+          # 2026-11-29 on commit b8cabdc — the #292 fix:
+          # min_sdk_version "29" on CtsShim + CtsShimPriv, job
+          # 141160122384) FAILED at Soong bootstrap, 14m12s.
+          # Steps: Restore 1s MISS, Init + sync 10m45s passed,
+          # Prune 1s passed, Build 46s FAILED (exit 1). Whole
+          # Build-step log (1,092 lines) has EXACTLY 1 genuine
+          # error: line, at 00:01:41Z. The #292 fix HELD: zero
+          # genuine min_sdk_version errors (0 matches job-wide).
+          # Sibling #293 (46203054780, auto, stubs push d5144e0,
+          # job 141159400200) failed the SAME way — same 1 error,
+          # same line 1086 — and adds NOTHING to the union.
+          # THE 1 ERROR (verbatim, Build-step line 1086):
+          # error: system/apex/apexer/Android.bp:151:1: module
+          # "apexer_test_host_tools": "fec" is not a host tool
+          # provider. No dependency-path line, no "Consider
+          # adding" hint (0 matches) — Soong gives no suggested
+          # fix for this class. Zero genuine "undefined module" /
+          # "missing output file" / "does not provide a dex jar"
+          # lines; "fec" 8 matches (7 script text + this 1).
+          # MECHANISM (proven in research-294-modules.md):
+          # apexer_test_host_tools is a genrule in the synced
+          # system/apex/apexer/Android.bp; its tools: is
+          # apexer_deps_tools + ["signapk", "bundletool"], and
+          # apexer_tools (lines 19-34) lists "fec" (line 33).
+          # A genrule tools: edge hard-requires a host binary
+          # (build/soong/genrule/genrule.go:394 — the exact
+          # "%q is not a host tool provider" line); our fec stub
+          # was a filegroup, so it failed. Same class as avbtool
+          # in #282 and py3-cmd in #288. The research-276 §6
+          # prediction CAME TRUE. Upstream fec is cc_binary_host
+          # in platform/system/extras/verity/fec/Android.bp:
+          # 24-128 (r32; srcs main.cpp + image.cpp).
+          # FIX: fec filegroup -> cc_binary_host (srcs
+          # ["fec_main.cc"], stl "", the research-276 §6 ready
+          # stub verbatim); prune step creates fec_main.cc
+          # (printf 'int main() { return 0; }' + test -f, the
+          # #266 form) and stops creating the old dummy text
+          # file `fec`; the two filegroup type-check loops drop
+          # fec (the name-presence loops KEEP it — the name
+          # still exists); the guard dummy-presence loop drops
+          # the old `yuzora-stubs/fec` file; a fec_main.cc guard
+          # line is added. No static_libs: upstream lists
+          # libfec + libfec_rs (both undefined in-tree) plus
+          # libcrypto_utils, libext4_utils, libsquashfs_utils
+          # (also undefined). WHY NOW: latent since the
+          # #235-#238 round; every run #239-#292 aborted
+          # bootstrap before this check (avbtool fired in #282,
+          # min_sdk in #292). WHY ONLY fec: every other tool in
+          # apexer_tools is already a host binary in-tree or
+          # stubbed as one — fec was the last filegroup in it.
+          # COMPACTION THIS ROUND (due — the #292 block said
+          # so): the #251/#252/#253/#254 comment block (282
+          # lines, 17,447 bytes) is compacted to a pointer
+          # block in the #284 form. Workflow 477,685 -> ~475 KB
+          # (~37 KB margin). Historical "next compaction"
+          # pointers in older blocks are left as written (the
+          # #270/#284 precedent).
+          # NOT FIXED (0 genuine errors): the six cc_binary +
+          # host_supported: true stubs remain narrow-sense
+          # unproven until a run clears Soong generation;
+          # bundletool same status; vendorapex / sharedlibs
+          # siblings + CtsShimPrivUpgradeWrongSHA watch only;
+          # libcharger_sysprop confirmed phantom again.
+          # CACHE NOTE (run #294): Restore is expected to miss
+          # (1s, sync ~10-12 min) and no Save step is expected —
+          # save-always still does not save (#294: Restore 1s
+          # MISS, sync 10m45s). Expect the same next run.
           # system/apex/tests + the two MTE test dirs (runs #75/#76/#77 fix — see the comment
           # block at the top of this step). system/apex/tests holds only host test cases +
           # testdata (see the comment block); the MTE dirs hold host tests referencing the same
@@ -4504,10 +4308,11 @@ jobs:
           # its dummy is avbtool.py (same main() as mkbootimg.py).
           printf 'def main():\n    return 0\n\n\nif __name__ == "__main__":\n    main()\n' > yuzora-stubs/avbtool.py || { echo "::error::stub source creation failed: yuzora-stubs/avbtool.py"; exit 1; }
           test -f yuzora-stubs/avbtool.py || { echo "::error::stub source missing after creation: yuzora-stubs/avbtool.py"; exit 1; }
-          cat > yuzora-stubs/fec <<'EOF'
-          NOT A REAL FILE - dummy source for the fec filegroup stub (runs #235/#236/#237/#238 fix).
-          EOF
-          test -f yuzora-stubs/fec || { echo "::error::stub source missing after creation: yuzora-stubs/fec"; exit 1; }
+          # Run #294 fix: fec is now a cc_binary_host;
+          # its dummy is fec_main.cc (valid int main, same form
+          # as stats_log_api_gen_main.cc / aprotoc_main.cc).
+          printf 'int main() { return 0; }\n' > yuzora-stubs/fec_main.cc || { echo "::error::stub source creation failed: yuzora-stubs/fec_main.cc"; exit 1; }
+          test -f yuzora-stubs/fec_main.cc || { echo "::error::stub source missing after creation: yuzora-stubs/fec_main.cc"; exit 1; }
           # Runs #239/#240/#241/#242 fix: dummy source files for
           # the 2 new filegroup stubs above. Both plainly marked NOT
           # REAL — the lights HAL build never builds libvibrator and
@@ -5370,7 +5175,9 @@ jobs:
           # (now a python_binary_host) — dropped from this loop.
           # Run #288 fix: py3-cmd left the filegroup set too
           # (now a python_binary_host) — dropped from this loop.
-          for stub in cts-dalvik-device-test-runner fec; do
+          # Run #294 fix: fec left the filegroup set
+          # (now a cc_binary_host) — dropped from this loop.
+          for stub in cts-dalvik-device-test-runner; do
             { grep -A1 'filegroup {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::stub $stub is not a filegroup"; exit 1; }
           done
           echo "runs #235/#236/#237/#238 stubs created: 4 filegroup stubs (cts-dalvik-device-test-runner + py3-cmd + avbtool + fec); no prunes this round."
@@ -5783,15 +5590,18 @@ jobs:
           # Runs #231/#232/#233/#234 fix: the android.jar dummy
           # must still be a valid zip at build time.
           python3 -c "import zipfile, sys; sys.exit(0 if zipfile.is_zipfile('yuzora-stubs/android.jar') else 1)" || { echo "::error::pre-build guard: stub source is not a valid zip at build time: yuzora-stubs/android.jar"; exit 1; }
-          # Runs #235/#236/#237/#238 fix: the 3 dummy source
-          # files for the new filegroup stubs must exist at build
-          # time. Run #282 fix: avbtool left the filegroup set —
-          # its dummy is avbtool.py (guarded separately), so the
-          # old `avbtool` file is dropped from this loop.
+          # Runs #235/#236/#237/#238 fix: the dummy source
+          # file for the remaining filegroup stub must exist at
+          # build time. Run #282 fix: avbtool left the filegroup
+          # set — its dummy is avbtool.py (guarded separately),
+          # so the old `avbtool` file is dropped from this loop.
           # Run #288 fix: py3-cmd left the filegroup set too —
           # its dummy is py3-cmd.py (guarded separately), so the
           # old `py3-cmd` file is dropped from this loop.
-          for f in yuzora-stubs/cts-dalvik-device-test-runner.jar yuzora-stubs/fec; do
+          # Run #294 fix: fec left the filegroup set — its dummy
+          # is fec_main.cc (guarded separately), so the old `fec`
+          # file is dropped from this loop.
+          for f in yuzora-stubs/cts-dalvik-device-test-runner.jar; do
             test -f "$f" || { echo "::error::pre-build guard: stub source missing at build time: $f"; exit 1; }
           done
           # Runs #235/#236/#237/#238 fix: the cts-dalvik jar dummy
@@ -5847,6 +5657,8 @@ jobs:
           test -f yuzora-stubs/avbtool.py || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/avbtool.py"; exit 1; }
           # Run #288 fix: py3-cmd.py must exist at build time.
           test -f yuzora-stubs/py3-cmd.py || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/py3-cmd.py"; exit 1; }
+          # Run #294 fix: fec_main.cc must exist at build time.
+          test -f yuzora-stubs/fec_main.cc || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/fec_main.cc"; exit 1; }
           test -f yuzora-stubs/sefcontext_compile.c || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/sefcontext_compile.c"; exit 1; }
           # Runs #274/#275/#276/#277 fix: the dummy main
           # files must exist at build time.
@@ -6319,7 +6131,9 @@ jobs:
           # (now a python_binary_host) — dropped from this loop.
           # Run #288 fix: py3-cmd left the filegroup set too
           # (now a python_binary_host) — dropped from this loop.
-          for stub in cts-dalvik-device-test-runner fec; do
+          # Run #294 fix: fec left the filegroup set
+          # (now a cc_binary_host) — dropped from this loop.
+          for stub in cts-dalvik-device-test-runner; do
             { grep -A1 'filegroup {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::pre-build guard: stub $stub is not a filegroup"; exit 1; }
           done
           # Runs #239/#240/#241/#242 fix: the 2 new filegroup
