@@ -1406,241 +1406,13 @@ jobs:
           # file build-lights/yuzora-stubs-Android.bp, not in this
           # file. Keep this file under 500 KB — check with wc -c
           # before upload. The next compaction round, when needed,
-          # compacts the #255/#256/#257/#258 block onward the same way.
+          # compacts the #259/#260/#261/#262 block onward the same way.
           # Runs #255/#256/#257/#258 fix: 1 stub (filegroup com.android.virt), 1 dummy file, no prunes.
-          # Runs #255 (46122605442, stubs push 9c9ef55, 11m40s, job
-          # 140910170152), #256 (46122796968, manifest push 6f89051,
-          # 14m47s, job 140910743733), #257 (46122878614, README push
-          # 9eb23d1, 15m01s, job 140910992734) and #258 (46122953196,
-          # manual dispatch ~13:19 IST 2026-11-28 on commit 9eb23d1,
-          # 14m23s, job 140911222149) ALL FAILED at Soong ninja-file
-          # generation, on the SAME fix code (head 9eb23d1 — the
-          # runs #251/#252/#253/#254 2-stub fix, workflow f3ce109).
-          # Steps (#258, live run page): Restore 0s MISS, sync
-          # 9m27s (attempt 1, "Repo sync finished successfully"),
-          # Prune passed, Build 50s FAILED (exit 1), Verify / Disk
-          # usage / Upload skipped (0s). #257: Build 43s. #256:
-          # Build 43s. #255: Build 44s. Commit f3ce109 (workflow
-          # push) got NO separate run: the runs list shows #255 =
-          # 9c9ef55 immediately followed by #256 = 6f89051,
-          # consecutive run numbers leaving no slot for f3ce109;
-          # 6f89051's parent is f3ce109, so f3ce109's workflow code
-          # was first exercised by #256 (likely one push —
-          # inference, not verified from the UI). Same pattern as
-          # b26b795 in the #254 round and f0428ed in the #250 round.
-          # THE #254 FIX HELD COMPLETELY: zero undefined-module
-          # errors in #255, #256, #257 AND #258 ("undefined module"
-          # 0/0 in every job) — the FIRST apex_key stub AND the
-          # first android_app_certificate stub are now PROVEN end
-          # to end: the key:/certificate: edges that Soong
-          # hard-requires by type now resolve. The #250 fix HELD
-          # too (zero sample_prebuilt_file / CtsShim / CtsShimPriv
-          # / CtsShimPrivUpgrade / CtsShimAddApkToApex /
-          # CtsShimTargetPSdk genuine errors) and the #246 fix HELD
-          # (zero activity_manager_procstate_aidl /
-          # libpowermanager_aidl / sharedlibs_generated prebuilt /
-          # vendor.foo genuine errors) and the #242 / #238 / #234 /
-          # #230 / #226 fixes HELD too.
-          # NEW FAILURE LAYER — apex_available validation, TENTH
-          # WAVE of the same phase as
-          # #230/#234/#238/#242/#246/#250/#254, and a NEW FAILURE
-          # CLASS (not an undefined module). Raw job logs (only
-          # lines starting "error:" counted, "#" echoes and "Or did
-          # you mean" excluded): EVERY run reports EXACTLY the same
-          # 1 line — NO subset variation this round, the second
-          # round in a row with zero subset variation (after
-          # #251–#254; contrast #250: 37/26/23/5). UNION: 1 distinct
-          # new module, 4 genuine lines total (1 + 1 + 1 + 1).
-          #   error: system/core/debuggerd/Android.bp:37:19:
-          #   module "libdebuggerd_common_headers" variant
-          #   "android_arm64_armv8-a": apex_available:
-          #   "com.android.virt" is not a valid module name
-          #   (#258 log line 966 of 972; #255 line 946 of 952;
-          #   #256 line 966 of 972; #257 line 967 of 973).
-          #   GitHub log search per job: "not a valid module name"
-          #   1/1, "undefined module" 0/0, in every run. The
-          #   "libcharger_sysprop" lines are a CONFIRMED PHANTOM
-          #   again: zero genuine errors in #255-#258 (only "#"
-          #   comment lines). Same class as #152/#161/#174/#177/#182/
-          #   #186/#194/#198/#202/#206/#210/#214/#218/#222/#226/#230/
-          #   #234/#238/#242/#246/#250/#254. Raw-log archive could
-          #   not be downloaded (run /logs URL 404, API logs
-          #   endpoint 403 "Must have admin rights"); the counts
-          #   are from the GitHub log viewer — but the line is
-          #   identical across four independent runs, so the
-          #   verbatim text is solid.
-          # MECHANISM — PHASE MASKING, tenth wave: the
-          # undefined-module errors of waves #230–#254 masked this
-          # check — dependency resolution failed before (or instead
-          # of) the apex transition mutator validating
-          # apex_available. With every module now defined, the
-          # mutator runs and the first invalid apex_available name
-          # surfaces. Same "new layer each round" pattern as every
-          # wave since #174.
-          # ROOT CAUSE — com.android.virt: upstream it is the
-          # Android Virtualization Framework APEX, an apex module
-          # defined in packages/modules/Virtualization/apex/
-          # (unsynced — NOT among the 32 manifest projects; never
-          # sync it). No module of that name exists in this build.
-          # The reporting module, libdebuggerd_common_headers, is
-          # a cc_library_headers in SYNCED system/core/debuggerd/
-          # Android.bp (LineageOS lineage-22.2; file stable since
-          # Dec 6 2024; the virt entry comes from Apr 5 2022 "Make
-          # some debuggerd libraries available in apex
-          # com.android.virt", made explicit Jan 2 2024 "Make apex
-          # availability of libdebuggerd explicit"). Its
-          # apex_available lists com.android.runtime,
-          # com.android.virt, //apex_available:platform. The
-          # module gets checked because it has apex variations: it
-          # is in the dep closure of the apex_test
-          # com.android.libapexsupport.tests (SYNCED system/apex/
-          # libs/libapexsupport/tests/Android.bp — the apex bundle
-          # whose key/certificate edges the #254 fix stubbed).
-          # TYPE REQUIREMENT — the OPPOSITE conclusion from #254,
-          # from the same method (read the Soong source first, then
-          # choose the type): Soong build/soong/android/apex.go
-          # checkApexAvailableProperty (lineage-22.2, lines
-          # 839–883, verified by raw fetch) validates each
-          # apex_available entry with ONE test only —
-          # `!mctx.OtherModuleExists(n)` — i.e. the name must
-          # EXIST as a module of ANY type. No apex-type
-          # requirement exists on this edge, unlike the
-          # key:/certificate: edges in #254 where apex/apex.go
-          # hard-requires *apexKey / *java.AndroidAppCertificate.
-          # The check is called from MutateApexTransition (same
-          # file, line 1128), which returns early when the module
-          # has no apex variations — that is why only
-          # libdebuggerd_common_headers is reported although other
-          # synced files also list com.android.virt (e.g.
-          # libtombstoned_client in the same debuggerd file):
-          # the others have no apex variations today, so their
-          # lists were never validated. PropertyErrorf collects
-          # errors (no fail-fast), so exactly one error in all
-          # four runs means exactly one apex_available name in the
-          # checked set is missing.
-          # FIX — STUB com.android.virt in yuzora-stubs/Android.bp
-          # as a filegroup, srcs ["com.android.virt.apex"] (valid
-          # empty zip created by the prune step, same form as the
-          # com.android.apex.vendor.foo apex stub), public
-          # visibility. A real apex stub would need a manifest,
-          # key, certificate and file contexts for zero benefit:
-          # no apex bundle named com.android.virt exists, so no
-          # apex variant is ever created for it and nothing ever
-          # builds it. The stub fixes every OTHER synced file
-          # listing com.android.virt in apex_available at once,
-          # since the check is global name existence. Same
-          # precedent as the #243/#246 filegroup stubs for apex
-          # names (vendor.foo, .with_vintf, sharedlibs prebuilts).
-          # The prune-step check and the pre-build guard both
-          # verify the new stub, its type, and the dummy file. No
-          # sdk_version on the stub (filegroups do not take one);
-          # no new projects (still 32); no prunes.
-          # OPEN QUESTIONS (recorded honestly, NOT blockers): (1)
-          # log position Android.bp:37:19 vs the branch-tip raw
-          # fetch, which renders the same list at displayed lines
-          # 69–77 — almost certainly fetch line-number inflation
-          # by long-line wrapping (standing rule); module, property
-          # and value match exactly. (2) why com.android.runtime
-          # (listed FIRST in the same list) does NOT error: a
-          # module of that name must exist in the build, otherwise
-          # the check would name it first — its defining file was
-          # NOT established from local evidence (not in the fork,
-          # stubs file, or workflow; most plausibly a synced legacy
-          # Android.mk converted to a Soong module at bootstrap, or
-          # a definition in a synced project outside the fork).
-          # The fix does not depend on either answer.
-          # PRUNE ALTERNATIVES CONSIDERED AND REJECTED (recorded):
-          # real apex stub for com.android.virt (needs manifest +
-          # key + certificate + file contexts for zero benefit);
-          # sed-strip "com.android.virt" from apex_available lists
-          # in the prune step (touches synced files, is per-file,
-          # would miss unchecked modules whose lists surface in
-          # later rounds); sync packages/modules/Virtualization
-          # (FORBIDDEN); ALLOW_MISSING_DEPENDENCIES (FORBIDDEN);
-          # preemptively stub other apex_available names (stub
-          # ONLY what a raw log reports).
-          # WATCH ITEMS (not implemented): (1) other
-          # apex_available names that may surface once their
-          # modules gain apex variations (same filegroup fix if
-          # reported). (2) the vendorapex siblings (.bar, .foo.v2,
-          # .v2_with_service, .foo.bootstrap, wifi test.bad1/bad2/
-          # good1, apex_defaults) — watch only. (3)
-          # CtsShimPrivUpgradeWrongSHA: watch only. (4) carried:
-          # the libvibrator_aidl watch items from #242 (real AIDL
-          # if libvibrator builds; <system/audio.h> include from
-          # the bare #135 libaudio_system_headers stub); the
-          # libpowermanager / libactivitymanager_aidl fallbacks
-          # from #246; the sharedlibs siblings + other vendorapex
-          # siblings (watch only); the Cts* watch items from #250
-          # (real manifests / jni libshim_jni if a shim apex ever
-          # builds); the #254 watch items (real key/cert contents
-          # if the libapexsupport apex_test ever builds). (5) if a
-          # future round fails past Soong at compile/link with the
-          # Rust toolchain actually running, dummy gcc filegroup
-          # contents may need to become real libgcc/sysroot files
-          # (carried from #238).
-          # NOT STUBBED (never reported in any raw log, runs #6–
-          # #258 — do NOT stub unless a raw log reports one):
-          # CtsShimPrivUpgradeWrongSHA (in the same upstream CtsShim
-          # file, referenced by nothing in the synced tree);
-          # com.android.apex.test.sharedlibs_secondary_generated.v1.
-          # libvZ_prebuilt + the bar/foo/baz/pony .v1/.v2
-          # .libvX/.libvY/.libvZ_prebuilt family (referenced only by
-          # sharedlibs_host_tests in the pruned system/apex/tests);
-          # the other vendorapex siblings (apex_defaults
-          # com.android.apex.vendor.foo.defaults, .bar, .foo.v2,
-          # .foo.v2_with_requireNativeLibs, .foo.apex.all.ready,
-          # .foo.v1/v2_with_service, .foo.v2_with_wrong_vndk_version,
-          # .bar.v2_with_vintf, test.bad1/bad2/good1.com.android.
-          # hardware.wifi, .foo.bootstrap); libactivity_manager_
-          # procstate_aidl-cpp (cc_library in unsynced
-          # frameworks/base, consumes the same filegroup); pyfakefs
-          # (a libs: dep of both ci tests, no definition anywhere,
-          # yet never reported — python libs: edges do not surface);
-          # conv_apex_manifest, apex_compression_tool, deapexer,
-          # soong_zip, com.android.example.apex (data deps of
-          # apex_compression_test, never reported);
-          # cts-dalvik-host-test-runner (only host_required by
-          # CtsJdwpTestCases, never referenced by any aidl module);
-          # bundletool (tools: list, no definition, never
-          # reported); stdlib_prebuilts (resolves in-tree),
-          # android.hardware.common-V2-ndk, libnativebridge,
-          # libgoogle-benchmark (ALREADY stubbed as
-          # cc_library_static — a different module from -main),
-          # libcharger_sysprop (phantom), android.hardware.
-          # fastboot@1.0, android.hardware.boot@1.2,
-          # libLibGuiProperties, libcom.android.sysprop.apex,
-          # libkeymaster_messages, libkeymaster3device,
-          # android.hardware.keymaster@3.0, libactivitymanager_aidl,
-          # libbatterystats_aidl, libpower, avf_build_flags_cc
-          # (ALREADY stubbed as cc_defaults). REMOVED from the
-          # never-reported list this round: com.android.virt
-          # (reported in #255–#258, now stubbed).
-          # libjnigraphics was reported in #224–#227 (via
-          # aosp_shared_system_image) but is NOT stubbed — covered
-          # by the #226 disable. android.hidl.base@1.0_hal was
-          # reported in #228 but is NOT stubbed — covered by the
-          # c2hal/test prune.
-          # FIRST-EVER reported: the first apex_available validation
-          # failure (a NEW failure class, not an undefined module);
-          # the first stub whose type is the OPPOSITE conclusion
-          # from the previous round by the same method (filegroup
-          # suffices here because the edge is existence-only, where
-          # #254's edges hard-required their types); the first
-          # round whose fix is a single stub for a single error
-          # line shared identically by four runs; the first
-          # Virtualization-apex reference in any wave.
-          # NO WORKFLOW COMPACTION THIS ROUND: the workflow is
-          # 402,318 bytes, ~110 KB under the 500 KB limit; the
-          # pointer block says the next compaction compacts
-          # #227–#230 onward the same way.
-          # CACHE NOTE (runs #255/#256/#257/#258): Restore is
-          # expected to miss (0s, sync ~10 min) and no Save step is
-          # expected — save-always still does not save (#258:
-          # Restore 0s MISS, sync 9m27s; no "Cache saved" line;
-          # Post Restore step skipped); the separate restore+save
-          # steps need his word (see the manifest). Expect Restore
-          # to miss and sync ~10 min on the next run too.
+          # (The #255/#256/#257/#258 prose was removed in the
+          # #304 round to stay under GitHub's 500 KB workflow
+          # limit; NOTHING else changed — the full per-round
+          # narrative lives in the manifest doc blocks for that
+          # round and in the preserved cron_body history files.)
           # Runs #259/#260/#261/#262 fix: 1 stub (rust_binary_host cxxbridge), 1 dummy file, no prunes.
           # Runs #259 (46127644495, stubs push 2aa2126, 15m54s, job
           # 140925685490), #260 (46127985671, manifest push 47ad093,
@@ -4143,6 +3915,104 @@ jobs:
           # MISS, sync 8m56s, NO Post Restore step in the
           # logs; #301: Restore 0s MISS, same manifest key as
           # #300 which also missed). Expect the same next run.
+          # Run #304 fix: mkdir -p frameworks/base/core/java/android/os + mkdir -p external/scrypt/lib/crypto (empty dirs, prune step + pre-build guards). No new stubs, no prunes, no new projects (still 32).
+          # Run #304 (46225715241, manual dispatch ~10:08 IST
+          # 2026-11-29 on commit 297d3d6 — the #302 fix, job
+          # 141230199215, 13m42s) FAILED at Soong bootstrap on ONE
+          # error class, a REAPPEARANCE of the "source path ...
+          # does not exist" class (same class as #288/#298/#299),
+          # never seen since #299: exactly 2 genuine `error:`
+          # lines in the whole 1,108-line Build log —
+          # `error: frameworks/native/services/powermanager/
+          # Android.bp:10:1: module "libpowermanager" variant
+          # "android_arm64_armv8-a_shared": source path
+          # "frameworks/base/core/java/android/os" does not exist`
+          # (Build-log line 1100) and `error: system/core/
+          # gatekeeperd/Android.bp:57:1: module "gatekeeperd"
+          # variant "android_arm64_armv8-a": source path
+          # "external/scrypt/lib/crypto" does not exist`
+          # (Build-log line 1101). Sibling #303 (46225532851,
+          # push-triggered ~10:06 IST on 297d3d6, job 141229624773,
+          # 13m0s) FAILED on the SAME class with 1 genuine line —
+          # the libpowermanager one (Build-log line 1100); the
+          # gatekeeperd error does not appear in #303 (Soong
+          # reports a different subset every run on the same code
+          # — fix the UNION, never just the reported subset).
+          # The #302 fix HELD completely (zero genuine
+          # apex_available / com.android.runtime errors in either
+          # log); every prior fix held too. The 199 other
+          # "error:" lines in each log are echoed pre-build-guard
+          # script text, never emitted.
+          # Mechanism PROVEN in the local synced tree:
+          # libpowermanager (cc_library_shared,
+          # frameworks/native/services/powermanager/Android.bp:10)
+          # declares aidl include_dirs
+          # ["frameworks/base/core/java/android/os"] (:30); the
+          # dir lives in frameworks/base, NOT in the 32-project
+          # manifest. The #299 fix created
+          # frameworks/base/core/java (empty), but Soong checks
+          # the EXACT include_dirs path — .../android/os is still
+          # missing. gatekeeperd (cc_binary,
+          # system/core/gatekeeperd/Android.bp:57) carries
+          # include_dirs ["external/scrypt/lib/crypto"] in its
+          # defaults (:54); external/scrypt is NOT synced (not in
+          # the manifest). Soong reports `source path %q does not
+          # exist` when the path is absent
+          # (build/soong/android/paths.go:1374; same check + same
+          # error class as #288's external/protobuf/src, #298's
+          # development/host/windows/usb/api and #299's
+          # frameworks/base/core/java). Why now: latent since
+          # #125; the #302 fix cleared the apex_available check,
+          # exposing the next check in the same batch (same
+          # one-layer-deeper pattern as #30/#33/#75/#102). Why
+          # only these two: the only include_dirs / srcs paths in
+          # the failing modules' closures pointing outside the
+          # synced tree. libscrypt_static needs NO stub: it is
+          # already stubbed (cc_library_static,
+          # yuzora-stubs-Android.bp:5572, srcs ["empty.c"]).
+          # FIX: mkdir -p frameworks/base/core/java/android/os +
+          # mkdir -p external/scrypt/lib/crypto in the prune step
+          # + test -d guards (prune + pre-build), same pattern as
+          # #288/#298/#299. The dirs are EMPTY by design: this
+          # failure is Soong's bootstrap path-existence check
+          # only — exactly as #288/#298/#299.
+          # NOT FIXED (0 genuine errors): the six cc_binary +
+          # host_supported: true stubs remain narrow-sense
+          # unproven (the path errors abort generation in
+          # #303/#304, as the apex_available error did in #302).
+          # WATCH ITEM: libpowermanager_aidl is referenced
+          # (powermanager/Android.bp:24, in srcs) but defined
+          # NOWHERE in the synced tree — a whole-tree grep finds
+          # no filegroup for it (its .aidl sources almost
+          # certainly live in frameworks/base, unsynced). The
+          # path errors abort generation before module
+          # resolution, so an `undefined module
+          # "libpowermanager_aidl"` error may surface on the
+          # NEXT run once the paths exist. Do NOT pre-stub it —
+          # stub ONLY what a raw log reports; if the next run
+          # reports it, add a filegroup stub + dummy .aidl.
+          # WATCH ITEM: if a later phase actually compiles
+          # libpowermanager's AIDL, the aidl compiler resolves
+          # imports through frameworks/base/core/java/android/os
+          # — an empty dir would then fail aidl compilation with
+          # a missing-import error (same watch as #299's
+          # libvibrator note). Same for gatekeeperd: if it is
+          # ever actually compiled for this target, the empty
+          # scrypt dir provides no headers — but gatekeeperd is a
+          # daemon outside the lights-HAL build closure, so only
+          # the bootstrap check matters now.
+          # COMPACTION (this round): the #255/#256/#257/#258
+          # comment block (233 lines, 14579 bytes) was reduced
+          # to its one-line pointer the same way as the #251–#254
+          # block in the #294 round; the next compaction round,
+          # when needed, compacts the #259/#260/#261/#262 block
+          # onward.
+          # CACHE NOTE (run #304): Restore is expected to miss
+          # (0s, sync ~9 min) and no Save step is expected —
+          # save-always still does not save (#304: Restore 1s
+          # MISS, sync 9m53s, NO Post Restore step log in the
+          # archive; #303: Restore 1s MISS, sync 9m39s, same
+          # manifest key). Expect the same next run.
           # system/apex/tests + the two MTE test dirs (runs #75/#76/#77 fix — see the comment
           # block at the top of this step). system/apex/tests holds only host test cases +
           # testdata (see the comment block); the MTE dirs hold host tests referencing the same
@@ -4676,6 +4546,35 @@ jobs:
           # boot-image-profile.txt as a dummy.)
           mkdir -p frameworks/base/core/java
           test -d frameworks/base/core/java || { echo "::error::stub source missing after creation: frameworks/base/core/java"; exit 1; }
+          # Run #304 fix: libpowermanager declares aidl
+          # include_dirs ["frameworks/base/core/java/android/os"]
+          # (frameworks/native/services/powermanager/Android.bp:30);
+          # frameworks/base is NOT synced, so the dir does
+          # not exist and Soong fails generation ("source path
+          # ... does not exist", android/paths.go:1374).
+          # Create the empty dir — this failure is Soong's
+          # bootstrap path-existence check only, so only
+          # existence matters. Same pattern as #288's
+          # external/protobuf/src, #298's
+          # development/host/windows/usb/api and #299's
+          # frameworks/base/core/java. (The #299 dir
+          # frameworks/base/core/java exists now, but Soong
+          # checks the exact include_dirs path, not its parent.)
+          mkdir -p frameworks/base/core/java/android/os
+          test -d frameworks/base/core/java/android/os || { echo "::error::stub source missing after creation: frameworks/base/core/java/android/os"; exit 1; }
+          # Run #304 fix: gatekeeperd's defaults carry
+          # include_dirs ["external/scrypt/lib/crypto"]
+          # (system/core/gatekeeperd/Android.bp:54);
+          # external/scrypt is NOT synced (not in the
+          # 32-project manifest), so the dir does not exist
+          # and Soong fails generation (same check,
+          # android/paths.go:1374). Create the empty dir —
+          # same pattern as above. gatekeeperd links
+          # libscrypt_static, which is already stubbed
+          # (cc_library_static, yuzora-stubs-Android.bp),
+          # so no stub is needed this round.
+          mkdir -p external/scrypt/lib/crypto
+          test -d external/scrypt/lib/crypto || { echo "::error::stub source missing after creation: external/scrypt/lib/crypto"; exit 1; }
           # Dummy source for the runs #131/#132/#133/#134 aidl_library stub
           # above: an aidl_library needs at least one .aidl source, and the
           # path must match the declared package. liblogd is never compiled
@@ -6162,6 +6061,12 @@ jobs:
           # Run #299 fix: the frameworks/base/core/java dir (created
           # by the prune step for libvibrator's aidl include_dirs) must exist at build time.
           test -d frameworks/base/core/java || { echo "::error::pre-build guard: stub source missing at build time: frameworks/base/core/java"; exit 1; }
+          # Run #304 fix: the frameworks/base/core/java/android/os dir (created
+          # by the prune step for libpowermanager's aidl include_dirs) must exist at build time.
+          test -d frameworks/base/core/java/android/os || { echo "::error::pre-build guard: stub source missing at build time: frameworks/base/core/java/android/os"; exit 1; }
+          # Run #304 fix: the external/scrypt/lib/crypto dir (created
+          # by the prune step for gatekeeperd's include_dirs) must exist at build time.
+          test -d external/scrypt/lib/crypto || { echo "::error::pre-build guard: stub source missing at build time: external/scrypt/lib/crypto"; exit 1; }
           if [ -d system/tools/hidl/test ]; then
             echo "::error::pre-build guard: system/tools/hidl/test present at build time"
             exit 1
