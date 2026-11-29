@@ -3694,6 +3694,79 @@ jobs:
           # (1s, sync ~10-12 min) and no Save step is expected —
           # save-always still does not save (#294: Restore 1s
           # MISS, sync 10m45s). Expect the same next run.
+          # Run #296 fix: windows-enable avb_headers + bootimg_headers. No new stubs, no prunes, no new projects (still 32).
+          # Run #296 (46208493641, manual dispatch ~06:22 IST
+          # 2026-11-29 on commit fff9c8f — the #294 fix:
+          # fec filegroup -> cc_binary_host, job 141176579203)
+          # FAILED at Soong bootstrap, 13m12s.
+          # Steps: Restore 1s MISS, Init + sync 9m40s passed,
+          # Prune 3s passed, Build 44s FAILED (exit 1). Whole
+          # Build-step log (1,102 lines) has EXACTLY 4 genuine
+          # errors, 1 new class: libfastboot windows_x86_static
+          # depends on disabled bootimg_headers / avb_headers.
+          # The #294 fix HELD: zero genuine "not a host tool
+          # provider" / undefined-module / dex-jar / min_sdk
+          # lines (0 matches job-wide). Sibling #295 (46208271240,
+          # new stubs, OLD workflow) failed ~06:29 IST on the
+          # EXPECTED old-workflow guard "stub fec is not a
+          # filegroup" — partial code, adds NOTHING to the union.
+          # THE 4 ERRORS (verbatim, Build-step lines 1093-1096):
+          # error: system/core/fastboot/Android.bp:280:1: module
+          # "libfastboot" variant "windows_x86_static": depends
+          # on disabled module "bootimg_headers" (x2) and
+          # "avb_headers" (x2). CORRECTION: an earlier UI-log
+          # read of this run misreported the failure as the
+          # lights HAL modules disabled — the RAW log has no
+          # such lines; the 4 libfastboot lines are the only
+          # genuine errors. UI reads are not authoritative.
+          # MECHANISM (proven against local Soong): Windows is
+          # DefaultDisabled (build/soong/android/arch.go:325 —
+          # "limit Windows cross compilation to only modules
+          # that need it"); a variant's Enabled() defaults to
+          # !DefaultDisabled (android/module.go:1401), so a
+          # windows variant is disabled unless the module sets
+          # target.windows.enabled: true; validateAndroidModule
+          # errors "depends on disabled module"
+          # (android/base_module_context.go:375). libfastboot
+          # is windows-enabled (target.windows srcs in the
+          # synced system/core/fastboot/Android.bp) and takes
+          # both headers via fastboot_host_defaults header_libs
+          # (+ its own header_libs / export_header_lib_headers
+          # — hence x2 each). Our #125 header stubs carried
+          # host_supported but no windows block, so their
+          # windows variants were disabled. UPSTREAM (verified
+          # live, lineage-22.2): avb_headers carries target
+          # windows enabled: true (external/avb/Android.bp
+          # lines 852-860) and bootimg_headers the same
+          # (system/tools/mkbootimg/Android.bp lines 22-30) —
+          # the fix mirrors upstream exactly. WHY NOW: latent
+          # since #125; every run #125-#294 aborted bootstrap
+          # on earlier errors before this check's batch was
+          # reported (same one-layer-deeper pattern as
+          # #30/#33/#75/#102). WHY ONLY these two: every
+          # other libfastboot dep either resolves in-tree
+          # (libbase, liblog, libutils, libcutils, libsparse,
+          # libdiagnose_usb, libgtest_host, liblp,
+          # libbuildversion, libstorage_literals_headers) or
+          # is a stub that already carries the windows block
+          # (libz, liblz4, libcrypto, libziparchive).
+          # FIX: add `target: { windows: { enabled: true } },`
+          # to the avb_headers + bootimg_headers stubs (same
+          # form as libwinpthread / AdbWinApi / libadb_host).
+          # Header stubs need no dummy files and no STL change.
+          # No workflow code change — the prune-step + guard
+          # stub-presence loops check by name only.
+          # NOT FIXED (0 genuine errors): the six cc_binary +
+          # host_supported: true stubs remain narrow-sense
+          # unproven until a run clears Soong generation;
+          # bundletool same status; vendorapex / sharedlibs
+          # siblings + CtsShimPrivUpgradeWrongSHA watch only;
+          # libcharger_sysprop confirmed phantom again.
+          # CACHE NOTE (run #296): Restore is expected to miss
+          # (1s, sync ~10 min) and no Save step is expected —
+          # save-always still does not save (#296: Restore 1s
+          # MISS, sync 9m40s; Post Restore "Cache save failed").
+          # Expect the same next run.
           # system/apex/tests + the two MTE test dirs (runs #75/#76/#77 fix — see the comment
           # block at the top of this step). system/apex/tests holds only host test cases +
           # testdata (see the comment block); the MTE dirs hold host tests referencing the same
