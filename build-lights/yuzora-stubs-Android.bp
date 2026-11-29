@@ -2757,6 +2757,11 @@ cc_library_static {
 //   cc_library_headers in external/avb/Android.bp
 //   (lineage-22.2 lines 838-870, host_supported,
 //   export_include_dirs ".") - external/avb NOT synced.
+//   Run #296 fix: upstream carries target windows
+//   enabled: true (lineage-22.2 lines 852-860) - the stub
+//   now mirrors it; without it libfastboot's
+//   windows_x86_static variant fails "depends on
+//   disabled module".
 //   Same file as libavb (#119, cc_library_static) and
 //   libavb_host_sysdeps (#122, cc_library_host_static) -
 //   three different modules, all stubbed now.
@@ -2770,6 +2775,11 @@ cc_library_static {
 //   system/tools/aidl, hidl, xsdc are synced). NOT
 //   system/core/mkbootimg - mkbootimg lives under
 //   system/tools/.
+//   Run #296 fix: upstream carries target windows
+//   enabled: true (lineage-22.2 lines 22-30) - the stub
+//   now mirrors it; without it libfastboot's
+//   windows_x86_static variant fails "depends on
+//   disabled module".
 // - libadb_host: static_libs of libfastboot2. Upstream
 //   cc_library_host_static in packages/modules/adb/
 //   Android.bp (r32 lines 536-538) - packages/modules/adb
@@ -2829,6 +2839,7 @@ cc_library {
 cc_library_headers {
     name: "avb_headers",
     host_supported: true,
+    target: { windows: { enabled: true } },
     visibility: [
         "//visibility:public",
     ],
@@ -2836,6 +2847,7 @@ cc_library_headers {
 cc_library_headers {
     name: "bootimg_headers",
     host_supported: true,
+    target: { windows: { enabled: true } },
     visibility: [
         "//visibility:public",
     ],
