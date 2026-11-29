@@ -1406,7 +1406,7 @@ jobs:
           # file build-lights/yuzora-stubs-Android.bp, not in this
           # file. Keep this file under 500 KB — check with wc -c
           # before upload. The next compaction round, when needed,
-          # compacts the #270/#271/#272/#273 block onward the same way.
+          # compacts the #274/#275/#276/#277 block onward the same way.
           # Runs #255/#256/#257/#258 fix: 1 stub (filegroup com.android.virt), 1 dummy file, no prunes.
           # (The #255/#256/#257/#258 prose was removed in the
           # #304 round to stay under GitHub's 500 KB workflow
@@ -1431,260 +1431,12 @@ jobs:
           # limit; NOTHING else changed — the full per-round
           # narrative lives in the manifest doc blocks for that
           # round and in the preserved cron_body history files.)
-          # Runs #271/#272/#273 fix: 2 stubs (python_binary_host mkbootimg + cc_binary_host sefcontext_compile), 2 dummy files, no prunes.
-          # Runs #270 (46140307538, stubs push 0faf1ae, 12m21s, job
-          # 140964543532), #271 (46140592028, manifest push 513a405,
-          # 14m36s, job 140965409754), #272 (46141068425, manual
-          # dispatch ~17:11 IST 2026-11-28 on commit b3c7c65,
-          # 15m18s, job 140966900930) and #273 (46141310367, README
-          # push 110a4fb, 14m29s, job 140967653382) ALL FAILED at
-          # Soong ninja-file generation, on the SAME fix code
-          # (head 110a4fb — the runs #267/#268/#269 1-stub fix,
-          # workflow 8cfdc39). Steps (#273, live run page): Init +
-          # sync 11m9s passed, Build 42s FAILED (exit 1), Verify /
-          # Disk usage / Upload 0s (no artifact). #270 tests
-          # partial code (new stubs, OLD workflow 073f12d — no
-          # dummy creation); #271/#272/#273 test the full fix
-          # code (stubs + workflow + manifest byte-identical;
-          # only the README differs). #273 is the primary.
-          # THE #270 FIX HELD COMPLETELY: zero apksigner errors
-          # in #270, #271, #272 AND #273 — the FIRST
-          # java_binary_host stub for a genrule tools: edge is
-          # now PROVEN end to end (run #270 proves it even
-          # without the dummy file: old workflow, no
-          # ApksignerMain.java creation, still zero apksigner
-          # errors — the inert-stub logic holds for
-          # java_binary_host too). The #266 fix HELD too (zero
-          # stats-log-api-gen / aprotoc errors) and the #262 /
-          # #258 / #254 / #250 / #246 / #242 / #238 / #234 /
-          # #230 / #226 fixes HELD too.
-          # NEW FAILURE LAYER — genrule tools: host-tool edge,
-          # FOURTEENTH WAVE of the same phase as
-          # #230/#234/#238/#242/#246/#250/#254/#258/#262/#266/
-          # #270, and the SAME FAILURE CLASS as #262/#266/#270
-          # (a missing HOST TOOL, not an undefined module in the
-          # usual dep sense). Raw job logs (only lines starting
-          # "error:" counted, "#" echoes and "Or did you mean"
-          # excluded): the UNION is 2 distinct new modules, 19
-          # genuine lines total (7 + 5 + 3 + 4). SUBSET VARIATION
-          # IS BACK this round — the first round with variation
-          # since #250 (the five rounds #251–#254 through
-          # #263–#266 had zero variation): #270 reports 6x
-          # mkbootimg + 1x sefcontext_compile; #271 reports 5x
-          # mkbootimg (fastboot 3 + fs_mgr 2), no
-          # sefcontext_compile; #272 reports 3x mkbootimg
-          # (fs_mgr only); #273 reports 3x mkbootimg (fs_mgr)
-          # + 1x sefcontext_compile. Only the union covers all
-          # six mkbootimg genrules + the sefcontext_compile
-          # genrule.
-          #   error: system/core/fastboot/testdata/Android.bp:
-          #   97:1: "fastboot_test_vendor_boot_v3" depends on
-          #   undefined module "mkbootimg".
-          #   error: system/core/fastboot/testdata/Android.bp:
-          #   112:1: "fastboot_test_vendor_boot_v4_without_frag"
-          #   depends on undefined module "mkbootimg".
-          #   error: system/core/fastboot/testdata/Android.bp:
-          #   129:1: "fastboot_test_vendor_boot_v4_with_frag"
-          #   depends on undefined module "mkbootimg".
-          #   error: system/core/fs_mgr/liblp/fuzzer/Android.bp:
-          #   129:1: "test_vendor_boot_v3" depends on undefined
-          #   module "mkbootimg".
-          #   error: system/core/fs_mgr/liblp/fuzzer/Android.bp:
-          #   144:1: "test_vendor_boot_v4_without_frag" depends
-          #   on undefined module "mkbootimg".
-          #   error: system/core/fs_mgr/liblp/fuzzer/Android.bp:
-          #   161:1: "test_vendor_boot_v4_with_frag" depends on
-          #   undefined module "mkbootimg".
-          #   error: system/sepolicy/Android.bp:1338:1:
-          #   "file_contexts_bin_gen" depends on undefined
-          #   module "sefcontext_compile".
-          #   (#270 log: 7 lines; #271 log lines 1020–1028;
-          #   #272 log lines 1020–1024; #273 log lines
-          #   1018–1033.) Each mkbootimg line is followed by Or
-          #   did you mean ["mkbootfs"]? GitHub log search per
-          #   job: "undefined module" 5/5 (#271), 3/3 (#272),
-          #   4/4 (#273); "apksigner" 0 genuine in every run (3
-          #   matches per job are echoed workflow-script text);
-          #   "avbtool" 0 genuine in every run (4 matches per
-          #   job, all echoed script text); "not a host tool
-          #   provider" 0/0 in every run. The
-          #   "libcharger_sysprop" lines are a CONFIRMED PHANTOM
-          #   again: zero genuine errors in #270–#273.
-          # MECHANISM — PHASE MASKING, fourteenth wave: the
-          # apksigner errors of wave #270 masked this check — the
-          # genrule tool-dep validation failed before (or instead
-          # of) these seven genrules being reached. With the tool
-          # now defined, the next missing host tools surface.
-          # ROOT CAUSE — mkbootimg: upstream it is the boot-image
-          # creation command-line tool. Both reporting files use
-          # a genrule_defaults with tools: ["avbtool",
-          # "mkbootimg"] and genrules invoking $(location
-          # mkbootimg) with header versions 3 and 4 — verified
-          # against the canonical Googlesource file
-          # platform/system/tools/mkbootimg/Android.bp at
-          # android-15.0.0_r32 (display lines 33–44): the tool is
-          # a python_binary_host, main "mkbootimg.py", srcs
-          # mkbootimg.py + gki/generate_gki_certificate.py,
-          # defaults mkbootimg_defaults, required avbtool. The
-          # defining project (system/tools/mkbootimg) is UNSYNCED
-          # — NOT among the 32 manifest projects; never sync it.
-          # ROOT CAUSE — sefcontext_compile: upstream it is the
-          # SELinux file-contexts compiler. The reporting module
-          # is the java_genrule file_contexts_bin_gen in SYNCED
-          # system/sepolicy/Android.bp:1338, tools: ["checkfc",
-          # "sefcontext_compile"] — verified against the
-          # canonical Googlesource file
-          # platform/external/selinux/libselinux/Android.bp at
-          # android-15.0.0_r32 (lines 224–235): the tool is a
-          # cc_binary_host, srcs utils/sefcontext_compile.c,
-          # static_libs [libselinux, libsepol], stl "", defaults
-          # libselinux_defaults. The defining project
-          # (external/selinux) is UNSYNCED — NOT among the 32
-          # manifest projects; never sync it. checkfc is NOT an
-          # error: it is a real cc_binary_host in the SYNCED
-          # system/sepolicy/tools/Android.bp.
-          # TYPE REQUIREMENT — the SAME conclusion as
-          # #262/#266/#270, from the same method (read the Soong
-          # side first, then the upstream type): Soong
-          # build/soong/genrule/genrule.go hard-requires a tools:
-          # dep to be a host tool (toolDepsMutator,
-          # hostToolDependencyTag; generateCommonBuildActions:
-          # "X" is not a host tool provider / host tool "X"
-          # missing output file). A filegroup stub FAILS the
-          # first check; a cc_library / rust_library /
-          # java_library_host stub FAILS the second (no host tool
-          # output); a device-only cc_binary is not a host
-          # module. The stubs MUST be host binaries of the
-          # tools' upstream types: python_binary_host for
-          # mkbootimg — CODE-PROVEN: build/soong/python/
-          # binary.go lines 183–185, HostToolPath returns a path
-          # for a Python binary, so python_binary_host IS a
-          # HostToolProvider; cc_binary_host for
-          # sefcontext_compile — PROVEN by #266. The upstream
-          # defaults / required / extra srcs all live in the
-          # unsynced projects and MUST NOT be referenced (each
-          # would itself be an undefined-module error). Both
-          # static_libs for sefcontext_compile resolve in-tree
-          # (libselinux is a cc_library stub, libsepol a
-          # cc_library_static stub). No sdk_version on either
-          # stub (host binaries do not take one); no new
-          # projects (still 32); no prunes.
-          # FIX — STUB mkbootimg in yuzora-stubs/Android.bp as
-          # python_binary_host, main "mkbootimg.py", srcs
-          # ["mkbootimg.py"], public visibility; STUB
-          # sefcontext_compile as cc_binary_host, srcs
-          # ["sefcontext_compile.c"], static_libs ["libselinux",
-          # "libsepol"], stl "", public visibility. The prune
-          # step creates the dummy files (mkbootimg.py: valid
-          # minimal Python with a main entry point, validated
-          # with py_compile; sefcontext_compile.c: valid
-          # `int main() { return 0; }`, validated with gcc
-          # -fsyntax-only). The dummy binaries are never built
-          # or run: all seven genrules are test-data genrules
-          # NOT in the lights HAL target closure, so the stubs
-          # only have to exist with valid host-tool output paths
-          # for Soong's graph validation. The prune-step check
-          # and the pre-build guard both verify the new stubs,
-          # their types, and the dummy files.
-          # OPEN QUESTIONS (recorded honestly, NOT blockers):
-          # (1) the python_binary_host stub is code-proven
-          # (binary.go HostToolPath) but unproven in the narrow
-          # sense — the same status java_binary_host had before
-          # #270 proved it. If #274 reports "mkbootimg is not a
-          # host tool provider" or a Python-specific error,
-          # revisit the stub SHAPE (e.g. whether main/version
-          # must be present), not the module type. (2) THE
-          # AVBTOOL ANOMALY — NOT CONVERTED THIS ROUND: the two
-          # mkbootimg consumers list tools: ["avbtool",
-          # "mkbootimg"], and in-tree avbtool is a FILEGROUP
-          # stub (created in the #235–#238 round for data:
-          # edges). Per the Soong code a filegroup in tools:
-          # MUST error "avbtool is not a host tool provider"
-          # when these genrules are processed — but it did not
-          # in ANY of #270/#271/#272/#273 ("not a host tool
-          # provider" 0/0 in every job). Favoured explanation is
-          # PHASE MASKING: the undefined-module errors are raised
-          # during dependency resolution, before build-action
-          # generation, so the host-provider check was never
-          # reached (precedent: run #267 showed zero errors about
-          # missing dummy srcs because the apksigner error masked
-          # the later phase); the alternative is VARIATION DROP
-          # (a variation-less filegroup silently drops out of the
-          # visit). The research doc (research-271-modules.md
-          # section 5) recommends converting avbtool to
-          # python_binary_host in the same round to save a cycle.
-          # DECISION: NOT converted — the standing rule is "stub
-          # ONLY what a raw log reports", no raw log has reported
-          # avbtool, and the conversion is a PREDICTION left to
-          # the parent. If run #274 reports "avbtool is not a
-          # host tool provider", convert it then (fully specified
-          # in the research doc: python_binary_host, main
-          # "avbtool.py", srcs ["avbtool.py"], dummy avbtool.py
-          # replacing the text dummy, prune-step + guard
-          # updates; required ["fec"] omitted). If variation drop
-          # is the true mechanism, no error will ever fire and
-          # nothing is lost by waiting. (3) Soong's "Or did you
-          # mean ["mkbootfs"]?" is edit-distance only; mkbootfs
-          # is a different tool. (4) The build command echoed in
-          # #270's log does not match the workflow's executed
-          # command — flagged, not investigated (UI-log
-          # rendering; the error lines are the verified part).
-          # PRUNE ALTERNATIVES CONSIDERED AND REJECTED
-          # (recorded): filegroup stub (fails the
-          # HostToolProvider check); cc_library / rust_library /
-          # java_library_host stub (fails the HostToolPath
-          # check); device-only cc_binary (not a host module);
-          # cc_binary_host for mkbootimg (satisfies the graph
-          # check but is the wrong upstream type for a Python
-          # tool); prune system/core/fastboot/testdata +
-          # system/core/fs_mgr/liblp/fuzzer whole (both files
-          # also define other genrules used by KEPT modules;
-          # breaks stub precedent for test-module consumers —
-          # same rejection as #250); sync system/tools/mkbootimg
-          # or external/selinux (FORBIDDEN);
-          # ALLOW_MISSING_DEPENDENCIES (FORBIDDEN); preemptively
-          # convert avbtool (see (2) above — decided strict);
-          # preemptively stub other tools: names (stub ONLY what
-          # a raw log reports).
-          # WATCH ITEMS (not implemented): (1) avbtool — see (2)
-          # above; the next run is the test. (2) other tools:
-          # names that may surface once their genrules are
-          # reached (same host-binary reasoning if reported —
-          # NOTE 3 in the cron body now covers the Python case:
-          # python_binary_host for Python tools; stub ONLY what
-          # a raw log reports). (3) the other vendorapex
-          # siblings, CtsShimPrivUpgradeWrongSHA, sharedlibs
-          # siblings (carried from the #270 block). (4) if a
-          # future round fails past Soong at compile/link with a
-          # host toolchain actually running, dummy gcc filegroup
-          # contents may need to become real libgcc/sysroot
-          # files (carried from #238).
-          # NOT STUBBED (never reported in any raw log, runs #6–
-          # #273 — same list as the #270 block above, carried
-          # forward unchanged, plus the two below; no removals
-          # this round, since mkbootimg + sefcontext_compile
-          # were not on that list): mkbootfs (the "Or did you
-          # mean" suggestion for mkbootimg — a different tool,
-          # NOT a substitute); avbtool as a host binary (the
-          # filegroup stub is kept — see (2) above; the
-          # conversion waits for a verbatim report).
-          # FIRST-EVER reported: the first python_binary_host
-          # stub; the first round with subset variation since
-          # #250; the first four-run union (one partial-code run
-          # + three full-code runs).
-          # NO WORKFLOW COMPACTION THIS ROUND: the workflow is
-          # 400,383 bytes, ~111 KB under the 500 KB limit; this
-          # block adds ~19 KB, leaving ~100 KB of margin — above
-          # the 50 KB compaction trigger. The next compaction
-          # round, when needed, compacts the #247/#248/#249/#250
-          # block onward the same way.
-          # CACHE NOTE (runs #271/#272/#273): Restore is
-          # expected to miss (0s, sync ~10 min) and no Save step
-          # is expected — save-always still does not save
-          # (#273: sync 11m9s; no "Cache saved" line; Post
-          # Restore step skipped); the separate restore+save
-          # steps need his word (see the manifest). Expect
-          # Restore to miss and sync ~10 min on the next run too.
+          # Runs #270/#271/#272/#273 fix: 3 stubs (java_binary_host apksigner + python_binary_host mkbootimg + cc_binary_host sefcontext_compile), 3 dummy files, no prunes.
+          # (The #270/#271/#272/#273 prose was removed in the
+          # #312 round to stay under GitHub's 500 KB workflow
+          # limit; NOTHING else changed — the full per-round
+          # narrative lives in the manifest doc blocks for that
+          # round and in the preserved cron_body history files.)
           # Runs #274/#275/#276/#277 fix: 9 stubs (2 cc_binary_host + 6 cc_binary host_supported + 1 java_binary_host), 9 dummy files, no prunes.
           # Runs #274 (46144142272, stubs push 7840508, 14m37s, job
           # 140976367566), #275 (46144295672, manifest push 1253c3f,
@@ -3756,6 +3508,99 @@ jobs:
           # MISS, sync 10m1s, Post Restore step appears at 0s in
           # the UI but saves nothing; same manifest key as
           # #303–#309). Expect the same next run.
+          # Run #312 fix: convert the 273 filegroup stubs to `phony` + 27 new `phony` stubs (300 total)
+          # for the ckati "missing required modules" check. No new prunes, no new projects (still 32).
+          # Runs #312 (46245159076, manual dispatch ~14:29 IST
+          # 2026-11-29 on commit 56d321d — the #310 fix, job
+          # 141290563487, 15m43s / job 15m38s) and #311 (46245053943,
+          # push-triggered ~14:27 IST on the SAME full fix code, job
+          # 141290215838, 14m16s / job 14m12s) BOTH FAILED on the
+          # SAME class — ckati "missing required modules"
+          # (main.mk:551). Build-log lines 1152–1630: 470 lines
+          # (HOST 152, HOST_CROSS 3, TARGET 315), 300 distinct
+          # missing modules, 65 requirers; then main.mk:547 warning
+          # + main.mk:551 error + "ckati failed with: exit status 1".
+          # Steps (#312, live run page): Restore 0s MISS, Init +
+          # sync 11m28s passed, Prune 1s passed, Build 57s FAILED;
+          # #311: Restore 0s MISS, sync 10m15s, Prune 2s, Build 55s
+          # FAILED. No artifact from either run.
+          # The #310 fix HELD completely (0 dex_bootjars lines in
+          # both runs; Soong bootstrap PASSED — Build-log line 1143:
+          # "[100% 114/114] analyzing Android.bp files and
+          # generating ninja file"). Every prior fix held too (no
+          # error of any other class in either log).
+          # ROOT CAUSE 1 (proven by #312's log + Soong source):
+          # the #308 filegroup stubs satisfy NOTHING in the ckati
+          # check. All 273 TARGET names came back, including every
+          # stubbed name — the stubs changed the output by exactly
+          # ONE line vs #308 (init.rc's platform-bootclasspath line
+          # is gone, the #310 fix). A filegroup implements no
+          # AndroidMkEntries (build/soong/android/filegroup.go), so
+          # it NEVER becomes a make module and the check (which
+          # tests ALL_MODULES.<name>.PATH) still sees it as
+          # missing. The #308 validation only string-matched main.mk
+          # text and never proved a filegroup lands in ALL_MODULES,
+          # so the "type is irrelevant" claim in the #308 comment
+          # block is WRONG for this check. `phony` is the fix type:
+          # AndroidMk() -> BUILD_PHONY_PACKAGE -> base_rules.mk
+          # sets ALL_MODULES.PATH; factory is HostAndDeviceSupported
+          # + MultilibCommon, so one stub covers HOST, HOST_CROSS
+          # and TARGET requirers. In-run proof phony modules are in
+          # ALL_MODULES: generic_system_fonts IS a phony module and
+          # appears as a requirer in this very check. A phony stub
+          # has no sources and no build actions.
+          # ROOT CAUSE 2: the #308 diagnosis missed the HOST half
+          # of the check entirely (its prose said TARGET-only; the
+          # raw log held 152 HOST lines + 3 HOST_CROSS lines all
+          # along). 24 HOST-only names + 3 host_cross_ names were
+          # never stubbed. HOST_CROSS mechanism (main.mk:472): the
+          # check prefixes required names with host_cross_ and
+          # tests ALL_MODULES.host_cross_<name>.PATH — stub the
+          # literal prefixed names (host_cross_make_f2fs,
+          # host_cross_make_f2fs_casefold, host_cross_mke2fs).
+          # FONT CORRECTION: the #312 UI-log extraction lists 44
+          # font names absent from #311's list (NotoSerif*-Regular,
+          # RobotoStatic-*, RobotoFlex-VariableFont, NotoSerifToto,
+          # NotoSerifOttomanSiyaq). Those are MISREADS, not real
+          # missing modules: the required list is literal in
+          # generic/Android.bp, byte-identical at the LineageOS
+          # lineage-22.2 tip (fetched live), the local tree and AOSP
+          # android-15.0.0_r32 — 208 names, and #311's list == those
+          # 208. The union font set is the true 208 (already
+          # stubbed); the 44 phantom names are NOT stubbed.
+          # FIX: 273 filegroup stubs converted to `phony` (same
+          # names, same //visibility:public, srcs dropped) + 27 new
+          # `phony` stubs in the same block (24 HOST-only:
+          # blk_alloc_to_base_fs, blkid_static, boot_signer,
+          # brillo_update_payload, brotli, bsdiff,
+          # build_verity_metadata, build_verity_tree,
+          # care_map_generator, checkpolicy, checkvintf,
+          # delta_generator, e2fsck, fsck.f2fs, fsverity, lz4,
+          # make_f2fs_casefold, mke2fs.conf, mkf2fsuserimg,
+          # mkfs.erofs, mkuserimg_mke2fs, tune2fs, unpack_bootimg,
+          # vbmake; 3 HOST_CROSS: host_cross_make_f2fs,
+          # host_cross_make_f2fs_casefold, host_cross_mke2fs) = 300
+          # phony stubs. All 27 verified: valid charset, zero
+          # collisions with existing stubs or the synced tree.
+          # The shared dummy yuzora-required-dummy.txt is RETIRED
+          # (phony stubs have no srcs): prune-step creation +
+          # test and the pre-build guard test are removed. Guards
+          # updated: counts 273 -> 300, `^filegroup {` -> `^phony {`;
+          # prune-step per-name loop extended with the 27 new names.
+          # NOT setting BUILD_BROKEN_MISSING_REQUIRED_MODULES (same
+          # bypass class as the forbidden ALLOW_MISSING_DEPENDENCIES;
+          # the tree fix keeps the check meaningful).
+          # COMPACTION (this round): the #270/#271/#272/#273 comment
+          # block (254 lines, 15,443 bytes) was reduced to its
+          # one-line pointer the same way as the #267–#269 block
+          # in the #310 round; the next compaction round, when
+          # needed, compacts the #274–#277 block onward.
+          # CACHE NOTE (run #312): Restore is expected to miss
+          # (0s, sync ~11 min) and no Save step is expected —
+          # save-always still does not save (#312: Restore 0s
+          # MISS, sync 11m28s, Post Restore step appears at 0s in
+          # the UI but saves nothing; same manifest key as
+          # #303–#311). Expect the same next run.
           # system/apex/tests + the two MTE test dirs (runs #75/#76/#77 fix — see the comment
           # block at the top of this step). system/apex/tests holds only host test cases +
           # testdata (see the comment block); the MTE dirs hold host tests referencing the same
@@ -4366,14 +4211,13 @@ jobs:
           for stub in yuzora-api-levels-annotations-dir api_versions_public api_versions_system api_versions_module_lib api_versions_system_server sdk-annotations.zip sdk-annotations-system.zip sdk-annotations-module-lib.zip sdk-annotations-system-server.zip; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
-          # Run #308 fix: the 273 remaining required-module stubs (see the comment block) share one dummy src.
-          # A filegroup's srcs must exist at Soong parse time; the prune step creates the single shared
-          # empty text file, and the loop below verifies all 273 stubs are present in yuzora-stubs/Android.bp.
-          printf '// Placeholder - see the run #308 comment above.\n' > yuzora-stubs/yuzora-required-dummy.txt
-          test -f yuzora-stubs/yuzora-required-dummy.txt || { echo "::error::stub source missing after creation: yuzora-stubs/yuzora-required-dummy.txt"; exit 1; }
-          # Run #308 fix: verify all 273 remaining stubs are present in yuzora-stubs/Android.bp.
+          # Run #312 fix: the 300 required-module stubs are `phony` (see the comment block) — a phony
+          # stub has no srcs, so the #308 shared dummy yuzora-required-dummy.txt is retired: nothing creates
+          # it anymore and no guard checks for it. The loop below verifies all 300 stubs are present in
+          # yuzora-stubs/Android.bp.
+          # Run #308 fix (273 stubs) + run #312 fix (27 new stubs): verify all 300 stubs are present in yuzora-stubs/Android.bp.
           # (Run #310 fix: platform-bootclasspath removed from the list.)
-          for stub in AndroidClock.ttf Bug-115739809 CarroisGothicSC-Regular.ttf ComingSoon.ttf CtsHardwareTestCases CtsInputTestCases CtsSecurityBulletinHostTestCases CtsSecurityTestCases CtsViewTestCases CtsWidgetTestCases CtsWindowManagerDeviceWindow CutiveMono.ttf DancingScript-Regular.ttf DroidSansMono.ttf FrameworksCoreTests FrameworksServicesTests InputTests NotoColorEmoji.ttf NotoColorEmojiFlags.ttf NotoNaskhArabic-Bold.ttf NotoNaskhArabic-Regular.ttf NotoNaskhArabicUI-Bold.ttf NotoNaskhArabicUI-Regular.ttf NotoSansAdlam-VF.ttf NotoSansAhom-Regular.otf NotoSansAnatolianHieroglyphs-Regular.otf NotoSansArmenian-VF.ttf NotoSansAvestan-Regular.ttf NotoSansBalinese-Regular.ttf NotoSansBamum-Regular.ttf NotoSansBassaVah-Regular.otf NotoSansBatak-Regular.ttf NotoSansBengali-VF.ttf NotoSansBengaliUI-VF.ttf NotoSansBhaiksuki-Regular.otf NotoSansBrahmi-Regular.ttf NotoSansBuginese-Regular.ttf NotoSansBuhid-Regular.ttf NotoSansCJK-Regular.ttc NotoSansCanadianAboriginal-Regular.ttf NotoSansCarian-Regular.ttf NotoSansChakma-Regular.otf NotoSansCham-Bold.ttf NotoSansCham-Regular.ttf NotoSansCherokee-Regular.ttf NotoSansCoptic-Regular.ttf NotoSansCuneiform-Regular.ttf NotoSansCypriot-Regular.ttf NotoSansDeseret-Regular.ttf NotoSansDevanagari-VF.ttf NotoSansDevanagariUI-VF.ttf NotoSansEgyptianHieroglyphs-Regular.ttf NotoSansElbasan-Regular.otf NotoSansEthiopic-VF.ttf NotoSansGeorgian-VF.ttf NotoSansGlagolitic-Regular.ttf NotoSansGothic-Regular.ttf NotoSansGrantha-Regular.ttf NotoSansGujarati-Bold.ttf NotoSansGujarati-Regular.ttf NotoSansGujaratiUI-Bold.ttf NotoSansGujaratiUI-Regular.ttf NotoSansGunjalaGondi-Regular.otf NotoSansGurmukhi-VF.ttf NotoSansGurmukhiUI-VF.ttf NotoSansHanifiRohingya-Regular.otf NotoSansHanunoo-Regular.ttf NotoSansHatran-Regular.otf NotoSansHebrew-Bold.ttf NotoSansHebrew-Regular.ttf NotoSansImperialAramaic-Regular.ttf NotoSansInscriptionalPahlavi-Regular.ttf NotoSansInscriptionalParthian-Regular.ttf NotoSansJavanese-Regular.otf NotoSansKaithi-Regular.ttf NotoSansKannada-VF.ttf NotoSansKannadaUI-VF.ttf NotoSansKayahLi-Regular.ttf NotoSansKharoshthi-Regular.ttf NotoSansKhmer-VF.ttf NotoSansKhmerUI-Bold.ttf NotoSansKhmerUI-Regular.ttf NotoSansKhojki-Regular.otf NotoSansLao-Bold.ttf NotoSansLao-Regular.ttf NotoSansLaoUI-Bold.ttf NotoSansLaoUI-Regular.ttf NotoSansLepcha-Regular.ttf NotoSansLimbu-Regular.ttf NotoSansLinearA-Regular.otf NotoSansLinearB-Regular.ttf NotoSansLisu-Regular.ttf NotoSansLycian-Regular.ttf NotoSansLydian-Regular.ttf NotoSansMalayalam-VF.ttf NotoSansMalayalamUI-VF.ttf NotoSansMandaic-Regular.ttf NotoSansManichaean-Regular.otf NotoSansMarchen-Regular.otf NotoSansMasaramGondi-Regular.otf NotoSansMedefaidrin-VF.ttf NotoSansMeeteiMayek-Regular.ttf NotoSansMeroitic-Regular.otf NotoSansMiao-Regular.otf NotoSansModi-Regular.ttf NotoSansMongolian-Regular.ttf NotoSansMro-Regular.otf NotoSansMultani-Regular.otf NotoSansMyanmar-Bold.otf NotoSansMyanmar-Medium.otf NotoSansMyanmar-Regular.otf NotoSansMyanmarUI-Bold.otf NotoSansMyanmarUI-Medium.otf NotoSansMyanmarUI-Regular.otf NotoSansNKo-Regular.ttf NotoSansNabataean-Regular.otf NotoSansNewTaiLue-Regular.ttf NotoSansNewa-Regular.otf NotoSansOgham-Regular.ttf NotoSansOlChiki-Regular.ttf NotoSansOldItalic-Regular.ttf NotoSansOldNorthArabian-Regular.otf NotoSansOldPermic-Regular.otf NotoSansOldPersian-Regular.ttf NotoSansOldSouthArabian-Regular.ttf NotoSansOldTurkic-Regular.ttf NotoSansOriya-Bold.ttf NotoSansOriya-Regular.ttf NotoSansOriyaUI-Bold.ttf NotoSansOriyaUI-Regular.ttf NotoSansOsage-Regular.ttf NotoSansOsmanya-Regular.ttf NotoSansPahawhHmong-Regular.otf NotoSansPalmyrene-Regular.otf NotoSansPauCinHau-Regular.otf NotoSansPhagsPa-Regular.ttf NotoSansPhoenician-Regular.ttf NotoSansRejang-Regular.ttf NotoSansRunic-Regular.ttf NotoSansSamaritan-Regular.ttf NotoSansSaurashtra-Regular.ttf NotoSansSharada-Regular.otf NotoSansShavian-Regular.ttf NotoSansSinhala-VF.ttf NotoSansSinhalaUI-VF.ttf NotoSansSoraSompeng-Regular.otf NotoSansSoyombo-VF.ttf NotoSansSundanese-Regular.ttf NotoSansSylotiNagri-Regular.ttf NotoSansSymbols-Regular-Subsetted.ttf NotoSansSymbols-Regular-Subsetted2.ttf NotoSansSyriacEastern-Regular.ttf NotoSansSyriacEstrangela-Regular.ttf NotoSansSyriacWestern-Regular.ttf NotoSansTagalog-Regular.ttf NotoSansTagbanwa-Regular.ttf NotoSansTaiLe-Regular.ttf NotoSansTaiTham-Regular.ttf NotoSansTaiViet-Regular.ttf NotoSansTakri-VF.ttf NotoSansTamil-VF.ttf NotoSansTamilUI-VF.ttf NotoSansTelugu-VF.ttf NotoSansTeluguUI-VF.ttf NotoSansThaana-Bold.ttf NotoSansThaana-Regular.ttf NotoSansThai-Bold.ttf NotoSansThai-Regular.ttf NotoSansThaiUI-Bold.ttf NotoSansThaiUI-Regular.ttf NotoSansTifinagh-Regular.otf NotoSansUgaritic-Regular.ttf NotoSansVai-Regular.ttf NotoSansWancho-Regular.otf NotoSansWarangCiti-Regular.otf NotoSansYi-Regular.ttf NotoSerif-Bold.ttf NotoSerif-BoldItalic.ttf NotoSerif-Italic.ttf NotoSerif-Regular.ttf NotoSerifArmenian-VF.ttf NotoSerifBengali-VF.ttf NotoSerifCJK-Regular.ttc NotoSerifDevanagari-VF.ttf NotoSerifDogra-Regular.ttf NotoSerifEthiopic-VF.ttf NotoSerifGeorgian-VF.ttf NotoSerifGujarati-VF.ttf NotoSerifGurmukhi-VF.ttf NotoSerifHebrew-Bold.ttf NotoSerifHebrew-Regular.ttf NotoSerifHentaigana.ttf NotoSerifKannada-VF.ttf NotoSerifKhmer-Bold.otf NotoSerifKhmer-Regular.otf NotoSerifLao-Bold.ttf NotoSerifLao-Regular.ttf NotoSerifMalayalam-VF.ttf NotoSerifMyanmar-Bold.otf NotoSerifMyanmar-Regular.otf NotoSerifNyiakengPuachueHmong-VF.ttf NotoSerifSinhala-VF.ttf NotoSerifTamil-VF.ttf NotoSerifTelugu-VF.ttf NotoSerifThai-Bold.ttf NotoSerifThai-Regular.ttf NotoSerifTibetan-VF.ttf NotoSerifYezidi-VF.ttf Roboto-Regular.ttf RobotoFlex-Regular.ttf RobotoStatic-Regular.ttf SourceSansPro-Bold.ttf SourceSansPro-BoldItalic.ttf SourceSansPro-Italic.ttf SourceSansPro-Regular.ttf SourceSansPro-SemiBold.ttf SourceSansPro-SemiBoldItalic.ttf awk awk_vendor bc bpfloader bugreport_procdump bzip2 dmabuf_dump e2freefrag e2fsdroid.recovery font_fallback.xml fonts.xml fsck.exfat fsverity_init init_recovery.rc ip iptables libRS libandroid_net libandroid_runtime libft2 libinputservice_test libmediandk libpalmrejection_test librank libservices.core lpdump lpdumpd make_f2fs.recovery mke2fs.recovery mkfs.exfat mkshrc mkshrc_vendor monkey_test newfs_msdos procrank screencap secilc sh sh.recovery sh.vendor_ramdisk sh_vendor showmap simpleperf simpleperf_app_runner sload_f2fs.recovery ss tcpdump toybox toybox.vendor_ramdisk toybox_recovery toybox_vendor tz_version_prebuilt tzdata_prebuilt vdc ziptool ziptool.recovery; do
+          for stub in AndroidClock.ttf Bug-115739809 CarroisGothicSC-Regular.ttf ComingSoon.ttf CtsHardwareTestCases CtsInputTestCases CtsSecurityBulletinHostTestCases CtsSecurityTestCases CtsViewTestCases CtsWidgetTestCases CtsWindowManagerDeviceWindow CutiveMono.ttf DancingScript-Regular.ttf DroidSansMono.ttf FrameworksCoreTests FrameworksServicesTests InputTests NotoColorEmoji.ttf NotoColorEmojiFlags.ttf NotoNaskhArabic-Bold.ttf NotoNaskhArabic-Regular.ttf NotoNaskhArabicUI-Bold.ttf NotoNaskhArabicUI-Regular.ttf NotoSansAdlam-VF.ttf NotoSansAhom-Regular.otf NotoSansAnatolianHieroglyphs-Regular.otf NotoSansArmenian-VF.ttf NotoSansAvestan-Regular.ttf NotoSansBalinese-Regular.ttf NotoSansBamum-Regular.ttf NotoSansBassaVah-Regular.otf NotoSansBatak-Regular.ttf NotoSansBengali-VF.ttf NotoSansBengaliUI-VF.ttf NotoSansBhaiksuki-Regular.otf NotoSansBrahmi-Regular.ttf NotoSansBuginese-Regular.ttf NotoSansBuhid-Regular.ttf NotoSansCJK-Regular.ttc NotoSansCanadianAboriginal-Regular.ttf NotoSansCarian-Regular.ttf NotoSansChakma-Regular.otf NotoSansCham-Bold.ttf NotoSansCham-Regular.ttf NotoSansCherokee-Regular.ttf NotoSansCoptic-Regular.ttf NotoSansCuneiform-Regular.ttf NotoSansCypriot-Regular.ttf NotoSansDeseret-Regular.ttf NotoSansDevanagari-VF.ttf NotoSansDevanagariUI-VF.ttf NotoSansEgyptianHieroglyphs-Regular.ttf NotoSansElbasan-Regular.otf NotoSansEthiopic-VF.ttf NotoSansGeorgian-VF.ttf NotoSansGlagolitic-Regular.ttf NotoSansGothic-Regular.ttf NotoSansGrantha-Regular.ttf NotoSansGujarati-Bold.ttf NotoSansGujarati-Regular.ttf NotoSansGujaratiUI-Bold.ttf NotoSansGujaratiUI-Regular.ttf NotoSansGunjalaGondi-Regular.otf NotoSansGurmukhi-VF.ttf NotoSansGurmukhiUI-VF.ttf NotoSansHanifiRohingya-Regular.otf NotoSansHanunoo-Regular.ttf NotoSansHatran-Regular.otf NotoSansHebrew-Bold.ttf NotoSansHebrew-Regular.ttf NotoSansImperialAramaic-Regular.ttf NotoSansInscriptionalPahlavi-Regular.ttf NotoSansInscriptionalParthian-Regular.ttf NotoSansJavanese-Regular.otf NotoSansKaithi-Regular.ttf NotoSansKannada-VF.ttf NotoSansKannadaUI-VF.ttf NotoSansKayahLi-Regular.ttf NotoSansKharoshthi-Regular.ttf NotoSansKhmer-VF.ttf NotoSansKhmerUI-Bold.ttf NotoSansKhmerUI-Regular.ttf NotoSansKhojki-Regular.otf NotoSansLao-Bold.ttf NotoSansLao-Regular.ttf NotoSansLaoUI-Bold.ttf NotoSansLaoUI-Regular.ttf NotoSansLepcha-Regular.ttf NotoSansLimbu-Regular.ttf NotoSansLinearA-Regular.otf NotoSansLinearB-Regular.ttf NotoSansLisu-Regular.ttf NotoSansLycian-Regular.ttf NotoSansLydian-Regular.ttf NotoSansMalayalam-VF.ttf NotoSansMalayalamUI-VF.ttf NotoSansMandaic-Regular.ttf NotoSansManichaean-Regular.otf NotoSansMarchen-Regular.otf NotoSansMasaramGondi-Regular.otf NotoSansMedefaidrin-VF.ttf NotoSansMeeteiMayek-Regular.ttf NotoSansMeroitic-Regular.otf NotoSansMiao-Regular.otf NotoSansModi-Regular.ttf NotoSansMongolian-Regular.ttf NotoSansMro-Regular.otf NotoSansMultani-Regular.otf NotoSansMyanmar-Bold.otf NotoSansMyanmar-Medium.otf NotoSansMyanmar-Regular.otf NotoSansMyanmarUI-Bold.otf NotoSansMyanmarUI-Medium.otf NotoSansMyanmarUI-Regular.otf NotoSansNKo-Regular.ttf NotoSansNabataean-Regular.otf NotoSansNewTaiLue-Regular.ttf NotoSansNewa-Regular.otf NotoSansOgham-Regular.ttf NotoSansOlChiki-Regular.ttf NotoSansOldItalic-Regular.ttf NotoSansOldNorthArabian-Regular.otf NotoSansOldPermic-Regular.otf NotoSansOldPersian-Regular.ttf NotoSansOldSouthArabian-Regular.ttf NotoSansOldTurkic-Regular.ttf NotoSansOriya-Bold.ttf NotoSansOriya-Regular.ttf NotoSansOriyaUI-Bold.ttf NotoSansOriyaUI-Regular.ttf NotoSansOsage-Regular.ttf NotoSansOsmanya-Regular.ttf NotoSansPahawhHmong-Regular.otf NotoSansPalmyrene-Regular.otf NotoSansPauCinHau-Regular.otf NotoSansPhagsPa-Regular.ttf NotoSansPhoenician-Regular.ttf NotoSansRejang-Regular.ttf NotoSansRunic-Regular.ttf NotoSansSamaritan-Regular.ttf NotoSansSaurashtra-Regular.ttf NotoSansSharada-Regular.otf NotoSansShavian-Regular.ttf NotoSansSinhala-VF.ttf NotoSansSinhalaUI-VF.ttf NotoSansSoraSompeng-Regular.otf NotoSansSoyombo-VF.ttf NotoSansSundanese-Regular.ttf NotoSansSylotiNagri-Regular.ttf NotoSansSymbols-Regular-Subsetted.ttf NotoSansSymbols-Regular-Subsetted2.ttf NotoSansSyriacEastern-Regular.ttf NotoSansSyriacEstrangela-Regular.ttf NotoSansSyriacWestern-Regular.ttf NotoSansTagalog-Regular.ttf NotoSansTagbanwa-Regular.ttf NotoSansTaiLe-Regular.ttf NotoSansTaiTham-Regular.ttf NotoSansTaiViet-Regular.ttf NotoSansTakri-VF.ttf NotoSansTamil-VF.ttf NotoSansTamilUI-VF.ttf NotoSansTelugu-VF.ttf NotoSansTeluguUI-VF.ttf NotoSansThaana-Bold.ttf NotoSansThaana-Regular.ttf NotoSansThai-Bold.ttf NotoSansThai-Regular.ttf NotoSansThaiUI-Bold.ttf NotoSansThaiUI-Regular.ttf NotoSansTifinagh-Regular.otf NotoSansUgaritic-Regular.ttf NotoSansVai-Regular.ttf NotoSansWancho-Regular.otf NotoSansWarangCiti-Regular.otf NotoSansYi-Regular.ttf NotoSerif-Bold.ttf NotoSerif-BoldItalic.ttf NotoSerif-Italic.ttf NotoSerif-Regular.ttf NotoSerifArmenian-VF.ttf NotoSerifBengali-VF.ttf NotoSerifCJK-Regular.ttc NotoSerifDevanagari-VF.ttf NotoSerifDogra-Regular.ttf NotoSerifEthiopic-VF.ttf NotoSerifGeorgian-VF.ttf NotoSerifGujarati-VF.ttf NotoSerifGurmukhi-VF.ttf NotoSerifHebrew-Bold.ttf NotoSerifHebrew-Regular.ttf NotoSerifHentaigana.ttf NotoSerifKannada-VF.ttf NotoSerifKhmer-Bold.otf NotoSerifKhmer-Regular.otf NotoSerifLao-Bold.ttf NotoSerifLao-Regular.ttf NotoSerifMalayalam-VF.ttf NotoSerifMyanmar-Bold.otf NotoSerifMyanmar-Regular.otf NotoSerifNyiakengPuachueHmong-VF.ttf NotoSerifSinhala-VF.ttf NotoSerifTamil-VF.ttf NotoSerifTelugu-VF.ttf NotoSerifThai-Bold.ttf NotoSerifThai-Regular.ttf NotoSerifTibetan-VF.ttf NotoSerifYezidi-VF.ttf Roboto-Regular.ttf RobotoFlex-Regular.ttf RobotoStatic-Regular.ttf SourceSansPro-Bold.ttf SourceSansPro-BoldItalic.ttf SourceSansPro-Italic.ttf SourceSansPro-Regular.ttf SourceSansPro-SemiBold.ttf SourceSansPro-SemiBoldItalic.ttf awk awk_vendor bc bpfloader bugreport_procdump bzip2 dmabuf_dump e2freefrag e2fsdroid.recovery font_fallback.xml fonts.xml fsck.exfat fsverity_init init_recovery.rc ip iptables libRS libandroid_net libandroid_runtime libft2 libinputservice_test libmediandk libpalmrejection_test librank libservices.core lpdump lpdumpd make_f2fs.recovery mke2fs.recovery mkfs.exfat mkshrc mkshrc_vendor monkey_test newfs_msdos procrank screencap secilc sh sh.recovery sh.vendor_ramdisk sh_vendor showmap simpleperf simpleperf_app_runner sload_f2fs.recovery ss tcpdump toybox toybox.vendor_ramdisk toybox_recovery toybox_vendor tz_version_prebuilt tzdata_prebuilt vdc ziptool ziptool.recovery blk_alloc_to_base_fs blkid_static boot_signer brillo_update_payload brotli bsdiff build_verity_metadata build_verity_tree care_map_generator checkpolicy checkvintf delta_generator e2fsck fsck.f2fs fsverity host_cross_make_f2fs host_cross_make_f2fs_casefold host_cross_mke2fs lz4 make_f2fs_casefold mke2fs.conf mkf2fsuserimg mkfs.erofs mkuserimg_mke2fs tune2fs unpack_bootimg vbmake; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
           # Run #310 fix: init.rc requires platform-bootclasspath — the ONLY requirer of that module in the
@@ -5915,14 +5759,14 @@ jobs:
             { grep -A1 'genrule {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::pre-build guard: stub $stub is not a genrule"; exit 1; }
           done
           { grep -A1 'droiddoc_exported_dir {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "yuzora-api-levels-annotations-dir"' || { echo "::error::pre-build guard: stub yuzora-api-levels-annotations-dir is not a droiddoc_exported_dir"; exit 1; }
-          # Run #308 fix: the shared dummy for the 273 remaining required-module stubs must exist at build time.
-          test -f yuzora-stubs/yuzora-required-dummy.txt || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/yuzora-required-dummy.txt"; exit 1; }
-          # Run #308 fix: all 273 required-module stubs must be present at build time (count check between
+          # Run #312 fix: all 300 required-module stubs must be present at build time (count check between
           # the markers — the per-name check runs in the prune step; a truncated stubs copy would drop the count).
-          test "$(sed -n '/__YUZZORA_REQUIRED_308_BEGIN__/,/__YUZZORA_REQUIRED_308_END__/p' yuzora-stubs/Android.bp | grep -c 'name: "')" -eq 273 || { echo "::error::pre-build guard: expected 273 run #308 stubs in yuzora-stubs/Android.bp"; exit 1; }
-          # Run #308 fix: all 273 must be filegroups (the existence-only check needs a module, and filegroup
-          # is the minimal type — same precedent as #255 com.android.virt).
-          test "$(sed -n '/__YUZZORA_REQUIRED_308_BEGIN__/,/__YUZZORA_REQUIRED_308_END__/p' yuzora-stubs/Android.bp | grep -c '^filegroup {')" -eq 273 || { echo "::error::pre-build guard: expected 273 run #308 filegroup stubs in yuzora-stubs/Android.bp"; exit 1; }
+          test "$(sed -n '/__YUZZORA_REQUIRED_308_BEGIN__/,/__YUZZORA_REQUIRED_308_END__/p' yuzora-stubs/Android.bp | grep -c 'name: "')" -eq 300 || { echo "::error::pre-build guard: expected 300 run #308/#312 stubs in yuzora-stubs/Android.bp"; exit 1; }
+          # Run #312 fix: all 300 must be phony stubs — a filegroup never becomes a make module, so it can
+          # never satisfy the ckati check (runs #311/#312 proved it: all 273 filegroup stubs still reported
+          # missing). A phony stub emits an AndroidMk entry (BUILD_PHONY_PACKAGE), which is what the check
+          # tests for (ALL_MODULES.<name>.PATH).
+          test "$(sed -n '/__YUZZORA_REQUIRED_308_BEGIN__/,/__YUZZORA_REQUIRED_308_END__/p' yuzora-stubs/Android.bp | grep -c '^phony {')" -eq 300 || { echo "::error::pre-build guard: expected 300 run #308/#312 phony stubs in yuzora-stubs/Android.bp"; exit 1; }
           # Run #310 fix: init.rc must no longer require platform-bootclasspath at build time (same check
           # as the prune step above — the stub is gone, so the edge must be gone too).
           if grep -Fq 'platform-bootclasspath' system/core/rootdir/Android.bp; then echo "::error::pre-build guard: init.rc still requires platform-bootclasspath at build time"; exit 1; fi
