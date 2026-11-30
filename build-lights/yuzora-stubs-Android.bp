@@ -5219,14 +5219,16 @@ cc_library {
         "//visibility:public",
     ],
 }
-// Runs #192/#193/#194 fix: 39 new stubs (see the comment block in
+// Runs #192/#193/#194 fix: 38 new stubs (see the comment block in
 // the prune step of .github/workflows/build-lights-hal.yml for the
 // per-module verification).
-// 34 plain cc_library — a plain cc_library yields both variants,
+// Run #332: android.hardware.vibrator-V3-ndk stub REMOVED — the real
+// vibrator/aidl generates it (duplicate-definition error in #331).
+// 33 plain cc_library — a plain cc_library yields both variants,
 // so one stub satisfies the shared_libs consumers alike; same form
 // as the #156 allocator@2.0 stub (also a HIDL lib) and the #174
 // health@2.1 stub. 22 are HIDL @x.y libs defined ONLY in pruned
-// dirs, 6 are AIDL -ndk libs, 6 are upstream cc_library /
+// dirs, 5 are AIDL -ndk libs, 6 are upstream cc_library /
 // cc_library_shared libs from unsynced projects (libfec_rs,
 // libsquashfs_utils, lib_android_keymaster_keymint_utils,
 // configstore-utils, libhardware_legacy, libgatekeeper).
@@ -5421,15 +5423,6 @@ cc_library {
 }
 cc_library {
     name: "android.hardware.power@1.3",
-    srcs: ["empty.c"],
-    host_supported: true,
-    target: { windows: { enabled: true } },
-    visibility: [
-        "//visibility:public",
-    ],
-}
-cc_library {
-    name: "android.hardware.vibrator-V3-ndk",
     srcs: ["empty.c"],
     host_supported: true,
     target: { windows: { enabled: true } },
