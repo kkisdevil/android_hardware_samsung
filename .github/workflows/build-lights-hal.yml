@@ -1641,7 +1641,8 @@ jobs:
             hardware/interfaces/Android.bp \
             hardware/google/interfaces/Android.bp \
             hardware/google/pixel/Android.bp \
-            hardware/samsung/aidl/light/Android.bp; do
+            hardware/samsung/aidl/light/Android.bp \
+            hardware/samsung/aidl/vibrator/Android.bp; do
             if [ ! -e "$d" ]; then
               echo "::error::prune removed a needed path: $d"
               exit 1
@@ -4809,7 +4810,8 @@ jobs:
             hardware/interfaces/Android.bp \
             hardware/google/interfaces/Android.bp \
             hardware/google/pixel/Android.bp \
-            hardware/samsung/aidl/light/Android.bp; do
+            hardware/samsung/aidl/light/Android.bp \
+            hardware/samsung/aidl/vibrator/Android.bp; do
             if [ ! -e "$d" ]; then
               echo "::error::pre-build guard: kept path missing at build time: $d"
               exit 1
@@ -4843,8 +4845,8 @@ jobs:
             echo "::error::pre-build guard: hardware/samsung subdir present at build time (only aidl + build-lights may remain)"
             exit 1
           fi
-          if [ -n "$(find hardware/samsung/aidl -mindepth 1 -maxdepth 1 -type d ! -name light)" ]; then
-            echo "::error::pre-build guard: hardware/samsung/aidl subdir present at build time (only light may remain)"
+          if [ -n "$(find hardware/samsung/aidl -mindepth 1 -maxdepth 1 -type d ! -name light ! -name vibrator)" ]; then
+            echo "::error::pre-build guard: hardware/samsung/aidl subdir present at build time (only light + vibrator may remain)"
             exit 1
           fi
           if [ -n "$(find kernel/configs -type d -name vts)" ]; then
