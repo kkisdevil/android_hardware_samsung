@@ -11,8 +11,8 @@
 # The workflow FAILS LOUDLY (exit 1, ::error::) on: missing manifest,
 # missing synced project, missing fork code, missing header, build
 # failure, missing output binary, or a binary that does not contain the
-# fork's handleNotificationsNoOp symbol (lights) / sec_vibrator_inputff
-# string (vibrator). It never sets
+# fork's handleNotificationsNoOp symbol (lights) / Vibrator::perform
+# symbol (vibrator). It never sets
 # ALLOW_MISSING_DEPENDENCIES — a missing dep must fail the run, not be
 # silently skipped.
 #
@@ -5936,19 +5936,25 @@ jobs:
           readelf -h "$VBIN" | grep -qi "aarch64" \
             || { echo "::error::built vibrator binary is not AArch64"; exit 1; }
           # Proof the fork's code is IN the binary: the Samsung
-          # Vibrator.cpp carries the "sec_vibrator_inputff" device
-          # name string (force-feedback detection); the unstripped
-          # copy keeps .rodata.
+          # Vibrator.cpp defines the Vibrator class (its perform()
+          # override); the unstripped copy keeps symbols. Run #334
+          # lesson: do NOT prove this with `strings` on a string
+          # literal — clang -O2 folds the "sec_vibrator_inputff"
+          # strcmp literal into immediate operands, so the literal
+          # has no contiguous byte run in the binary even though
+          # the code is present (proven locally: a -O2 binary prints
+          # a literal that `strings` cannot find). A symbol survives
+          # optimisation; mirror the lights nm check above.
           VUNSTRIPPED="out/target/product/yuzora_lights/symbols/system/vendor/bin/hw/android.hardware.vibrator-service.samsung"
           if [ -f "$VUNSTRIPPED" ]; then
-            if strings "$VUNSTRIPPED" 2>/dev/null | grep -q "sec_vibrator_inputff"; then
-              echo "Fork code confirmed: sec_vibrator_inputff present in unstripped vibrator binary."
+            if nm -C "$VUNSTRIPPED" 2>/dev/null | grep -q "vibrator::Vibrator::perform"; then
+              echo "Fork code confirmed: Vibrator::perform present in unstripped vibrator binary."
             else
-              echo "::error::sec_vibrator_inputff NOT found in unstripped vibrator binary — the fork's vibrator code did not compile in"
+              echo "::error::Vibrator::perform NOT found in unstripped vibrator binary — the fork's vibrator code did not compile in"
               exit 1
             fi
           else
-            echo "::warning::unstripped vibrator symbols binary not found at $VUNSTRIPPED — string check skipped (binary + arch checks still passed)"
+            echo "::warning::unstripped vibrator symbols binary not found at $VUNSTRIPPED — symbol check skipped (binary + arch checks still passed)"
           fi
           find out/target/product/yuzora_lights/system/vendor/etc -name "*vibrator-service.samsung*" -print || true
           # Build info for the artifact.
