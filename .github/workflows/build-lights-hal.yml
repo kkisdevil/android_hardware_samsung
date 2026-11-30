@@ -2454,6 +2454,33 @@ jobs:
           # empty-by-design form as sample_prebuilt_file).
           : > yuzora-stubs/com.android.apex.vendor.foo.pk8
           test -f yuzora-stubs/com.android.apex.vendor.foo.pk8 || { echo "::error::stub source missing after creation: yuzora-stubs/com.android.apex.vendor.foo.pk8"; exit 1; }
+          # Run #334 fix: dummy key + certificate
+          # files for the two new stubs above. The public key and
+          # the private key share the upstream base name, so the
+          # Soong keyname check passes. Dummy text only, marked NOT
+          # A REAL KEY — contents are never parsed at Soong time
+          # (only existence plus the keyname match are checked) and
+          # never used at build time (the vibrator apex itself is
+          # never built for the lights target; nothing signs).
+          # Follows the existing heredoc style of the
+          # testkey_rsa4096.pem dummy creation.
+          cat > yuzora-stubs/com.android.hardware.avbpubkey <<'EOF'
+          NOT A REAL KEY - dummy source for the apex key stub (run #334 fix).
+          EOF
+          test -f yuzora-stubs/com.android.hardware.avbpubkey || { echo "::error::stub source missing after creation: yuzora-stubs/com.android.hardware.avbpubkey"; exit 1; }
+          cat > yuzora-stubs/com.android.hardware.pem <<'EOF'
+          NOT A REAL KEY - dummy source for the apex key stub (run #334 fix).
+          EOF
+          test -f yuzora-stubs/com.android.hardware.pem || { echo "::error::stub source missing after creation: yuzora-stubs/com.android.hardware.pem"; exit 1; }
+          cat > yuzora-stubs/com.android.hardware.x509.pem <<'EOF'
+          NOT A REAL CERTIFICATE - dummy source for the certificate stub (run #334 fix).
+          EOF
+          test -f yuzora-stubs/com.android.hardware.x509.pem || { echo "::error::stub source missing after creation: yuzora-stubs/com.android.hardware.x509.pem"; exit 1; }
+          # The pk8 dummy is EMPTY by design — only existence is
+          # checked at Soong time. test -f below, NOT test -s (same
+          # empty-by-design form as sample_prebuilt_file).
+          : > yuzora-stubs/com.android.hardware.pk8
+          test -f yuzora-stubs/com.android.hardware.pk8 || { echo "::error::stub source missing after creation: yuzora-stubs/com.android.hardware.pk8"; exit 1; }
           # Runs #255/#256/#257/#258 fix: dummy source file for
           # the com.android.virt stub above. A valid EMPTY ZIP (an
           # APEX is a zip — cheap insurance if a test tool is ever
@@ -3369,6 +3396,22 @@ jobs:
           # wrapped form).
           { grep -A1 'android_app_certificate {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "com.android.apex.vendor.foo.certificate"' || { echo "::error::stub com.android.apex.vendor.foo.certificate is not an android_app_certificate"; exit 1; }
           echo "runs #251/#252/#253/#254 stubs created: 1 apex_key stub (com.android.apex.vendor.foo.key) + 1 android_app_certificate stub (com.android.apex.vendor.foo.certificate); no prunes this round."
+          # Run #334 fix: verify the 2 new
+          # stubs are present in yuzora-stubs/Android.bp (same
+          # `name: "..."` grep form as the #254 loop above).
+          for stub in com.android.hardware.key com.android.hardware.certificate; do
+            grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
+          done
+          # Run #334 fix: the key stub must be an
+          # apex_key (same SIGPIPE-safe wrapped form as the #250
+          # loop above — see EDIT R in the #210 round).
+          { grep -A1 'apex_key {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "com.android.hardware.key"' || { echo "::error::stub com.android.hardware.key is not an apex_key"; exit 1; }
+          # Run #334 fix: the certificate stub must
+          # be an android_app_certificate (same SIGPIPE-safe
+          # wrapped form).
+          { grep -A1 'android_app_certificate {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "com.android.hardware.certificate"' || { echo "::error::stub com.android.hardware.certificate is not an android_app_certificate"; exit 1; }
+          echo "run #334 stubs created: 1 apex_key stub (com.android.hardware.key) + 1 android_app_certificate stub (com.android.hardware.certificate); no prunes this round."
+
           # Runs #255/#256/#257/#258 fix: verify the 1 new
           # stub is present in yuzora-stubs/Android.bp (same
           # `name: "..."` grep form as the #254 loop above).
@@ -5057,6 +5100,12 @@ jobs:
           for f in yuzora-stubs/com.android.apex.vendor.foo.avbpubkey yuzora-stubs/com.android.apex.vendor.foo.pem yuzora-stubs/com.android.apex.vendor.foo.x509.pem yuzora-stubs/com.android.apex.vendor.foo.pk8; do
             test -f "$f" || { echo "::error::pre-build guard: stub source missing at build time: $f"; exit 1; }
           done
+          # Run #334 fix: the 4 key + certificate
+          # dummy files must exist at build time (the pk8 dummy is
+          # empty by design — test -f, NOT test -s).
+          for f in yuzora-stubs/com.android.hardware.avbpubkey yuzora-stubs/com.android.hardware.pem yuzora-stubs/com.android.hardware.x509.pem yuzora-stubs/com.android.hardware.pk8; do
+            test -f "$f" || { echo "::error::pre-build guard: stub source missing at build time: $f"; exit 1; }
+          done
           # Runs #255/#256/#257/#258 fix: the com.android.virt
           # dummy file must exist at build time.
           test -f yuzora-stubs/com.android.virt.apex || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/com.android.virt.apex"; exit 1; }
@@ -5674,6 +5723,20 @@ jobs:
           # be an android_app_certificate at build time (same
           # wrapped check).
           { grep -A1 'android_app_certificate {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "com.android.apex.vendor.foo.certificate"' || { echo "::error::pre-build guard: stub com.android.apex.vendor.foo.certificate is not an android_app_certificate"; exit 1; }
+          # Run #334 fix: the 2 new stubs must be
+          # present at build time (same `name: "..."` grep form as
+          # above).
+          for stub in com.android.hardware.key com.android.hardware.certificate; do
+            grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
+          done
+          # Run #334 fix: the key stub must be an
+          # apex_key at build time (same wrapped check as the prune
+          # step above).
+          { grep -A1 'apex_key {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "com.android.hardware.key"' || { echo "::error::pre-build guard: stub com.android.hardware.key is not an apex_key"; exit 1; }
+          # Run #334 fix: the certificate stub must
+          # be an android_app_certificate at build time (same
+          # wrapped check).
+          { grep -A1 'android_app_certificate {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "com.android.hardware.certificate"' || { echo "::error::pre-build guard: stub com.android.hardware.certificate is not an android_app_certificate"; exit 1; }
           # Runs #255/#256/#257/#258 fix: the 1 new stub must be
           # present at build time (same `name: "..."` grep form as
           # above).
