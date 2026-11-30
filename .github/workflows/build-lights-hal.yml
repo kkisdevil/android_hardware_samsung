@@ -1,6 +1,7 @@
-# Build the forked Samsung lights HAL (single module, minimal manifest).
+# Build the forked Samsung lights + vibrator HALs (minimal manifest).
 #
-# Builds ONLY android.hardware.light-service.samsung from
+# Builds android.hardware.light-service.samsung +
+# android.hardware.vibrator-service.samsung from
 # kkisdevil/android_hardware_samsung (lineage-22.2, no-op NOTIFICATIONS
 # light commit e7968ab) using the minimal repo manifest in
 # build-lights/manifest.xml. A full LineageOS sync (~100 GB) does not fit
@@ -10,7 +11,8 @@
 # The workflow FAILS LOUDLY (exit 1, ::error::) on: missing manifest,
 # missing synced project, missing fork code, missing header, build
 # failure, missing output binary, or a binary that does not contain the
-# fork's handleNotificationsNoOp symbol. It never sets
+# fork's handleNotificationsNoOp symbol (lights) / sec_vibrator_inputff
+# string (vibrator). It never sets
 # ALLOW_MISSING_DEPENDENCIES — a missing dep must fail the run, not be
 # silently skipped.
 #
@@ -25,6 +27,7 @@ on:
     branches: [lineage-22.2]
     paths:
       - 'aidl/light/**'
+      - 'aidl/vibrator/**'
       - 'build-lights/**'
 
 jobs:
@@ -547,9 +550,9 @@ jobs:
           #   except their root Android.bp files. The fork's root .bp only
           #   imports their NAMESPACES (soong_namespace); no module in the
           #   closure references anything under them. All subdirs pruned.
-          # - hardware/samsung/aidl/light ONLY: the HAL itself. The other
+          # - hardware/samsung/aidl/light + aidl/vibrator: the HALs. The other
           #   aidl/* dirs (camera, fingerprint, health, memtrack, powershare,
-          #   sensors, touch, usb, vibrator — verified live at lineage-22.2)
+          #   sensors, touch, usb — verified live at lineage-22.2)
           #   reference android.hardware.*-ndk modules from
           #   hardware/interfaces/*, so pruning hardware/interfaces WITHOUT
           #   pruning them would CREATE new undefined-module errors. Same for
@@ -557,7 +560,7 @@ jobs:
           #   interfaces, ril, sensors, vintf, dtbhtool, loki_tool,
           #   rebalance_interrupts): all unrelated to the lights HAL, all
           #   referencing pruned interface modules. They all go. Kept from
-          #   the fork: aidl/light, the root Android.bp (+ mkbootimg.mk etc.)
+          #   the fork: aidl/light + aidl/vibrator, the root Android.bp (+ mkbootimg.mk etc.)
           #   and build-lights/ (no .bp files in it — inert for Soong).
           # The stubs below (apex-lowest-min-sdk-version + the five empty
           # cc_defaults) stay: libutils still needs the apex stub, and the
@@ -1168,7 +1171,7 @@ jobs:
           for d in hardware/google/interfaces/*/ hardware/google/pixel/*/; do
             rm -rf "$d"
           done
-          # hardware/samsung: keep ONLY aidl/light. build-lights/ stays
+          # hardware/samsung: keep aidl/light + aidl/vibrator. build-lights/ stays
           # (no .bp files in it — inert for Soong); everything else goes,
           # including the previously pruned doze/dap/codec2 (no-op if gone).
           for d in hardware/samsung/*/; do
@@ -1179,7 +1182,7 @@ jobs:
           done
           for d in hardware/samsung/aidl/*/; do
             case "$d" in
-              hardware/samsung/aidl/light/) ;;
+              hardware/samsung/aidl/light/|hardware/samsung/aidl/vibrator/) ;;
               *) rm -rf "$d" ;;
             esac
           done
@@ -1539,1053 +1542,24 @@ jobs:
           # limit; NOTHING else changed — the full per-round
           # narrative lives in the manifest doc blocks for that
           # round and in the preserved cron_body history files.)
-          # Run #299 fix: mkdir frameworks/base/core/java (empty dir, prune step + pre-build guard). No new stubs, no prunes, no new projects (still 32).
-          # Run #299 (46215641939, manual dispatch ~07:54 IST
-          # 2026-11-29 on commit 3e11fb2 — the #298 fix:
-          # mkdir development/host/windows/usb/api stub dir for
-          # libfastboot windows include_dirs, job 141199006095)
-          # FAILED at Soong bootstrap, 16m21s. Steps: Restore 0s
-          # MISS, Init + sync 11m44s passed, Prune 4s passed,
-          # Build 54s FAILED (exit 1). Whole Build-step log
-          # (1,102 lines, whole-log read live via "View raw
-          # logs") has EXACTLY 1 genuine error, 1 new class:
-          # libvibrator linux_glibc_x86_64_static source path
-          # "frameworks/base/core/java" does not exist.
-          # The #298 fix HELD: zero genuine
-          # "development/host/windows/usb/api" errors — the 2
-          # matches in the Build log are echoed script text
-          # (the #298 comment + the pre-build guard line),
-          # never emitted. The #296/#294/#292/#290/#288/#286/
-          # #284/#282 fixes held too (zero "undefined module"
-          # / "missing output file" / dex-jar / min_sdk /
-          # "not a host tool provider" / "depends on disabled
-          # module" lines in the Build log). No sibling this
-          # round (no stubs push, so no auto-triggered run).
-          # THE 1 ERROR (verbatim, Build-step line 1096):
-          # error: frameworks/native/libs/vibrator/Android.bp:
-          # 49:1: module "libvibrator" variant
-          # "linux_glibc_x86_64_static": source path
-          # "frameworks/base/core/java" does not exist. The
-          # second "error:" line in the log (line 1102) is only
-          # the generic "Error: Process completed with exit
-          # code 1." The 199 "error:" matches are 198 literal
-          # echo "::error::pre-build guard: ..." script lines
-          # in the echoed workflow, never emitted — the
-          # pre-build guard passed. UI reads are not
-          # authoritative; the whole-log raw-log counts are
-          # the authority here.
-          # MECHANISM (proven against the local synced tree):
-          # libvibrator (cc_library, synced frameworks/native/
-          # libs/vibrator/Android.bp:49) declares aidl
-          # include_dirs ["frameworks/base/core/java"] (:70).
-          # The dir lives in the frameworks/base project —
-          # NOT synced (manifest stays 32 projects; the
-          # manifest's own comments say "Do NOT sync
-          # frameworks/base"), so the path does not exist.
-          # Soong validates every source path at bootstrap
-          # (build/soong/android/paths.go:1374: ReportPathErrorf
-          # "source path %q does not exist") — same error class
-          # as #288 (external/protobuf/src) and #298
-          # (development/host/windows/usb/api). WHY NOW: latent
-          # since #125; the #298 fix cleared the libfastboot
-          # check, exposing the next check in the same batch
-          # (same one-layer-deeper pattern as #30/#33/#75/#102).
-          # WHY ONLY this one: it is the only include_dirs /
-          # srcs path in the libvibrator closure that points
-          # outside the synced tree — every other libvibrator
-          # dep resolves in-tree or is a stub.
-          # FIX: mkdir -p frameworks/base/core/java in the
-          # prune step + test -d guard (prune + pre-build
-          # guard), same pattern as #288's external/protobuf/src
-          # and #298's development/host/windows/usb/api. The
-          # dir is EMPTY by design: this failure is Soong's
-          # bootstrap path-existence check only — exactly as
-          # #288/#298. There is already a frameworks/base
-          # precedent in the workflow itself: the prune step
-          # creates frameworks/base/boot/boot-image-profile.txt
-          # as a dummy (listed as a source path by the .impl
-          # modules of test_framework-apexd; frameworks/base is
-          # NOT synced). Syncing frameworks/base was rejected
-          # (new project + the largest tree in AOSP, against
-          # the standing rule); patching vibrator/Android.bp to
-          # drop the include_dirs was rejected (modifies
-          # upstream semantics).
-          # NOT FIXED (0 genuine errors): the six cc_binary +
-          # host_supported: true stubs remain narrow-sense
-          # unproven until a run clears Soong generation;
-          # bundletool same status; vendorapex / sharedlibs
-          # siblings + CtsShimPrivUpgradeWrongSHA watch only;
-          # libcharger_sysprop confirmed phantom again (0 in
-          # the Build log).
-          # WATCH ITEM: if a later phase actually compiles
-          # libvibrator's AIDL, the aidl compiler resolves
-          # imports through frameworks/base/core/java —
-          # libvibrator's AIDL may import types whose .aidl
-          # files live in frameworks/base. An empty dir would
-          # then fail aidl compilation with a missing-import
-          # error. Fix only if a raw log reports it — same rule
-          # as #298's adb_api.h watch item.
-          # CACHE NOTE (run #299): Restore is expected to miss
-          # (0s, sync ~10-12 min) and no Save step is expected —
-          # save-always still does not save (#299: Restore 0s
-          # MISS, sync 11m44s, Post Restore skipped, same
-          # manifest key as #298 which also missed). Expect the
-          # same next run.
-          # Run #300 fix: cmake_snapshot_supported: true on the libssl + libcrypto stubs. No new stubs, no prunes, no new projects (still 32).
-          # Run #300 (46218792267, manual dispatch ~08:35 IST
-          # 2026-11-29 on commit 9924d49 — the #299 fix:
-          # mkdir frameworks/base/core/java stub dir for
-          # libvibrator aidl include_dirs, job 141208707951)
-          # FAILED at Soong bootstrap, 13m37s.
-          # Steps: Restore 0s MISS, Init + sync 10m1s passed,
-          # Prune 1s passed, Build 46s FAILED (exit 1). Whole
-          # Build-step log (1,106 lines) has EXACTLY 2 genuine
-          # errors, 1 new class: libssl + libcrypto
-          # cmake_snapshot_supported for binder_sdk.
-          # The #299 fix HELD: zero genuine "does not exist"
-          # errors — the 3 "frameworks/base/core/java" matches
-          # in the Build log are echoed script text (the #299
-          # comment + the pre-build guard line), never emitted.
-          # The #298 fix HELD too (3 matches, echoed script
-          # text only); #296/#294/#292/#290/#288/#286/#284/
-          # #282 held too (zero "undefined module" / "missing
-          # output file" / dex-jar / min_sdk / "not a host tool
-          # provider" / "depends on disabled module" lines).
-          # No sibling this round (no stubs push, so no
-          # auto-triggered run).
-          # THE 2 ERRORS (verbatim, Build-step lines 1099-1100):
-          # error: yuzora-stubs/Android.bp:1916:1: module
-          # "libssl" variant "linux_glibc_x86_64_static":
-          # cmake_snapshot_supported: Pregenerated CMake
-          # snapshots not supported, despite being requested
-          # for binder_sdk. error: yuzora-stubs/Android.bp:
-          # 1509:1: module "libcrypto" variant
-          # "linux_glibc_x86_64_shared": cmake_snapshot_
-          # supported: Pregenerated CMake snapshots not
-          # supported, despite being requested for binder_sdk.
-          # Every other "error:" match in the Build range is a
-          # literal echo "::error::pre-build guard: ..." script
-          # line, never emitted — the guards passed. The "#
-          # error: ..." comment lines at 03:18:36 belong to the
-          # Prune step, not to Build. UI reads are not
-          # authoritative; the whole-log raw-log counts are
-          # the authority here.
-          # MECHANISM (proven against local Soong): binder_sdk
-          # is a cc_cmake_snapshot module in the synced
-          # frameworks/native/libs/binder/Android.bp:88
-          # (include_sources: true, :109) whose library_mapping
-          # maps libssl + libcrypto as pregenerated packages
-          # (external/boringssl — NOT synced, hence the stubs).
-          # Soong build/soong/cc/cmake_snapshot.go:418-421
-          # errors for each pregenerated module that does not
-          # set cmake_snapshot_supported (a plain *bool on cc
-          # modules, cc.go:412) when include_sources is true.
-          # The error text matches byte-for-byte, including the
-          # module cites: our stubs file lines 1916:1 (libssl,
-          # cc_library { — name at 1917) and 1509:1 (libcrypto,
-          # name at 1510). UPSTREAM mirrors this exactly: AOSP
-          # commit "Mark boringssl cmake snapshot supported"
-          # (2024-05-22, Tomasz Wasilczyk, Bug 302718225, Test:
-          # m binder_sdk) added the property to boringssl's
-          # libssl + libcrypto; every other snapshot participant
-          # in the synced tree carries it too (googletest_cmake,
-          # libgtest, libbinder, liblog_stub). WHY NOW: latent
-          # since #125; the #299 fix cleared the libvibrator
-          # source-path check, exposing the next check in the
-          # same batch (same one-layer-deeper pattern as
-          # #30/#33/#75/#102). WHY ONLY these two: they are the
-          # only pregenerated-mapped modules in the binder_sdk
-          # closure that lack the property — the other three
-          # (libgtest, libgtest_main, googletest_cmake) are REAL
-          # synced modules (external/googletest is in the
-          # 32-project manifest) and already carry it upstream.
-          # libcrypto_static is NOT in binder_sdk's mapping —
-          # not a candidate, zero errors for it.
-          # FIX: add `cmake_snapshot_supported: true,` to the
-          # libssl + libcrypto stubs (after host_supported:
-          # true). No workflow code change — the prune-step +
-          # guard stub-presence loops check by name only.
-          # Syncing external/boringssl was rejected (new 33rd
-          # project, against the standing rule); the stubs exist
-          # precisely because it is not synced.
-          # NOT FIXED (0 genuine errors): the six cc_binary +
-          # host_supported: true stubs remain narrow-sense
-          # unproven until a run clears Soong generation;
-          # bundletool same status; vendorapex / sharedlibs
-          # siblings + CtsShimPrivUpgradeWrongSHA watch only;
-          # libcharger_sysprop confirmed phantom again.
-          # WATCH ITEM: a later run may report the same error
-          # for a different stub mapped as pregenerated by the
-          # googletest snapshot (or libcrypto_static if a future
-          # snapshot maps it) — same one-line property insertion,
-          # fix only if a raw log reports it.
-          # CACHE NOTE (run #300): Restore is expected to miss
-          # (0s, sync ~10 min) and no Save step is expected —
-          # save-always still does not save (#300: Restore 0s
-          # MISS, sync 10m1s, Post Restore 0s, same manifest key
-          # as #299 which also missed). Expect the same next run.
-          # Run #302 fix: apex_available: ["//apex_available:platform", "com.android.runtime"] on 22 stubs (21 in yuzora-stubs-Android.bp + llvmlibc in the workflow heredoc). No new stubs, no prunes, no new projects (still 32).
-          # Run #302 (46222368346, manual dispatch ~09:23 IST
-          # 2026-11-29 on commit 79c47c5 — the #300 fix:
-          # cmake_snapshot_supported: true on libssl +
-          # libcrypto, job 141219742204) FAILED at Soong
-          # bootstrap, 12m23s. Sibling #301 (46222094126,
-          # push-triggered ~09:19 IST on stubs 4262508 + old
-          # workflow 9924d49, job 141218870879) FAILED
-          # IDENTICALLY — same 50 errors, same class, error
-          # set diff-identical; no new class from the sibling.
-          # Steps #302: Restore 0s MISS, Init + sync 8m56s
-          # passed, Prune passed, Build ~44s FAILED (exit 1).
-          # NO Post Restore step in #302's logs at all — no
-          # cache was saved. Whole Build-step logs (1,645
-          # lines each) have EXACTLY 50 genuine errors, ONE
-          # new class: apex_available.
-          # THE #300 FIX HELD: zero cmake_snapshot_supported
-          # errors in either run. The #299 fix held too
-          # (zero "does not exist"); #298/#296/#294/#292/
-          # #290/#288/#286/#284/#282 held too (zero
-          # "undefined module" / "missing output file" /
-          # dex-jar / min_sdk / "not a host tool provider" /
-          # "depends on disabled module" lines).
-          # libcharger_sysprop is a confirmed phantom again
-          # (0 in both Build logs).
-          # THE 50 ERRORS (verbatim, #302 line 1100 first):
-          # error: bionic/apex/Android.bp:32:1: module
-          # "com.android.runtime" variant
-          # "android_common_hwasan_com.android.runtime":
-          # "crash_dump" requires
-          # "libnative_bridge_support_accessor_headers" that
-          # doesn't list the APEX under 'apex_available'.
-          # Every error is followed by a Dependency path block
-          # + 'Consider adding "com.android.runtime" to
-          # 'apex_available' property of "<module>"'. The
-          # union is 22 required modules: libunwindstack,
-          # libprotobuf-cpp-lite, gwp_asan_headers, llvmlibc,
-          # libziparchive, libz, libscudo, libprocinfo,
-          # libarm-optimized-routines-string,
-          # libarm-optimized-routines-math, libmemunreachable,
-          # libmemory_trace, liblzma, libdexfile, gwp_asan,
-          # scudo_headers, linkerconfig,
-          # libunwindstack_no_dex,
-          # libnative_bridge_support_accessor_headers,
-          # libnative_bridge_guest_state_accessor,
-          # libdexfile_support, gwp_asan_crash_handler.
-          # Every other "error:" match in the Build range is a
-          # literal echo "::error::pre-build guard: ..." script
-          # line, never emitted — the guards passed.
-          # MECHANISM (proven against local Soong): the error
-          # is Soong's apex dep-availability check,
-          # build/soong/apex/apex.go:2739 (byte-for-byte,
-          # hint at :2741) — it walks the apex payload deps
-          # and errors for each dep where
-          # !to.AvailableFor(apexName). apex_available
-          # defaults to ["//apex_available:platform"] when
-          # unset (android/apex.go:252, :408), so our stubs are
-          # platform-only and the runtime apex cannot use
-          # them. The cite is the apex itself: synced
-          # bionic/apex/Android.bp:32 is apex {
-          # name: "com.android.runtime" }. WHY THE HWASAN
-          # VARIANT: the apex lists libc_hwasan under arch
-          # arm64 native_shared_libs, so the whole closure
-          # builds hwasan. ALL 22 are our stubs — none exists
-          # anywhere else in the synced tree (21 in
-          # yuzora-stubs-Android.bp; llvmlibc in the workflow
-          # heredoc, #147). UPSTREAM FORM (checked live):
-          # AOSP libz carries static: { apex_available:
-          # ["com.android.runtime", "com.android.appsearch"]
-          # } and zlib_google_compression_utils_portable
-          # carries top-level ["com.android.runtime",
-          # "//apex_available:platform"]. The fix uses the
-          # top-level form — the check's own hint names the
-          # top-level property, and it covers both shared and
-          # static variants. WHY NOW: latent since the runtime
-          # apex first entered this graph; the #300 fix cleared
-          # the cmake_snapshot check, exposing the next check
-          # in the same batch (same one-layer-deeper pattern
-          # as #30/#33/#75/#102). WHY ONLY these 22: the
-          # complete transitive closure of the apex's
-          # apex-variant deps that are stubbed and lack the
-          # property; every other dep is a real synced module
-          # that already carries it upstream, or is in the
-          # same apex.
-          # FIX: add `apex_available: [
-          # "//apex_available:platform", "com.android.runtime"
-          # ],` after `host_supported: true,` on all 22 stubs
-          # (21 in the stubs file + llvmlibc in the workflow
-          # heredoc — the workflow's only code change this
-          # round). Platform stays FIRST: dropping it would
-          # remove platform availability and break platform
-          # consumers. No per-stub comment notes this round
-          # (21 modules; this block documents the fix).
-          # NOT FIXED (0 genuine errors): the six cc_binary +
-          # host_supported: true stubs remain narrow-sense
-          # unproven until a run clears Soong generation;
-          # bundletool same status; vendorapex / sharedlibs
-          # siblings + CtsShimPrivUpgradeWrongSHA watch only;
-          # libcharger_sysprop confirmed phantom again.
-          # WATCH ITEM: a later run may report the same error
-          # for a different stub (another dep of the runtime
-          # closure, or a dep of a different apex) — same
-          # property insertion, fix only if a raw log reports
-          # it.
-          # CACHE NOTE (run #302): Restore is expected to miss
-          # (0s, sync ~9 min) and no Save step is expected —
-          # save-always still does not save (#302: Restore 0s
-          # MISS, sync 8m56s, NO Post Restore step in the
-          # logs; #301: Restore 0s MISS, same manifest key as
-          # #300 which also missed). Expect the same next run.
-          # Run #304 fix: mkdir -p frameworks/base/core/java/android/os + mkdir -p external/scrypt/lib/crypto (empty dirs, prune step + pre-build guards). No new stubs, no prunes, no new projects (still 32).
-          # Run #304 (46225715241, manual dispatch ~10:08 IST
-          # 2026-11-29 on commit 297d3d6 — the #302 fix, job
-          # 141230199215, 13m42s) FAILED at Soong bootstrap on ONE
-          # error class, a REAPPEARANCE of the "source path ...
-          # does not exist" class (same class as #288/#298/#299),
-          # never seen since #299: exactly 2 genuine `error:`
-          # lines in the whole 1,108-line Build log —
-          # `error: frameworks/native/services/powermanager/
-          # Android.bp:10:1: module "libpowermanager" variant
-          # "android_arm64_armv8-a_shared": source path
-          # "frameworks/base/core/java/android/os" does not exist`
-          # (Build-log line 1100) and `error: system/core/
-          # gatekeeperd/Android.bp:57:1: module "gatekeeperd"
-          # variant "android_arm64_armv8-a": source path
-          # "external/scrypt/lib/crypto" does not exist`
-          # (Build-log line 1101). Sibling #303 (46225532851,
-          # push-triggered ~10:06 IST on 297d3d6, job 141229624773,
-          # 13m0s) FAILED on the SAME class with 1 genuine line —
-          # the libpowermanager one (Build-log line 1100); the
-          # gatekeeperd error does not appear in #303 (Soong
-          # reports a different subset every run on the same code
-          # — fix the UNION, never just the reported subset).
-          # The #302 fix HELD completely (zero genuine
-          # apex_available / com.android.runtime errors in either
-          # log); every prior fix held too. The 199 other
-          # "error:" lines in each log are echoed pre-build-guard
-          # script text, never emitted.
-          # Mechanism PROVEN in the local synced tree:
-          # libpowermanager (cc_library_shared,
-          # frameworks/native/services/powermanager/Android.bp:10)
-          # declares aidl include_dirs
-          # ["frameworks/base/core/java/android/os"] (:30); the
-          # dir lives in frameworks/base, NOT in the 32-project
-          # manifest. The #299 fix created
-          # frameworks/base/core/java (empty), but Soong checks
-          # the EXACT include_dirs path — .../android/os is still
-          # missing. gatekeeperd (cc_binary,
-          # system/core/gatekeeperd/Android.bp:57) carries
-          # include_dirs ["external/scrypt/lib/crypto"] in its
-          # defaults (:54); external/scrypt is NOT synced (not in
-          # the manifest). Soong reports `source path %q does not
-          # exist` when the path is absent
-          # (build/soong/android/paths.go:1374; same check + same
-          # error class as #288's external/protobuf/src, #298's
-          # development/host/windows/usb/api and #299's
-          # frameworks/base/core/java). Why now: latent since
-          # #125; the #302 fix cleared the apex_available check,
-          # exposing the next check in the same batch (same
-          # one-layer-deeper pattern as #30/#33/#75/#102). Why
-          # only these two: the only include_dirs / srcs paths in
-          # the failing modules' closures pointing outside the
-          # synced tree. libscrypt_static needs NO stub: it is
-          # already stubbed (cc_library_static,
-          # yuzora-stubs-Android.bp:5572, srcs ["empty.c"]).
-          # FIX: mkdir -p frameworks/base/core/java/android/os +
-          # mkdir -p external/scrypt/lib/crypto in the prune step
-          # + test -d guards (prune + pre-build), same pattern as
-          # #288/#298/#299. The dirs are EMPTY by design: this
-          # failure is Soong's bootstrap path-existence check
-          # only — exactly as #288/#298/#299.
-          # NOT FIXED (0 genuine errors): the six cc_binary +
-          # host_supported: true stubs remain narrow-sense
-          # unproven (the path errors abort generation in
-          # #303/#304, as the apex_available error did in #302).
-          # WATCH ITEM: libpowermanager_aidl is referenced
-          # (powermanager/Android.bp:24, in srcs) but defined
-          # NOWHERE in the synced tree — a whole-tree grep finds
-          # no filegroup for it (its .aidl sources almost
-          # certainly live in frameworks/base, unsynced). The
-          # path errors abort generation before module
-          # resolution, so an `undefined module
-          # "libpowermanager_aidl"` error may surface on the
-          # NEXT run once the paths exist. Do NOT pre-stub it —
-          # stub ONLY what a raw log reports; if the next run
-          # reports it, add a filegroup stub + dummy .aidl.
-          # WATCH ITEM: if a later phase actually compiles
-          # libpowermanager's AIDL, the aidl compiler resolves
-          # imports through frameworks/base/core/java/android/os
-          # — an empty dir would then fail aidl compilation with
-          # a missing-import error (same watch as #299's
-          # libvibrator note). Same for gatekeeperd: if it is
-          # ever actually compiled for this target, the empty
-          # scrypt dir provides no headers — but gatekeeperd is a
-          # daemon outside the lights-HAL build closure, so only
-          # the bootstrap check matters now.
-          # COMPACTION (this round): the #255/#256/#257/#258
-          # comment block (233 lines, 14579 bytes) was reduced
-          # to its one-line pointer the same way as the #251–#254
-          # block in the #294 round; the next compaction round,
-          # when needed, compacts the #259/#260/#261/#262 block
-          # onward.
-          # CACHE NOTE (run #304): Restore is expected to miss
-          # (0s, sync ~9 min) and no Save step is expected —
-          # save-always still does not save (#304: Restore 1s
-          # MISS, sync 9m53s, NO Post Restore step log in the
-          # archive; #303: Restore 1s MISS, sync 9m39s, same
-          # manifest key). Expect the same next run.
-          # Run #305 fix: mkdir -p external/skia/src/gpu (empty dir, prune step + pre-build guards). No new stubs, no prunes, no new projects (still 32).
-          # Run #305 (46229528227, manual dispatch ~11:01 IST
-          # 2026-11-29 on commit 642fdcf — the #304 fix, job
-          # 141242005685, 11m53s) FAILED at Soong bootstrap on ONE
-          # error class, a REAPPEARANCE of the "source path ...
-          # does not exist" class (same class as #288/#298/#299/
-          # #304), never seen since #304: exactly 1 genuine
-          # `error:` line in the whole 1,112-line Build log —
-          # `error: frameworks/native/libs/renderengine/
-          # Android.bp:126:1: module "librenderengine" variant
-          # "android_arm64_armv8-a_static": source path
-          # "external/skia/src/gpu" does not exist`
-          # (Build-log line 1106). No sibling this round
-          # (workflow-only push triggers no run), so the union is
-          # this run's single error.
-          # The #304 fix HELD completely (zero genuine
-          # frameworks/base/core/java/android/os or
-          # external/scrypt/lib/crypto errors — the
-          # libpowermanager / scrypt hits are echoed guard
-          # text, and the guards PASSED); every prior fix held
-          # too. The 201 other "error:" lines in the log are
-          # echoed pre-build-guard script text, never emitted.
-          # Mechanism PROVEN in the local synced tree:
-          # librenderengine (cc_library_static,
-          # frameworks/native/libs/renderengine/Android.bp:126)
-          # declares include_dirs ["external/skia/src/gpu"]
-          # (:147); external/skia is NOT in the 32-project
-          # manifest (not synced). Soong checks the EXACT
-          # include_dirs path — `source path %q does not exist`
-          # (build/soong/android/paths.go:1374; same check +
-          # same error class as #288's external/protobuf/src,
-          # #298's development/host/windows/usb/api, #299's
-          # frameworks/base/core/java and #304's
-          # frameworks/base/core/java/android/os +
-          # external/scrypt/lib/crypto). Why now: latent since
-          # #125; the #304 fix cleared the powermanager/scrypt
-          # path checks, exposing the next check in the same
-          # batch (same one-layer-deeper pattern as
-          # #30/#33/#75/#102). Why only this one: the only
-          # include_dirs / srcs path in the failing module's
-          # closure pointing outside the synced tree.
-          # FIX: mkdir -p external/skia/src/gpu in the prune step
-          # + test -d guards (prune + pre-build), same pattern as
-          # #288/#298/#299/#304. The dir is EMPTY by design: this
-          # failure is Soong's bootstrap path-existence check
-          # only — exactly as #288/#298/#299/#304.
-          # NOT FIXED (0 genuine errors): the six cc_binary +
-          # host_supported: true stubs remain narrow-sense
-          # unproven (the path error aborts generation in #305,
-          # as the apex_available error did in #302 and the path
-          # errors did in #303/#304).
-          # WATCH ITEM: libskia_renderengine is referenced
-          # (renderengine/Android.bp:121, static_libs of
-          # librenderengine_deps) but defined NOWHERE in the
-          # synced tree — a whole-tree grep finds no
-          # name: "libskia_renderengine" (or any libskia*)
-          # definition (its sources almost certainly live in
-          # external/skia, unsynced). The path error aborts
-          # generation before module resolution, so an
-          # `undefined module "libskia_renderengine"` error may
-          # surface on the NEXT run once the path exists. Do NOT
-          # pre-stub it — stub ONLY what a raw log reports; if
-          # the next run reports it, add a cc_library stub
-          # (check the upstream definition type first — it is a
-          # real library, so a plain cc_library stub is the
-          # likely shape).
-          # WATCH ITEM: if a later phase actually compiles
-          # librenderengine, the compiler resolves headers
-          # through external/skia/src/gpu — an empty dir would
-          # then fail compilation with missing-header errors
-          # (same watch as #299's libvibrator / #304's
-          # libpowermanager notes). Only the bootstrap check
-          # matters now; the compile-time gap is a later-phase
-          # problem, same as the earlier rounds.
-          # COMPACTION (this round): the #259/#260/#261/#262
-          # comment block (250 lines, 15554 bytes) was reduced
-          # to its one-line pointer the same way as the #255–#258
-          # block in the #304 round; the next compaction round,
-          # when needed, compacts the #263/#264/#265/#266 block
-          # onward.
-          # CACHE NOTE (run #305): Restore is expected to miss
-          # (0s, sync ~9 min) and no Save step is expected —
-          # save-always still does not save (#305: Restore 1s
-          # MISS, sync 9m9s, NO Post Restore step log in the
-          # archive; same manifest key as #303/#304). Expect the
-          # same next run.
-          # Run #306 fix: 8 lint-database stubs (4 droidstubs api_versions_* + 4 genrule sdk-annotations*.zip) + 1 droiddoc_exported_dir. No new prunes, no new projects (still 32).
-          # Run #306 (46232318463, manual dispatch ~11:40 IST
-          # 2026-11-29 on commit 260f998 — the #305 fix, job
-          # 141250636664, 14m10s) FAILED at Soong bootstrap on ONE
-          # genuine error, a NEW class — "lint: missing module",
-          # never seen before (the #281 research §3 predicted the
-          # lint database files as a future wave): exactly 1 genuine
-          # line in the whole 1,115-line Build log —
-          # `internal error: lint: missing module api_versions_public`
-          # (Build-log line 1109). No sibling this round
-          # (workflow-only push triggers no run), so the union is
-          # this run's single error.
-          # The #305 fix HELD completely (zero genuine
-          # external/skia/src/gpu errors — the 2 skia hits are
-          # echoed guard text, and the guards PASSED); every prior
-          # fix held too (0 undefined module / missing output file
-          # / dex jar / min_sdk_version / should support / not a
-          # host tool provider / depends on disabled module /
-          # cmake_snapshot_supported / apex_available /
-          # com.android.runtime / does not exist). The 202 other
-          # "error:" lines in the log are echoed pre-build-guard
-          # script text, never emitted.
-          # Mechanism PROVEN in the local synced tree: Soong's lint
-          # singleton (build/soong/java/lint.go:600-636,
-          # copyLintDependencies) runs at ninja generation for EVERY
-          # sdk kind in allLintDatabasefiles (sorted keys: SdkPublic,
-          # SdkSystem, SdkModule, SdkSystemServer). For each kind it
-          # looks the api-versions module up with findModuleOrErr;
-          # if nil and !AllowMissingDependencies() (never set —
-          # standing rule), ctx.Errorf("lint: missing module %s")
-          # (:613) and returns, aborting generation. SdkPublic is
-          # first, so #306 dies on api_versions_public — but the loop
-          # is deterministic: after it, the same iteration demands
-          # sdk-annotations.zip, then api_versions_system +
-          # sdk-annotations-system.zip, then api_versions_module_lib
-          # + sdk-annotations-module-lib.zip, then
-          # api_versions_system_server +
-          # sdk-annotations-system-server.zip. All 8 are code-proven,
-          # so all 8 are stubbed in this one round (fix the union —
-          # one module per 14-min run would burn 7 more runs). The
-          # raw log reports 1 module; the code proves the other 7.
-          # Upstream types (LineageOS base copy in
-          # hidden_files/upstream-check/los-base2/api/
-          # StubLibraries.bp:1020-1160 + api/Android.bp:253-300):
-          # api_versions_public / _system / _module_lib /
-          # _system_server are droidstubs (api_levels_annotations_
-          # enabled: true, api_levels_annotations_dirs: ["sdk-dir",
-          # "api-versions-jars-dir"], api_levels_sdk_type public /
-          # system / module-lib / system-server, generate_stubs:
-          # false); sdk-annotations.zip (and -system, -module-lib,
-          # -system-server) are java_genrule upstream.
-          # Why these exact stub shapes (all verified in local Soong):
-          # (a) the .api_versions.xml output tag is registered ONLY
-          # by droidstubs (droidstubs.go:1367, setOutputFiles), and
-          # only when api_levels_annotations_enabled is true
-          # (:899-901 — everythingArtifacts.apiVersionsXml is set
-          # inside that if); apiLevelsGenerationFlags (:557-560)
-          # errors at generation if api_levels_annotations_dirs is
-          # empty when enabled, so the stub carries one
-          # droiddoc_exported_dir (droiddoc.go:37, property path)
-          # pointing at a prune-step-created dir. extensions_info_file
-          # is omitted: it is only consulted when an extension dep
-          # matches (:620-630, :674-680), and with an empty dir there
-          # is no match — omitting it also avoids stubbing the
-          # :sdk-extensions-info filegroup.
-          # (b) the annotations lookup is OutputFileForModule(ctx, m,
-          # "") (lint.go:627). A filegroup does NOT satisfy it from a
-          # singleton context: a filegroup never calls SetOutputFiles,
-          # so no OutputFilesProvider is ever set for it
-          # (module.go:2127-2130), and the SourceFilesInfoKey fallback
-          # in outputFilesForModule (module.go:2723-2735) runs only
-          # when ctx is an OutputFilesProviderModuleContext, which
-          # singletonContextAdaptor is not (no Module() /
-          # GetOutputFiles() / EqualModules()). A filegroup stub
-          # would fail generation with "failed to get output files
-          # from module". So the annotations stubs are plain genrule
-          # (genrule.go:691 — ctx.SetOutputFiles(g.outputFiles, "")),
-          # mirroring the in-tree cxx-bridge-header /
-          # platform_tools_version shape, cmd "cp $(in) $(out)" from
-          # a valid empty zip dummy. Deviation from upstream
-          # java_genrule, deliberate: the lint singleton's check is
-          # provider-based, not type-based, and plain genrule is the
-          # minimal type that sets a default output file.
-          # (c) the droidstubs' metalava rule only runs if the
-          # api-versions.xml output is needed; lint outputs are not
-          # in the lights HAL target closure (m
-          # android.hardware.light-service.samsung, a cc target —
-          # same as the #281 jar note), so metalava never runs in
-          # this build. The stubs only have to satisfy generation.
-          # BuiltTool("metalava") / HostJavaToolPath("metalava.jar")
-          # resolve to install paths (config.go:774-790), not module
-          # lookups, so no metalava module is needed at generation.
-          # The droidstubs' srcs reuse the existing Empty.java
-          # (package yuzora.stubs; public class Empty {}) — already
-          # created + guarded by the prune step. No new dummy .java.
-          # FIX: 9 new stubs in yuzora-stubs-Android.bp (4 droidstubs
-          # api_versions_* + 4 genrule sdk-annotations*.zip + 1
-          # droiddoc_exported_dir yuzora-api-levels-annotations-dir),
-          # all public visibility; prune step creates the annotations
-          # dir + placeholder file and the 4 dummy valid empty zips
-          # (python3 zipfile, same form as com.android.virt.apex) +
-          # guards; pre-build guards re-check them + stub presence
-          # and types. No prunes; no manifest/README change.
-          # NOT FIXED (0 genuine errors): the six cc_binary +
-          # host_supported: true stubs remain narrow-sense unproven
-          # (the lint error aborts generation in #306, as the path
-          # errors did in #303/#304/#305).
-          # WATCH ITEM: libskia_renderengine is referenced
-          # (renderengine/Android.bp:121, static_libs of
-          # librenderengine_deps) but defined NOWHERE in the synced
-          # tree — it did NOT surface as undefined module in #306,
-          # because the lint singleton error aborts generation before
-          # module resolution reports it. It may surface on the NEXT
-          # run once the lint modules exist. Do NOT pre-stub it —
-          # stub ONLY what a raw log reports; if the next run reports
-          # it, add a cc_library stub (check the upstream definition
-          # type first — it is a real library, so a plain cc_library
-          # stub is the likely shape).
-          # WATCH ITEM: if a later phase actually compiles
-          # librenderengine, the compiler resolves headers through
-          # external/skia/src/gpu — an empty dir would then fail
-          # compilation with missing-header errors (same watch as
-          # #299/#304/#305). Only the bootstrap check matters now.
-          # WATCH ITEM: if lint ever actually runs on a java module
-          # in this build's closure and opens the dummy
-          # api-versions.xml / annotations.zip, the empty xml /
-          # empty zip may fail it — same watch as the #281 jar note.
-          # Lint outputs are not in the lights HAL target closure,
-          # so this is a later-phase problem.
-          # NO COMPACTION this round: the workflow is 481,278 bytes
-          # (~30.0 KB under the limit) and the #306 additions are
-          # ~14.6 KB — the margin stays ~16 KB. The next compaction
-          # round, when needed, compacts the #270–#273 block onward.
-          # CACHE NOTE (run #306): Restore is expected to miss
-          # (0s, sync ~9-10 min) and no Save step is expected —
-          # save-always still does not save (#306: Restore 0s
-          # MISS, sync 9m53s, NO Post Restore step log in the
-          # archive; same manifest key as #303/#304/#305). Expect the
-          # same next run.
-          # Run #308 fix: 274 filegroup stubs for the ckati "missing required modules" check (build/make/core/main.mk:551). No new prunes, no new projects (still 32).
-          # Run #308 (46237487831, manual dispatch ~12:49 IST
-          # 2026-11-29 on commit c4773eb — the #306 fix, job
-          # 141266643815, 14m54s / job 14m49s) FAILED on a NEW class
-          # — "missing required modules" — the first failure AFTER
-          # Soong bootstrap PASSED (Build-log line 1133: "[100%
-          # 114/114] analyzing Android.bp files and generating ninja
-          # file at out/soong/build.yuzora_lights.ninja", no FAILED
-          # ninja line after it). The build then died in the
-          # ckati/make phase at 07:34:42 UTC. 471 lines, ONE class:
-          # `TARGET module <requirer> requires non-existent TARGET
-          # module: <missing>` (lines 1147–1614), 274 distinct
-          # missing modules, 37 requirers; then main.mk:547 warning
-          # + main.mk:551 error + "ckati failed with: exit status 1".
-          # The bulk is fonts: generic_system_fonts alone requires
-          # 208 font files; libc* variants require tzdata_prebuilt
-          # + tz_version_prebuilt (19 x 2); checkinput 16,
-          # shell_and_utilities_system 13, dumpstate 13.
-          # Sibling #307 (46237173798, push-triggered 12:45 IST on
-          # f430e28 — stubs only, OLD workflow) failed at Soong on
-          # ONE line, the predicted partial-code error (the
-          # api-levels-annotations-dir source path does not exist —
-          # the dir creation lives in the #306 workflow); already
-          # fixed in #308's code, so #307 contributes NOTHING to
-          # the union. (The browser's "Revert" run-title read was a
-          # misread: the API confirms HEAD c4773eb is the #306 fix,
-          # not a revert.)
-          # The #306 fix HELD completely (0 lint / undefined /
-          # missing-output / dex-jar / min_sdk / host-tool /
-          # disabled-module / cmake_snapshot / apex_available /
-          # com.android.runtime / does-not-exist lines; the 210
-          # "error:" lines are 209 echoed ::error:: guard lines +
-          # 1 genuine main.mk error). Every prior fix held too.
-          # MECHANISM (proven in the local tree + build/make
-          # source): main.mk select-bitness-of-required-modules
-          # iterates ALL_MODULES and demands every `required:`
-          # entry exist as a make module —
-          # `$(if $(ALL_MODULES.$(r_j).PATH),$(r_j))` — EXISTENCE-
-          # ONLY, type irrelevant (same precedent as #255
-          # com.android.virt filegroup for the existence-only
-          # apex_available check). Unlike Soong's first-error
-          # abort, this check is EXHAUSTIVE (collects all 471,
-          # prints them all), so one round clears the class.
-          # The 37 requirers are synced modules whose `required:`
-          # lists point at unsynced projects: generic_system_fonts
-          # (phony, generic/Android.bp:153, 208 fonts);
-          # libc (bionic/libc/Android.bp:1583, tzdata_prebuilt +
-          # tz_version_prebuilt — one 2-entry list x 19 variants);
-          # llndk_libs (build/soong/cc/Android.bp:127, libRS /
-          # libandroid_net / libft2 / libmediandk);
-          # shell_and_utilities_* (system/core/shell_and_utilities/
-          # Android.bp, 5 lists); checkinput (inputflinger);
-          # dumpstate; init_second_stage.recovery / init.rc;
-          # selinux_policy_system(_soong) (secilc); libfs_mgr*
-          # (e2freefrag / e2fsdroid.recovery); libgpuwork
-          # (bpfloader); gpuservice; asan_extract.
-          # Variant-suffixed names need their OWN stubs: PROVEN —
-          # e2fsdroid IS stubbed as cc_binary since #276, yet
-          # e2fsdroid.recovery is still reported missing (a plain
-          # stub creates no .recovery make module). So sh.recovery,
-          # toybox.vendor_ramdisk, e2fsdroid.recovery,
-          # mke2fs.recovery, make_f2fs.recovery,
-          # sload_f2fs.recovery, sh.vendor_ramdisk, toybox_vendor,
-          # awk_vendor, mkshrc_vendor, sh_vendor, ziptool.recovery,
-          # toybox_recovery are stubbed under their exact literal
-          # names. All 274 names verified: valid charset, zero
-          # collisions with existing stubs, none defined in the
-          # synced tree (spot-checked sh/toybox/secilc/
-          # tzdata_prebuilt/libRS/awk/bpfloader/e2freefrag).
-          # NOT setting BUILD_BROKEN_MISSING_REQUIRED_MODULES: it
-          # disables the check in the same `ifneq` as the forbidden
-          # ALLOW_MISSING_DEPENDENCIES — same bypass class, against
-          # 300 rounds of precedent. The tree fix is cheap
-          # (existence-only), and none of the 274 is in the lights
-          # HAL build closure (Soong passed with all of them
-          # absent), so they are never built — they only have to
-          # exist for the check.
-          # FIX: 274 new filegroup stubs in yuzora-stubs/Android.bp
-          # (exact literal names, shared dummy src
-          # yuzora-required-dummy.txt — one empty text file,
-          # created by the prune step); prune step creates the
-          # dummy + per-name stub-presence loop; pre-build guards
-          # re-check the dummy + count 274 filegroup stubs between
-          # the __YUZZORA_REQUIRED_308_BEGIN__/__END__ markers.
-          # No prunes; no manifest/README change.
-          # COMPACTION (this round): the #263/#264/#265/#266
-          # comment block (244 lines, 14992 bytes) was reduced to
-          # its one-line pointer the same way as the #255–#258
-          # block in the #304 round and the #259–#262 block in the
-          # #305 round; the next compaction round, when needed,
-          # compacts the #270/#271/#272/#273 block onward.
-          # CACHE NOTE (run #308): Restore is expected to miss
-          # (0s, sync ~9-10 min) and no Save step is expected —
-          # save-always still does not save (#308: Restore 0s
-          # MISS, sync 10m38s, NO Post Restore step log in the
-          # archive; same manifest key as #303–#307). Expect the
-          # same next run.
-          # Run #310 fix: un-require platform-bootclasspath (remove its stub + the init.rc edge) so the
-          # framework/mainline boot-image configs stay disabled, as in #308. No new stubs, no new projects (still 32).
-          # Run #310 (46240726624, manual dispatch ~13:32 IST
-          # 2026-11-29 on commit a084d36 — the #308 fix, job
-          # 141276692910, 14m54s / job 14m51s) FAILED on a NEW class
-          # — Soong bootstrap "dex_bootjars depends on undefined
-          # module" x44 (build/soong/Android.bp:115:1) — a REGRESSION
-          # from #308, where Soong bootstrap PASSED (Build-log line
-          # 1133: "[100% 114/114] analyzing Android.bp files and
-          # generating ninja file"). Build-log lines 1144–1226, 44
-          # distinct undefined modules, ONE requirer (dex_bootjars),
-          # then "FAILED: out/soong/build.yuzora_lights.ninja" +
-          # "soong bootstrap failed with: exit status 1". The UI read
-          # reported only 11 framework-* modules; the raw log is
-          # authoritative (44 — full list in the diagnosis file).
-          # The 44 (sorted): android.net.ipsec.ike, apache-xml,
-          # bouncycastle, conscrypt, core-icu4j, core-libart,
-          # core-oj, framework-adservices, framework-appsearch,
-          # framework-bluetooth, framework-configinfrastructure,
-          # framework-connectivity, framework-connectivity-b,
-          # framework-connectivity-t, framework-crashrecovery,
-          # framework-devicelock, framework-graphics,
-          # framework-healthfitness, framework-location,
-          # framework-mediaprovider, framework-minus-apex,
-          # framework-nfc, framework-ondeviceintelligence,
-          # framework-ondevicepersonalization, framework-pdf,
-          # framework-pdf-v, framework-permission,
-          # framework-permission-s, framework-photopicker,
-          # framework-profiling, framework-ranging,
-          # framework-scheduling, framework-sdkextensions,
-          # framework-sdksandbox, framework-statsd,
-          # framework-tethering, framework-uwb,
-          # framework-virtualization, framework-wifi, ims-common,
-          # okhttp, telephony-common, updatable-media, voip-common.
-          # NOT in the list (already resolve): `framework` and
-          # `ext` — both already stubbed as java_library (the
-          # framework stub is the proven shape: srcs Empty.java,
-          # sdk_version "none", system_modules "none").
-          # Sibling #309 (46240226889 — NOTE: the run ID 46240029085
-          # in the #310 cron body 404s; the real #309 is
-          # 46240226889 — push-triggered ~13:25 IST on bffd249 —
-          # stubs only, OLD workflow, job 141275127234, 14m46s)
-          # failed on the SAME 44 dex_bootjars errors (identical
-          # 44-name set, verified by diff). Its predicted
-          # partial-code error (missing dummy sources) did NOT
-          # appear as a distinct class — the dex_bootjars errors
-          # abort Soong analysis before source-path validation.
-          # #309 contributes NOTHING new to the union.
-          # MECHANISM (proven in the local synced tree + Soong
-          # source — a SELF-INFLICTED phase-masking inversion
-          # caused by the #308 fix itself):
-          # build/soong/java/dexpreopt_config.go genBootImageConfigRaw
-          # gates the framework + mainline boot-image configs on
-          # `enabledIfExists: "platform-bootclasspath"` (lines 85,
-          # 98; the ART image is gated on
-          # "art-bootclasspath-fragment", which does not exist —
-          # the ART image stays disabled). isEnabled is pure
-          # existence: `ctx.OtherModuleExists(image.enabledIfExists)`
-          # (dexpreopt_bootjars.go:454). DexpreoptBootJarsMutator
-          # adds deps on the whole module list of every ENABLED
-          # config (PRODUCT_BOOT_JARS for framework,
-          # PRODUCT_APEX_BOOT_JARS for mainline). In #308,
-          # platform-bootclasspath did NOT exist → both configs
-          # DISABLED → no boot-jar deps → Soong passed. The #308
-          # fix stubbed it as a filegroup (ckati existence-only
-          # check) → it now EXISTS → both configs ENABLED → the
-          # mutator demands all 44 boot jars (frameworks/base,
-          # libcore, external/* — unsynced) → Soong fails. The
-          # ONLY other production references to
-          # "platform-bootclasspath" in Soong are the same
-          # existence-gated ones (dexpreopt_bootjars.go:535,
-          # guarded by OtherModuleExists); NO unconditional
-          # AddDependency on it exists anywhere in build/soong.
-          # The ONLY requirer of platform-bootclasspath in the
-          # whole tree is `init.rc` — proven by the #308 raw log
-          # line 7785 (exhaustive ckati check): `TARGET module
-          # init.rc requires non-existent TARGET module:
-          # platform-bootclasspath`. Upstream
-          # system/core/rootdir/Android.bp prebuilt_etc "init.rc"
-          # required: ["fsverity_init", "platform-bootclasspath",
-          # "init.boringssl.zygote64.rc",
-          # "init.boringssl.zygote64_32.rc"].
-          # FIX REJECTED: stub the 44 as java_library. It would
-          # clear dep resolution, but dex_bootjars'
-          # GenerateAndroidBuildActions runs
-          # getDexJarForApex for EVERY jar BEFORE the
-          # SkipDexpreoptBootJars check, and for APEX jars
-          # (apex != "platform", not prebuilt) it takes the
-          # fragment branch: getBootclasspathFragmentByApex →
-          # nil (no bootclasspath_fragment modules in the tree)
-          # → ModuleErrorf "Boot jar 'X' is from APEX 'Y', but a
-          # bootclasspath_fragment ... doesn't exist". 37 of the
-          # 44 are APEX jars (32 in PRODUCT_APEX_BOOT_JARS + 5
-          # ART-only: apache-xml, bouncycastle, core-libart,
-          # core-oj, okhttp; only 7 are platform jars), so the
-          # 44 stubs would immediately fail on ~37 fragment
-          # errors, whose fix (real bootclasspath_fragment stubs
-          # per apex, with hidden-API processing against the
-          # monolithic files owned by the platform-bootclasspath
-          # module — a filegroup in our tree, not the real type)
-          # is at least two more rounds of unproven stub types,
-          # to build boot images the lights HAL never needs.
-          # FIX: un-require platform-bootclasspath and remove its
-          # stub. Prune step seds system/core/rootdir/Android.bp
-          # (delete the "platform-bootclasspath", line from
-          # init.rc's required: list — same pattern as the
-          # aosp_shared_system_image disable: count == 1 before,
-          # verify gone + the other three entries intact after);
-          # prune per-name loop drops platform-bootclasspath
-          # (274 -> 273 names); pre-build guards re-check the 273
-          # counts + that init.rc no longer requires
-          # platform-bootclasspath. This restores the PROVEN #308
-          # Soong state (bootstrap passed) while keeping the ckati
-          # check green (all other 273 stubs still exist, and no
-          # module requires platform-bootclasspath any more) — the
-          # next run should pass BOTH phases and reach real
-          # compilation of android.hardware.light-service.samsung
-          # for the first time.
-          # The #308 fix HELD at the level it could be tested
-          # (zero genuine "missing required modules" / ckati lines
-          # in #310 — the run died in Soong first; zero genuine
-          # errors of any other class; the 256 "error:" lines are
-          # 212 echoed ::error:: guard lines + the 44 genuine
-          # dex_bootjars errors). Every prior fix held too.
-          # COMPACTION (this round): the #267/#268/#269 comment
-          # block (237 lines, 15,246 bytes) was reduced to its
-          # one-line pointer the same way as the #263–#266 block
-          # in the #308 round; the next compaction round, when
-          # needed, compacts the #270–#273 block onward.
-          # CACHE NOTE (run #310): Restore is expected to miss
-          # (1s, sync ~10 min) and no Save step is expected —
-          # save-always still does not save (#310: Restore 1s
-          # MISS, sync 10m1s, Post Restore step appears at 0s in
-          # the UI but saves nothing; same manifest key as
-          # #303–#309). Expect the same next run.
-          # Run #312 fix: convert the 273 filegroup stubs to `phony` + 27 new `phony` stubs (300 total)
-          # for the ckati "missing required modules" check. No new prunes, no new projects (still 32).
-          # Runs #312 (46245159076, manual dispatch ~14:29 IST
-          # 2026-11-29 on commit 56d321d — the #310 fix, job
-          # 141290563487, 15m43s / job 15m38s) and #311 (46245053943,
-          # push-triggered ~14:27 IST on the SAME full fix code, job
-          # 141290215838, 14m16s / job 14m12s) BOTH FAILED on the
-          # SAME class — ckati "missing required modules"
-          # (main.mk:551). Build-log lines 1152–1630: 470 lines
-          # (HOST 152, HOST_CROSS 3, TARGET 315), 300 distinct
-          # missing modules, 65 requirers; then main.mk:547 warning
-          # + main.mk:551 error + "ckati failed with: exit status 1".
-          # Steps (#312, live run page): Restore 0s MISS, Init +
-          # sync 11m28s passed, Prune 1s passed, Build 57s FAILED;
-          # #311: Restore 0s MISS, sync 10m15s, Prune 2s, Build 55s
-          # FAILED. No artifact from either run.
-          # The #310 fix HELD completely (0 dex_bootjars lines in
-          # both runs; Soong bootstrap PASSED — Build-log line 1143:
-          # "[100% 114/114] analyzing Android.bp files and
-          # generating ninja file"). Every prior fix held too (no
-          # error of any other class in either log).
-          # ROOT CAUSE 1 (proven by #312's log + Soong source):
-          # the #308 filegroup stubs satisfy NOTHING in the ckati
-          # check. All 273 TARGET names came back, including every
-          # stubbed name — the stubs changed the output by exactly
-          # ONE line vs #308 (init.rc's platform-bootclasspath line
-          # is gone, the #310 fix). A filegroup implements no
-          # AndroidMkEntries (build/soong/android/filegroup.go), so
-          # it NEVER becomes a make module and the check (which
-          # tests ALL_MODULES.<name>.PATH) still sees it as
-          # missing. The #308 validation only string-matched main.mk
-          # text and never proved a filegroup lands in ALL_MODULES,
-          # so the "type is irrelevant" claim in the #308 comment
-          # block is WRONG for this check. `phony` is the fix type:
-          # AndroidMk() -> BUILD_PHONY_PACKAGE -> base_rules.mk
-          # sets ALL_MODULES.PATH; factory is HostAndDeviceSupported
-          # + MultilibCommon, so one stub covers HOST, HOST_CROSS
-          # and TARGET requirers. In-run proof phony modules are in
-          # ALL_MODULES: generic_system_fonts IS a phony module and
-          # appears as a requirer in this very check. A phony stub
-          # has no sources and no build actions.
-          # ROOT CAUSE 2: the #308 diagnosis missed the HOST half
-          # of the check entirely (its prose said TARGET-only; the
-          # raw log held 152 HOST lines + 3 HOST_CROSS lines all
-          # along). 24 HOST-only names + 3 host_cross_ names were
-          # never stubbed. HOST_CROSS mechanism (main.mk:472): the
-          # check prefixes required names with host_cross_ and
-          # tests ALL_MODULES.host_cross_<name>.PATH — stub the
-          # literal prefixed names (host_cross_make_f2fs,
-          # host_cross_make_f2fs_casefold, host_cross_mke2fs).
-          # FONT CORRECTION: the #312 UI-log extraction lists 44
-          # font names absent from #311's list (NotoSerif*-Regular,
-          # RobotoStatic-*, RobotoFlex-VariableFont, NotoSerifToto,
-          # NotoSerifOttomanSiyaq). Those are MISREADS, not real
-          # missing modules: the required list is literal in
-          # generic/Android.bp, byte-identical at the LineageOS
-          # lineage-22.2 tip (fetched live), the local tree and AOSP
-          # android-15.0.0_r32 — 208 names, and #311's list == those
-          # 208. The union font set is the true 208 (already
-          # stubbed); the 44 phantom names are NOT stubbed.
-          # FIX: 273 filegroup stubs converted to `phony` (same
-          # names, same //visibility:public, srcs dropped) + 27 new
-          # `phony` stubs in the same block (24 HOST-only:
-          # blk_alloc_to_base_fs, blkid_static, boot_signer,
-          # brillo_update_payload, brotli, bsdiff,
-          # build_verity_metadata, build_verity_tree,
-          # care_map_generator, checkpolicy, checkvintf,
-          # delta_generator, e2fsck, fsck.f2fs, fsverity, lz4,
-          # make_f2fs_casefold, mke2fs.conf, mkf2fsuserimg,
-          # mkfs.erofs, mkuserimg_mke2fs, tune2fs, unpack_bootimg,
-          # vbmake; 3 HOST_CROSS: host_cross_make_f2fs,
-          # host_cross_make_f2fs_casefold, host_cross_mke2fs) = 300
-          # phony stubs. All 27 verified: valid charset, zero
-          # collisions with existing stubs or the synced tree.
-          # The shared dummy yuzora-required-dummy.txt is RETIRED
-          # (phony stubs have no srcs): prune-step creation +
-          # test and the pre-build guard test are removed. Guards
-          # updated: counts 273 -> 300, `^filegroup {` -> `^phony {`;
-          # prune-step per-name loop extended with the 27 new names.
-          # NOT setting BUILD_BROKEN_MISSING_REQUIRED_MODULES (same
-          # bypass class as the forbidden ALLOW_MISSING_DEPENDENCIES;
-          # the tree fix keeps the check meaningful).
-          # COMPACTION (this round): the #270/#271/#272/#273 comment
-          # block (254 lines, 15,443 bytes) was reduced to its
-          # one-line pointer the same way as the #267–#269 block
-          # in the #310 round; the next compaction round, when
-          # needed, compacts the #274–#277 block onward.
-          # CACHE NOTE (run #312): Restore is expected to miss
-          # (0s, sync ~11 min) and no Save step is expected —
-          # save-always still does not save (#312: Restore 0s
-          # MISS, sync 11m28s, Post Restore step appears at 0s in
-          # the UI but saves nothing; same manifest key as
-          # #303–#311). Expect the same next run.
-          # Run #314 fix: filter the 34 host tools the inherited
-          # base product lists in PRODUCT_HOST_PACKAGES out of the
-          # product in the device mk (yuzora_lights.mk) — no new
-          # stubs, no new prunes, no new projects (still 32).
-          # Runs #314 (46252031846, manual dispatch ~15:52 IST
-          # 2026-11-29 on commit 77296e2 — the #312 fix, job
-          # 141312196771, 16m25s) and #313 (46251941371,
-          # push-triggered ~15:51 IST on the SAME full fix code,
-          # job 141311904841, 16m25s) BOTH FAILED on the SAME new
-          # class — ckati "includes non-existent modules in
-          # PRODUCT_HOST_PACKAGES" (main.mk:1136). Build-log tail:
-          # 34 offending entries, then main.mk:1136 error +
-          # "ckati failed with: exit status 1". Steps (#314, live
-          # run page): Restore 0s MISS, Init + sync 11m43s passed,
-          # Prune 5s passed, Build 1m9s FAILED; #313: Restore 0s
-          # MISS, sync 11m55s, Prune 4s, Build 1m17s FAILED. No
-          # artifact from either run.
-          # The #312 fix HELD completely (0 "requires
-          # non-existent" lines in both runs; Soong bootstrap
-          # PASSED — "[100% 114/114] analyzing Android.bp files
-          # and generating ninja file"). Every prior fix held too
-          # (no error of any other class in either log).
-          # ROOT CAUSE (proven by the #313/#314 logs + build/make
-          # source): the check is NOT the required-modules check.
-          # main.mk:2137-2143 (LineageOS lineage-22.2 tip; the
-          # pinned build/make revision reports it at main.mk:1136)
-          # tests, for each m in PRODUCT_HOST_PACKAGES,
-          # ALL_MODULES.<m>.REQUIRED_FROM_HOST or a host INSTALLED
-          # path under $(HOST_OUT_ROOT) — NOT ALL_MODULES.PATH.
-          # The 34 names come from build/make/target/product/
-          # base_system.mk's "Host tools to install" block,
-          # inherited via aosp_arm64.mk -> generic_system.mk ->
-          # mainline_system.mk -> base_system.mk (33 of 34 verified
-          # at the lineage-22.2 tip; fsck.f2fs is not in tip's
-          # block, so it comes from the manifest-pinned revision's
-          # product files or another inherited product file — the
-          # filter-out covers it regardless of source). Their
-          # sources live in unsynced projects (art, frameworks/base,
-          # external/*) or pruned subtrees, so no host module
-          # exists for them in this tree. The 5 names from the same
-          # upstream block that ARE defined as host modules here
-          # (fastboot, fsck.erofs, mke2fs, pbtombstone, resize2fs —
-          # mke2fs/resize2fs are the #274 cc_binary host_supported
-          # stubs) passed the check and stay in the list.
-          # WHY NOT STUB (proven in-run, not assumed): 5 of the 34
-          # (e2fsck, fsck.f2fs, lpdump, mkfs.erofs, tune2fs) are
-          # ALREADY phony stubs from the #312 fix — and they STILL
-          # fail this check in #313/#314. A phony satisfies the
-          # required-modules check (base_rules.mk sets
-          # ALL_MODULES.PATH) but not this one: it requires nothing
-          # (REQUIRED_FROM_HOST empty — base_rules.mk:2244 only
-          # records a host module's own required modules) and it
-          # installs nothing (no SOONG install pairs;
-          # base_rules.mk:1854-1876; phony_package.mk: FAKE class,
-          # -timestamp suffix). For THIS check the module type is
-          # decisive, and no stub type that installs nothing under
-          # $(HOST_OUT_ROOT) can pass it. Removing the names from
-          # the product list is the fix; none of the 34 is needed
-          # for the build-only lights HAL (build target is the
-          # single module android.hardware.light-service.samsung).
-          # FIX: one filter-out in yuzora_lights.mk (after the
-          # inherit-product line, so it sees the full inherited
-          # list): PRODUCT_HOST_PACKAGES := $(filter-out <34
-          # names>, $(PRODUCT_HOST_PACKAGES)). Guard: the "Verify
-          # fork code + header" step greps the device mk for the
-          # filter-out line + all 34 names (fixed-string).
-          # #316 CORRECTION (2026-11-29): this fix FAILED in runs
-          # #315 (46255828195) and #316 (46255966862) — BOTH failed
-          # on the IDENTICAL 34 entries (same list, same order,
-          # main.mk:1136). The filter-out was a NO-OP, not a
-          # near-miss: AOSP product config never includes product
-          # files directly. core/product.mk inherit-product only
-          # appends an @inherit:<path> tag to every product
-          # variable; the files are included later by
-          # core/node_fns.mk import-nodes, and
-          # _expand-inherited-values replaces each tag with the
-          # inherited node's value. When yuzora_lights.mk runs,
-          # PRODUCT_HOST_PACKAGES holds only the @inherit: tag for
-          # aosp_arm64.mk — the 34 names are added only when the
-          # tags expand, AFTER the filter already ran. Proven by
-          # simulation with the REAL product.mk + node_fns.mk and
-          # the REAL product files: the #314 device mk computes a
-          # final PRODUCT_HOST_PACKAGES still containing all 34
-          # names. The #314 validation was wrong because it
-          # simulated plain GNU-make include semantics. LESSON:
-          # validate product-config changes against the real
-          # import-nodes semantics, never against a plain-make
-          # model. A device-mk filter can NEVER remove inherited
-          # names; the removal must happen at the source (run
-          # #316 fix: prune_host_packages.py in the prune step).
-          # CACHE NOTE (runs #313/#314): Restore missed again in
-          # both (0s, sync ~11-12 min). #313's raw log reportedly
-          # shows its Post Restore step SAVED a cache under the
-          # same manifest key; #314's raw log shows no save. If
-          # #313's save is real, the next run's Restore should HIT
-          # and sync in ~1 min — watch it; a hit settles the
-          # question, a miss confirms save-always still saves
-          # nothing.
-          # system/apex/tests + the two MTE test dirs (runs #75/#76/#77 fix — see the comment
-          # block at the top of this step). system/apex/tests holds only host test cases +
-          # testdata (see the comment block); the MTE dirs hold host tests referencing the same
-          # tradefed family. Test/host modules are never built for this HAL-only target.
-          # system/apex/apexd/apexd_testdata is NOT pruned (run #58): system/apex/apexd/Android.bp
-          # references its modules in srcs.
+          # Runs #299/#300/#302/#304/#305/#306/#308/#310/#312/#314 fix:
+          # #299: mkdir frameworks/base/core/java (empty dir, prune step + pre-build guard) — libvibrator aidl include_dirs source-path error.
+          # #300: add cmake_snapshot_supported to boringssl libssl + libcrypto (pregenerated-mapped modules in the binder_sdk closure).
+          # #302: add apex_available ["//apex_available:platform", "com.android.runtime"] (platform FIRST) to 22 stubs (21 + llvmlibc).
+          # #304: mkdir -p frameworks/base/core/java/android/os + external/scrypt/lib/crypto (empty dirs, prune + guards).
+          # #305: mkdir -p external/skia/src/gpu (empty dir, prune + guards).
+          # #306: 9 lint-database stubs (4 droidstubs api_versions_* + 4 genrule sdk-annotations*.zip + 1 droiddoc_exported_dir) + prune-step dir/zip creation + guards.
+          # #308: 274 filegroup stubs for the ckati missing-required-modules check — LATER PROVEN WRONG by #312 (a filegroup never becomes a make module).
+          # #310: un-require platform-bootclasspath (remove its stub + the init.rc edge) — restores the #308 Soong state, keeps ckati green.
+          # #312: convert the 273 filegroup stubs to `phony` + 27 new phony stubs (300 total); retire the shared dummy; guards 273 -> 300.
+          # #314: filter-out the 34 host tools from PRODUCT_HOST_PACKAGES in the device mk — PROVEN A NO-OP in #316 (import-nodes expands inheritance after the filter runs; removal moved to prune_host_packages.py at source).
+          # Standing rules from this block: fix the UNION across sibling runs, never just the reported subset (Soong reports a different subset every run); stub ONLY what a raw log reports, never pre-stub; empty dirs are by design (Soong's bootstrap path-existence check only); echoed script text is never an emitted error (count genuine errors by execution timestamps); each fix exposes the next check in the same batch (one-layer-deeper pattern); cache is SETTLED (save-always saves nothing).
+          # Watch items in this block are CLOSED: the predicted undefined-module errors (libskia_renderengine, libpowermanager_aidl) never surfaced — Soong generation passed in runs #327/#328.
+          # (The #299–#314 prose was removed in the
+          # #329 round to stay under GitHub's 500 KB workflow
+          # limit; NOTHING else changed — the full per-round
+          # narrative lives in the manifest doc blocks for that
+          # round and in the preserved cron_body history files.)
           rm -rf system/apex/tests
           rm -rf system/core/init/test_upgrade_mte system/core/debuggerd/test_permissive_mte
           # system/tools/hidl/test + system/tools/hidl/hidl2aidl/test
@@ -2705,7 +1679,7 @@ jobs:
             echo "::error::prune failed — hardware/samsung leftovers:$LEFTOVER"
             exit 1
           fi
-          LEFTOVER="$(find hardware/samsung/aidl -mindepth 1 -maxdepth 1 -type d ! -name light)"
+          LEFTOVER="$(find hardware/samsung/aidl -mindepth 1 -maxdepth 1 -type d ! -name light ! -name vibrator)"
           if [ -n "$LEFTOVER" ]; then
             echo "::error::prune failed — hardware/samsung/aidl leftovers:$LEFTOVER"
             exit 1
@@ -6821,9 +5795,9 @@ jobs:
           test -f test/vts/tools/vts-core-tradefed/build/config.mk || { echo "::error::pre-build guard: stub source missing at build time: test/vts/tools/vts-core-tradefed/build/config.mk"; exit 1; }
           grep -Fq 'COMPATIBILITY_TESTCASES_OUT_vts := $(HOST_OUT)/vts/android-vts/testcases' test/vts/tools/vts-core-tradefed/build/config.mk || { echo "::error::pre-build guard: COMPATIBILITY_TESTCASES_OUT_vts assignment missing at build time in test/vts/tools/vts-core-tradefed/build/config.mk"; exit 1; }
           echo "Pre-build guard passed: pruned paths absent, stubs present."
-          # Single module only. No ALLOW_MISSING_DEPENDENCIES — a missing
+          # Two modules now: lights + vibrator. No ALLOW_MISSING_DEPENDENCIES — a missing
           # dep must fail here, not be silently skipped.
-          m -j"$(nproc)" android.hardware.light-service.samsung 2>&1 | tee build-lights.log
+          m -j"$(nproc)" android.hardware.light-service.samsung android.hardware.vibrator-service.samsung 2>&1 | tee build-lights.log
           echo "=== disk after build ==="
           df -h
 
@@ -6858,6 +5832,29 @@ jobs:
           # The .rc and VINTF fragment should be installed alongside the
           # binary; warn (do not fail) if their install paths differ.
           find out/target/product/yuzora_lights/system/vendor/etc -name "*light-service.samsung*" -print || true
+          # Vibrator HAL (run #329): same checks as the lights HAL.
+          VBIN="out/target/product/yuzora_lights/system/vendor/bin/hw/android.hardware.vibrator-service.samsung"
+          test -f "$VBIN" || { echo "::error::built vibrator binary missing: $VBIN"; exit 1; }
+          ls -l "$VBIN"
+          file "$VBIN"
+          readelf -h "$VBIN" | grep -qi "aarch64" \
+            || { echo "::error::built vibrator binary is not AArch64"; exit 1; }
+          # Proof the fork's code is IN the binary: the Samsung
+          # Vibrator.cpp carries the "sec_vibrator_inputff" device
+          # name string (force-feedback detection); the unstripped
+          # copy keeps .rodata.
+          VUNSTRIPPED="out/target/product/yuzora_lights/symbols/system/vendor/bin/hw/android.hardware.vibrator-service.samsung"
+          if [ -f "$VUNSTRIPPED" ]; then
+            if strings "$VUNSTRIPPED" 2>/dev/null | grep -q "sec_vibrator_inputff"; then
+              echo "Fork code confirmed: sec_vibrator_inputff present in unstripped vibrator binary."
+            else
+              echo "::error::sec_vibrator_inputff NOT found in unstripped vibrator binary — the fork's vibrator code did not compile in"
+              exit 1
+            fi
+          else
+            echo "::warning::unstripped vibrator symbols binary not found at $VUNSTRIPPED — string check skipped (binary + arch checks still passed)"
+          fi
+          find out/target/product/yuzora_lights/system/vendor/etc -name "*vibrator-service.samsung*" -print || true
           # Build info for the artifact.
           {
             echo "product: yuzora_lights-trunk_staging-userdebug"
@@ -6868,6 +5865,10 @@ jobs:
             echo "binary: $BIN"
             echo "size: $(stat -c%s "$BIN") bytes"
             echo "sha256: $(sha256sum "$BIN" | cut -d' ' -f1)"
+            echo "vibrator module: android.hardware.vibrator-service.samsung"
+            echo "vibrator binary: $VBIN"
+            echo "vibrator size: $(stat -c%s "$VBIN") bytes"
+            echo "vibrator sha256: $(sha256sum "$VBIN" | cut -d' ' -f1)"
           } > BUILD_INFO.txt
           cat BUILD_INFO.txt
 
@@ -6888,6 +5889,19 @@ jobs:
             lights-build/out/target/product/yuzora_lights/system/vendor/bin/hw/android.hardware.light-service.samsung
             lights-build/out/target/product/yuzora_lights/system/vendor/etc/init/android.hardware.light-service.samsung.rc
             lights-build/out/target/product/yuzora_lights/system/vendor/etc/vintf/manifest/android.hardware.light-service.samsung.xml
+            lights-build/build-lights.log
+            lights-build/BUILD_INFO.txt
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload vibrator HAL artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vibrator-hal-m51
+          path: |
+            lights-build/out/target/product/yuzora_lights/system/vendor/bin/hw/android.hardware.vibrator-service.samsung
+            lights-build/out/target/product/yuzora_lights/system/vendor/etc/init/android.hardware.vibrator-service.samsung.rc
+            lights-build/out/target/product/yuzora_lights/system/vendor/etc/vintf/manifest/android.hardware.vibrator-service.samsung.xml
             lights-build/build-lights.log
             lights-build/BUILD_INFO.txt
           retention-days: 14
