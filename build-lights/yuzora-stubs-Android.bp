@@ -6611,6 +6611,43 @@ android_app_certificate {
     ],
 }
 
+// Run #334 fix: 2 new stubs (see the comment block
+// in the prune step of .github/workflows/build-lights-hal.yml for
+// the per-module verification).
+// The kept vibrator apex (hardware/interfaces/vibrator/aidl/default/
+// apex/Android.bp:12) names key "com.android.hardware.key" and
+// certificate ":com.android.hardware.certificate", and both modules
+// are undefined in the synced tree at android-15.0.0_r32, so Soong
+// fails the build with two "depends on undefined module" errors
+// (run #333). Their stub types match the upstream types exactly, and
+// the types are forced by the Soong source itself, not just by
+// matching upstream: the apex dep visitor hard-requires these two
+// types for the key and certificate edges, so a plain filegroup stub
+// would fail the type check even if the name existed. Each stub
+// carries only the properties upstream carries, plus public
+// visibility. The key stub names the exact upstream key filenames,
+// so the keyname check passes, since both filenames share the same
+// base. The four dummy files are created by the prune step. Their
+// contents are never parsed at Soong time, only existence plus the
+// keyname match are checked, and never used at build time: the
+// vibrator apex itself is never built for the lights target and
+// nothing signs.
+apex_key {
+    name: "com.android.hardware.key",
+    public_key: "com.android.hardware.avbpubkey",
+    private_key: "com.android.hardware.pem",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+android_app_certificate {
+    name: "com.android.hardware.certificate",
+    certificate: "com.android.hardware",
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
 // Runs #255/#256/#257/#258 fix: 1 new stub (see the comment block
 // in the prune step of .github/workflows/build-lights-hal.yml for
 // the per-module verification).
