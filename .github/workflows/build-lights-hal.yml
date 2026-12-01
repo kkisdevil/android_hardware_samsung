@@ -5927,15 +5927,25 @@ jobs:
           # libc.so - the unstripped copy keeps symbols (mirror the
           # lights/vibrator/health nm checks above; never `strings`
           # on a literal - run #334 lesson).
+          # Run #377 fix: the scudo symbols are localised by
+          # bionic's version script (libc.map.txt lists zero
+          # scudo entries and ends the LIBC node with
+          # `local: *;`, LOS lineage-22.2 and AOSP r32 alike),
+          # so the shims land in libc.so as "t" symbols, not
+          # "T" — run #376 proved it: the build went 1425/1425
+          # with the shims linked (the #358 link would have
+          # failed otherwise), yet the strict " T " pattern
+          # matched nothing. Mirror the #363 AOR pattern:
+          # " [Tt] ", not " T ".
           LIBC_UNSTRIPPED="out/soong/.intermediates/bionic/libc/libc/android_arm64_armv8-a_shared/unstripped/libc.so"
           if [ -f "$LIBC_UNSTRIPPED" ]; then
-            if nm "$LIBC_UNSTRIPPED" 2>/dev/null | grep -q " T scudo_malloc"; then
+            if nm "$LIBC_UNSTRIPPED" 2>/dev/null | grep -q " [Tt] scudo_malloc"; then
               echo "Scudo shims confirmed: scudo_malloc present in unstripped libc.so."
             else
               echo "::error::scudo_malloc NOT found in unstripped libc.so — the libscudo shims did not link in"
               exit 1
             fi
-            if nm "$LIBC_UNSTRIPPED" 2>/dev/null | grep -q " T __scudo_get_ring_buffer_addr"; then
+            if nm "$LIBC_UNSTRIPPED" 2>/dev/null | grep -q " [Tt] __scudo_get_ring_buffer_addr"; then
               echo "Scudo shims confirmed: __scudo_get_ring_buffer_addr present in unstripped libc.so."
             else
               echo "::error::__scudo_get_ring_buffer_addr NOT found in unstripped libc.so — the libscudo shims did not link in"
