@@ -6028,4 +6028,39 @@ Fix, same established pattern (stub, don't sync; prune test dirs): the workflow 
 
   <project path="hardware/samsung" name="kkisdevil/android_hardware_samsung" revision="refs/heads/lineage-22.2" clone-depth="1" />
 
+  <!-- Run #378: six new projects for the sensors closure (all-HALs round).
+       system/libhidl + system/libhwbinder + system/libfmq +
+       hardware/libhardware_legacy + system/hardware/interfaces +
+       hardware/lineage/interfaces. Manifest 33 -> 39 projects. -->
+
+  <!-- system/libhidl: the real libhidlbase (the sensors service calls its
+       symbols; a stub would link but leave HIDL transport dead at runtime).
+       LineageOS lineage-22.2. -->
+  <project path="system/libhidl" name="LineageOS/android_system_libhidl" clone-depth="1" />
+
+  <!-- system/libhwbinder: real libhwbinder-impl-internal +
+       libhwbinder-impl-shared-libs + libhwbinder_headers. AOSP r32. -->
+  <project path="system/libhwbinder" name="platform/system/libhwbinder" remote="aosp" revision="refs/tags/android-15.0.0_r32" clone-depth="1" />
+
+  <!-- system/libfmq: real libfmq + libfmq-base (a libhidlbase dep).
+       LineageOS lineage-22.2. Residual risk: the rust modules
+       (libfmq_bindgen needs common.fmq-V1-rust + common-V2-rust +
+       liblog_rust + libzerocopy) are unverified — the run will name them. -->
+  <project path="system/libfmq" name="LineageOS/android_system_libfmq" clone-depth="1" />
+
+  <!-- hardware/libhardware_legacy: real libhardware_legacy + real libpower
+       (incl. the wake-lock functions HalProxy.cpp/Sensors.h really call).
+       AOSP r32. -->
+  <project path="hardware/libhardware_legacy" name="platform/hardware/libhardware_legacy" remote="aosp" revision="refs/tags/android-15.0.0_r32" clone-depth="1" />
+
+  <!-- system/hardware/interfaces: the suspend AIDL home
+       (android.system.suspend-V1-ndk + system_suspend_defaults +
+       suspend.control.internal-ndk). AOSP r32. Kept whole in the prune. -->
+  <project path="system/hardware/interfaces" name="platform/system/hardware/interfaces" remote="aosp" revision="refs/tags/android-15.0.0_r32" clone-depth="1" />
+
+  <!-- hardware/lineage/interfaces: vendor.lineage.powershare + vendor.lineage.touch
+       aidl_interfaces (both V1 only, frozen true). LineageOS lineage-22.2.
+       Pruned in the workflow to powershare/aidl + touch/aidl only. -->
+  <project path="hardware/lineage/interfaces" name="LineageOS/android_hardware_lineage_interfaces" clone-depth="1" />
+
 </manifest>
