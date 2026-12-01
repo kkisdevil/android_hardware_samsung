@@ -1568,7 +1568,33 @@ cc_library_shared {
 }
 cc_library {
     name: "libjsoncpp",
-    srcs: ["empty.c"],
+    // Run #344 fix: REAL library from vendored AOSP r32 sources - run
+    // #343 died at build-step line 1581 (ONLY genuine error):
+    // generateInheritanceHierarchy.cpp:21 fatal error: 'json/json.h'
+    // file not found, and the TU calls Json::Value/StreamWriterBuilder,
+    // so headers alone (the #342 hwbinder pattern) would still fail the
+    // link. The runs #105/#106/#107 stub was name-only (empty.c, no
+    // include dir, no symbols). Upstream (external/jsoncpp/Android.bp,
+    // r32) this is a plain cc_library with these srcs + include dirs +
+    // cflags (inlined here - no cc_defaults, to avoid a colliding name).
+    // Sources + headers live as static files in the fork at
+    // build-lights/yuzora-stubs/jsoncpp/ (byte-exact AOSP r32, 15 files,
+    // blob SHAs verified) and are copied into yuzora-stubs/jsoncpp/ by
+    // the prune step. external/jsoncpp stays UNSYNCED (never sync it).
+    srcs: [
+        "jsoncpp/src/lib_json/json_reader.cpp",
+        "jsoncpp/src/lib_json/json_value.cpp",
+        "jsoncpp/src/lib_json/json_writer.cpp",
+    ],
+    local_include_dirs: ["jsoncpp/src/lib_json"],
+    export_include_dirs: ["jsoncpp/include"],
+    cflags: [
+        "-DJSON_USE_EXCEPTION=0",
+        "-DJSONCPP_NO_LOCALE_SUPPORT",
+        "-Wall",
+        "-Werror",
+        "-Wno-implicit-fallthrough",
+    ],
     host_supported: true,
     target: { windows: { enabled: true } },
     visibility: [
