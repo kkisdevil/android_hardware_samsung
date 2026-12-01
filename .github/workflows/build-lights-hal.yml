@@ -2741,8 +2741,9 @@ jobs:
           cat > external/llvm-libc/Android.bp <<'EOF'
           cc_library_static {
               name: "llvmlibc",
-              srcs: ["empty.c"],
+              srcs: ["empty.c", "yuzora_llvmlibc_shims.c"],
               stl: "none",
+              cflags: ["-fno-builtin"],
               system_shared_libs: [],
               host_supported: true,
               apex_available: [
@@ -2764,6 +2765,88 @@ jobs:
           test -f external/llvm-libc/empty.c \
             || { echo "::error::stub source missing after creation: external/llvm-libc/empty.c"; exit 1; }
           grep -Fq '__attribute__((weak)) int yuzora_stub_empty;' external/llvm-libc/empty.c || { echo "::error::stub source not weak after creation: external/llvm-libc/empty.c"; exit 1; }
+          # Run #358 fix: the llvmlibc stub must define bsearch /
+          # strlcat / strlcpy for real. At r32 / lineage-22.2 bionic
+          # implements them ONLY in llvm-libc (libc_bionic
+          # whole-archives //external/llvm-libc:llvmlibc; libc.map.txt
+          # lists all three under LIBC; no bionic source defines them
+          # - libc_openbsd omits strlcat/strlcpy, no bsearch source
+          # exists in bionic). The empty-only stub left them undefined
+          # and run #357 died at the libc.so link on ld.lld version
+          # script assignment failures (masked in #356 by the
+          # duplicate-symbol abort). Minimal self-contained BSD/POSIX
+          # implementations, same class as the run #347 sha256.c.
+          cat > external/llvm-libc/yuzora_llvmlibc_shims.c <<'EOF'
+          /* Run #358 shims - see the prune-step comment below.
+           * At AOSP r32 / LineageOS lineage-22.2, bionic implements bsearch,
+           * strlcat and strlcpy ONLY in external/llvm-libc: libc_bionic takes
+           * //external/llvm-libc:llvmlibc in whole_static_libs, bionic/libc/
+           * libc.map.txt lists all three under LIBC, and NO bionic source defines
+           * them (libc_openbsd omits strlcat/strlcpy; no bsearch source exists in
+           * bionic at all). This stub previously defined only yuzora_stub_empty,
+           * so run #357 died at the libc.so link: ld.lld version script
+           * assignment of 'LIBC' to symbol 'bsearch'/'strlcat'/'strlcpy' failed:
+           * symbol not defined (masked in #356 - lld's duplicate-symbol error
+           * aborted before version-script verification). Minimal self-contained
+           * BSD/POSIX implementations, same class as the run #347 self-contained
+           * sha256.c: no library calls, no headers beyond <stddef.h>. Compiled
+           * with -fno-builtin (stub cflags) so clang cannot rewrite the loops
+           * into calls to the very functions being defined.
+           */
+          #include <stddef.h>
+
+          void *bsearch(const void *key, const void *base, size_t nmemb, size_t size, int (*compar)(const void *, const void *)) {
+              size_t lo = 0;
+              size_t hi = nmemb;
+              while (lo < hi) {
+                  size_t mid = lo + (hi - lo) / 2;
+                  const void *p = (const char *)base + mid * size;
+                  int c = compar(key, p);
+                  if (c == 0) return (void *)p;
+                  if (c < 0) hi = mid;
+                  else lo = mid + 1;
+              }
+              return 0;
+          }
+
+          size_t strlcpy(char *dst, const char *src, size_t siz) {
+              size_t slen = 0;
+              while (src[slen] != '\0') slen++;
+              if (siz != 0) {
+                  size_t n = slen < siz - 1 ? slen : siz - 1;
+                  size_t i = 0;
+                  while (i < n) {
+                      dst[i] = src[i];
+                      i++;
+                  }
+                  dst[n] = '\0';
+              }
+              return slen;
+          }
+
+          size_t strlcat(char *dst, const char *src, size_t siz) {
+              size_t dlen = 0;
+              while (dlen < siz && dst[dlen] != '\0') dlen++;
+              size_t slen = 0;
+              while (src[slen] != '\0') slen++;
+              if (dlen < siz) {
+                  size_t n = siz - dlen - 1;
+                  size_t i = 0;
+                  while (i < n && src[i] != '\0') {
+                      dst[dlen + i] = src[i];
+                      i++;
+                  }
+                  dst[dlen + i] = '\0';
+              }
+              return dlen + slen;
+          }
+
+          EOF
+          test -f external/llvm-libc/yuzora_llvmlibc_shims.c \
+            || { echo "::error::stub source missing after creation: external/llvm-libc/yuzora_llvmlibc_shims.c"; exit 1; }
+          grep -Fq 'void *bsearch(const void *key,' external/llvm-libc/yuzora_llvmlibc_shims.c || { echo "::error::stub shim missing after creation: bsearch"; exit 1; }
+          grep -Fq 'size_t strlcpy(char *dst, const char *src, size_t siz) {' external/llvm-libc/yuzora_llvmlibc_shims.c || { echo "::error::stub shim missing after creation: strlcpy"; exit 1; }
+          grep -Fq 'size_t strlcat(char *dst, const char *src, size_t siz) {' external/llvm-libc/yuzora_llvmlibc_shims.c || { echo "::error::stub shim missing after creation: strlcat"; exit 1; }
           # Runs #78/#79/#80 fix: minimal valid XSD skeleton for the
           # compatibility_matrix_schema filegroup above. The .xml matrix
           # modules are never built here, so this file is never read by
@@ -5883,6 +5966,16 @@ jobs:
           test -f external/llvm-libc/empty.c || { echo "::error::pre-build guard: stub source missing at build time: external/llvm-libc/empty.c"; exit 1; }
           # Run #357 fix: same weak-symbol pin as W3, for the llvm-libc stub.
           grep -Fq '__attribute__((weak)) int yuzora_stub_empty;' external/llvm-libc/empty.c || { echo "::error::pre-build guard: stub symbol not weak at build time: external/llvm-libc/empty.c"; exit 1; }
+          # Run #358 fix: the llvmlibc shims must be present at build
+          # time (same file + grep form as the prune step above) —
+          # without them the libc.so link fails the version-script
+          # check for bsearch / strlcat / strlcpy (run #357).
+          test -f external/llvm-libc/yuzora_llvmlibc_shims.c || { echo "::error::pre-build guard: stub source missing at build time: external/llvm-libc/yuzora_llvmlibc_shims.c"; exit 1; }
+          grep -Fq 'void *bsearch(const void *key,' external/llvm-libc/yuzora_llvmlibc_shims.c || { echo "::error::pre-build guard: stub shim missing at build time: bsearch"; exit 1; }
+          grep -Fq 'size_t strlcpy(char *dst, const char *src, size_t siz) {' external/llvm-libc/yuzora_llvmlibc_shims.c || { echo "::error::pre-build guard: stub shim missing at build time: strlcpy"; exit 1; }
+          grep -Fq 'size_t strlcat(char *dst, const char *src, size_t siz) {' external/llvm-libc/yuzora_llvmlibc_shims.c || { echo "::error::pre-build guard: stub shim missing at build time: strlcat"; exit 1; }
+          grep -Fq 'yuzora_llvmlibc_shims.c' external/llvm-libc/Android.bp || { echo "::error::pre-build guard: stub llvmlibc (external/llvm-libc) missing shims src"; exit 1; }
+          grep -Fq '"-fno-builtin"' external/llvm-libc/Android.bp || { echo "::error::pre-build guard: stub llvmlibc (external/llvm-libc) missing -fno-builtin cflags"; exit 1; }
           # Runs #150/#151/#152 fix: the new stubs must be present at
           # build time (same `name: "..."` grep form as above).
           for stub in AdbWinApi AdbWinUsbApi; do
