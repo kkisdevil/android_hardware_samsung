@@ -4363,25 +4363,23 @@ cc_library_static {
         "gwp_asan/gwp_asan/stack_trace_compressor.cpp",
     ],
     header_libs: ["gwp_asan_headers"],
+    stl: "none",
     // Run #354 fix: run #353 died at the first REAL gwp_asan
-    // compile (504/1420, 35%) - 'assert.h' + 'pthread.h' not found:
+    // compile (507/1420, 35%) - 'assert.h' + 'pthread.h' not found:
     // the #350 fix inlined upstream's cc_defaults but DROPPED the
     // target.bionic.header_libs ["libc_headers"] that upstream's
     // gwp_asan_no_libs_defaults carries (external/gwp_asan/Android.bp,
     // android-15.0.0_r32) - the ONLY bionic include path the real
-    // sources get (-nostdlibinc). All 13 compiled sources' reachable
-    // includes are bionic libc headers; the <lib/sync/mutex.h> +
-    // <zircon/types.h> includes are Fuchsia-only, never compiled.
-    // Scoped to target.bionic (upstream's exact form) so the host
-    // variant still uses glibc headers; stl none +
-    // system_shared_libs [] kept (the #155 checks grep for them).
+    // sources get (-nostdlibinc). The bare system_shared_libs: []
+    // is replaced by upstream's exact bionic-scoped form (keeps "no
+    // libc dependency" - libc links gwp_asan whole_static, so a
+    // default libc dep would be a cycle). stl none kept.
     target: {
         bionic: {
+            system_shared_libs: [],
             header_libs: ["libc_headers"],
         },
     },
-    stl: "none",
-    system_shared_libs: [],
     host_supported: true,
     apex_available: [
         "//apex_available:platform",
@@ -4901,16 +4899,17 @@ cc_library_static {
         "gwp_asan/gwp_asan/stack_trace_compressor.cpp",
     ],
     header_libs: ["gwp_asan_headers"],
+    stl: "none",
     // Run #354 fix: same as gwp_asan above - run #353 died on
-    // 'assert.h' not found in crash_handler.cpp (505/1420); the
-    // #350 fix dropped upstream's target.bionic.header_libs
+    // 'assert.h' not found in crash_handler.cpp (507/1420); the #350
+    // fix dropped upstream's target.bionic.header_libs
     // ["libc_headers"] (gwp_asan_no_libs_defaults, external/
-    // gwp_asan/Android.bp, android-15.0.0_r32). Scoped to
-    // target.bionic (upstream's exact form); stl none +
-    // system_shared_libs [] kept; name stays right after
-    // cc_library_static { (the #168/#169/#170 guard).
+    // gwp_asan/Android.bp, android-15.0.0_r32). Full upstream form
+    // here (stl none + bionic-scoped [] + header_libs); name stays
+    // right after cc_library_static { (the #168/#169/#170 guard).
     target: {
         bionic: {
+            system_shared_libs: [],
             header_libs: ["libc_headers"],
         },
     },
