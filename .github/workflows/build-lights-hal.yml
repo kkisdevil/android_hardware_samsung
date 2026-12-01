@@ -2252,6 +2252,28 @@ jobs:
           cp -r .repo/manifests/build-lights/yuzora-stubs/gwp_asan yuzora-stubs/gwp_asan
           for f in gwp_asan/common.h gwp_asan/crash_handler.h gwp_asan/definitions.h gwp_asan/guarded_pool_allocator.h gwp_asan/mutex.h gwp_asan/options.h gwp_asan/options.inc gwp_asan/stack_trace_compressor.h gwp_asan/utilities.h gwp_asan/common.cpp gwp_asan/crash_handler.cpp gwp_asan/guarded_pool_allocator.cpp gwp_asan/stack_trace_compressor.cpp gwp_asan/platform_specific/common_posix.cpp gwp_asan/platform_specific/guarded_pool_allocator_posix.cpp gwp_asan/platform_specific/guarded_pool_allocator_posix.h gwp_asan/platform_specific/guarded_pool_allocator_tls.h gwp_asan/platform_specific/mutex_posix.cpp gwp_asan/platform_specific/mutex_posix.h gwp_asan/platform_specific/utilities_posix.cpp gwp_asan/platform_specific/mutex_fuchsia.h gwp_asan/platform_specific/guarded_pool_allocator_fuchsia.h; do test -f "yuzora-stubs/gwp_asan/$f" || { echo "::error::gwp_asan file missing after copy: yuzora-stubs/gwp_asan/$f"; exit 1; }; done
           echo "run #350 gwp_asan sources copied: 22 files at yuzora-stubs/gwp_asan/."
+          # Run #359 fix: run #358 died at the libc.so link on 20
+          # undefined scudo symbols (lld stops at 20; the full union
+          # is 26). bionic links the REAL libscudo whole-static via
+          # libc_native_allocator_defaults (-DUSE_SCUDO), but
+          # external/scudo is NOT synced, so the runs #155 libscudo
+          # stub defines only yuzora_stub_empty. The shims are a
+          # minimal self-contained mmap allocator (same class as the
+          # run #347 sha256.c / run #358 llvmlibc shims) as a static
+          # file at build-lights/yuzora-stubs/yuzora_scudo_shims.c,
+          # copied here (same mechanism as the run #350 gwp_asan
+          # sources). It CANNOT be a heredoc: the workflow is ~503 KB
+          # vs GitHub's 512,000-byte limit. The libscudo srcs +
+          # -fno-builtin cflags live in the static
+          # build-lights/yuzora-stubs-Android.bp (pinned below).
+          test -f .repo/manifests/build-lights/yuzora-stubs/yuzora_scudo_shims.c || { echo "::error::scudo shims missing in manifest repo: build-lights/yuzora-stubs/yuzora_scudo_shims.c - upload it first"; exit 1; }
+          cp .repo/manifests/build-lights/yuzora-stubs/yuzora_scudo_shims.c yuzora-stubs/yuzora_scudo_shims.c
+          test -f yuzora-stubs/yuzora_scudo_shims.c || { echo "::error::scudo shims missing after copy: yuzora-stubs/yuzora_scudo_shims.c"; exit 1; }
+          grep -Fq 'void *scudo_malloc(size_t size) {' yuzora-stubs/yuzora_scudo_shims.c || { echo "::error::scudo shim missing after copy: scudo_malloc"; exit 1; }
+          grep -Fq 'const char *__scudo_get_ring_buffer_addr(void) {' yuzora-stubs/yuzora_scudo_shims.c || { echo "::error::scudo shim missing after copy: __scudo_get_ring_buffer_addr"; exit 1; }
+          sed -n '/name: "libscudo"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq 'yuzora_scudo_shims.c' || { echo "::error::stub libscudo missing shims src in yuzora-stubs/Android.bp"; exit 1; }
+          sed -n '/name: "libscudo"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq '"-fno-builtin"' || { echo "::error::stub libscudo missing -fno-builtin cflags in yuzora-stubs/Android.bp"; exit 1; }
+          echo "run #359 scudo shims copied: yuzora_scudo_shims.c at yuzora-stubs/."
           # Run #337 fix: the real android.hidl.base@1.0 HIDL interface (in
           # yuzora-stubs/Android.bp, below) needs its .hal sources next to the
           # root: hidl-gen resolves android.hidl.base@1.0::IBase via
@@ -5597,6 +5619,14 @@ jobs:
           # step) must exist at build time - bionic libc compiles + links
           # against them (android_mallopt.cpp + gwp_asan_wrappers.cpp).
           for f in gwp_asan/common.h gwp_asan/crash_handler.h gwp_asan/definitions.h gwp_asan/guarded_pool_allocator.h gwp_asan/mutex.h gwp_asan/options.h gwp_asan/options.inc gwp_asan/stack_trace_compressor.h gwp_asan/utilities.h gwp_asan/common.cpp gwp_asan/crash_handler.cpp gwp_asan/guarded_pool_allocator.cpp gwp_asan/stack_trace_compressor.cpp gwp_asan/platform_specific/common_posix.cpp gwp_asan/platform_specific/guarded_pool_allocator_posix.cpp gwp_asan/platform_specific/guarded_pool_allocator_posix.h gwp_asan/platform_specific/guarded_pool_allocator_tls.h gwp_asan/platform_specific/mutex_posix.cpp gwp_asan/platform_specific/mutex_posix.h gwp_asan/platform_specific/utilities_posix.cpp gwp_asan/platform_specific/mutex_fuchsia.h gwp_asan/platform_specific/guarded_pool_allocator_fuchsia.h; do test -f "yuzora-stubs/gwp_asan/$f" || { echo "::error::pre-build guard: gwp_asan file missing at build time: yuzora-stubs/gwp_asan/$f"; exit 1; }; done
+          # Run #359 fix: the scudo shims (copied in the prune step)
+          # must exist at build time - bionic libc links against them
+          # (malloc_common.cpp + gwp_asan_wrappers.cpp + heap_tagging.cpp).
+          test -f yuzora-stubs/yuzora_scudo_shims.c || { echo "::error::pre-build guard: scudo shims missing at build time: yuzora-stubs/yuzora_scudo_shims.c"; exit 1; }
+          grep -Fq 'void *scudo_malloc(size_t size) {' yuzora-stubs/yuzora_scudo_shims.c || { echo "::error::pre-build guard: scudo shim missing at build time: scudo_malloc"; exit 1; }
+          grep -Fq 'const char *__scudo_get_ring_buffer_addr(void) {' yuzora-stubs/yuzora_scudo_shims.c || { echo "::error::pre-build guard: scudo shim missing at build time: __scudo_get_ring_buffer_addr"; exit 1; }
+          sed -n '/name: "libscudo"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq 'yuzora_scudo_shims.c' || { echo "::error::pre-build guard: stub libscudo missing shims src"; exit 1; }
+          sed -n '/name: "libscudo"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq '"-fno-builtin"' || { echo "::error::pre-build guard: stub libscudo missing -fno-builtin cflags"; exit 1; }
           for stub in libsepol libpcre2 libselinux compatibility_matrix_schema apex-lowest-min-sdk-version use_libaidlvintf_gtest_helper_static neuralnetworks_utils_defaults keymint_use_latest_hal_aidl_ndk_shared avf_build_flags_cc libvintf_static_user_defaults android.hardware.power-ndk_shared android.hardware.power-ndk_export_shared android.hardware.power-ndk_static android.hardware.graphics.common-ndk_shared android.hardware.graphics.common-ndk_static android.hardware.graphics.composer3-ndk_shared android.hardware.graphics.composer3-ndk_static android.hardware.graphics.allocator-ndk_shared cts_defaults android.os.hintmanager_aidl-ndk skia_renderengine_deps libskia_renderengine framework-module-defaults framework-system-server-module-defaults art.module.public.api.stubs art.module.public.api.stubs.module_lib art.module.intra.core.api.stubs art-module-intra-core-api-stubs-system-modules-lib art.module.api.annotations.for.system.modules core-lambda-stubs-for-system-modules libprotobuf-java-full libprotobuf-java-lite libprotobuf-java-nano bouncycastle-unbundled bouncycastle-bcpkix-unbundled conscrypt-unbundled apksig doclava jsilver commons-cli-1.2 unsupportedappusage android.test.base android.test.mock org.apache.http.legacy hwbinder.stubs android.hidl.manager-V1.0-java core-all-system-modules libwinpthread libconscrypt_openjdk_jni; do
             grep -q "$stub" yuzora-stubs/Android.bp \
               || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
@@ -6612,6 +6642,27 @@ jobs:
             echo "::warning::unstripped health symbols binary not found at $HUNSTRIPPED — symbol check skipped (binary + arch checks still passed)"
           fi
           find out/target/product/yuzora_lights/system/vendor/etc -name "*health-service.samsung*" -print || true
+          # Run #359 fix: proof the scudo shims are IN the built
+          # libc.so - the unstripped copy keeps symbols (mirror the
+          # lights/vibrator/health nm checks above; never `strings`
+          # on a literal - run #334 lesson).
+          LIBC_UNSTRIPPED="out/soong/.intermediates/bionic/libc/libc/android_arm64_armv8-a_shared/unstripped/libc.so"
+          if [ -f "$LIBC_UNSTRIPPED" ]; then
+            if nm "$LIBC_UNSTRIPPED" 2>/dev/null | grep -q " T scudo_malloc"; then
+              echo "Scudo shims confirmed: scudo_malloc present in unstripped libc.so."
+            else
+              echo "::error::scudo_malloc NOT found in unstripped libc.so — the libscudo shims did not link in"
+              exit 1
+            fi
+            if nm "$LIBC_UNSTRIPPED" 2>/dev/null | grep -q " T __scudo_get_ring_buffer_addr"; then
+              echo "Scudo shims confirmed: __scudo_get_ring_buffer_addr present in unstripped libc.so."
+            else
+              echo "::error::__scudo_get_ring_buffer_addr NOT found in unstripped libc.so — the libscudo shims did not link in"
+              exit 1
+            fi
+          else
+            echo "::warning::unstripped libc.so not found at $LIBC_UNSTRIPPED — scudo symbol check skipped (binary + arch checks still passed)"
+          fi
           # Build info for the artifact.
           {
             echo "product: yuzora_lights-trunk_staging-userdebug"
