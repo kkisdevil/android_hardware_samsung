@@ -1238,6 +1238,8 @@ jobs:
           # + health/2.1 + health/utils (the health HAL: AIDL interface +
           # HIDL headers + HealthLoop) + sensors/ + usb/ + memtrack/ +
           # biometrics/ (run #378: the six new HALs' interfaces) +
+          # keymaster/aidl (run #382: the fingerprint aidl imports
+          # keymaster-V3/V4 — see the keymaster sub-loop below) +
           # compatibility_matrices (the vintf plugin, run #27).
           # + common/aidl + input/common/aidl (the two AIDL dirs whose
           # modules two synced aidl_interface modules import — runs
@@ -1247,7 +1249,7 @@ jobs:
           # loop below touches directories only, never files.
           for d in hardware/interfaces/*/; do
             case "$d" in
-              hardware/interfaces/light/|hardware/interfaces/compatibility_matrices/|hardware/interfaces/common/|hardware/interfaces/input/|hardware/interfaces/vibrator/|hardware/interfaces/health/|hardware/interfaces/sensors/|hardware/interfaces/usb/|hardware/interfaces/memtrack/|hardware/interfaces/biometrics/) ;;
+              hardware/interfaces/light/|hardware/interfaces/compatibility_matrices/|hardware/interfaces/common/|hardware/interfaces/input/|hardware/interfaces/vibrator/|hardware/interfaces/health/|hardware/interfaces/sensors/|hardware/interfaces/usb/|hardware/interfaces/memtrack/|hardware/interfaces/keymaster/|hardware/interfaces/biometrics/) ;;
               *) rm -rf "$d" ;;
             esac
           done
@@ -1368,6 +1370,23 @@ jobs:
           for d in hardware/interfaces/memtrack/*/; do
             case "$d" in
               hardware/interfaces/memtrack/aidl/) ;;
+              *) rm -rf "$d" ;;
+            esac
+          done
+          # hardware/interfaces/keymaster: keep ONLY aidl (run #382 —
+          # the samsung fingerprint service links fingerprint-V4-ndk,
+          # whose aidl_interface imports keymaster-V3/V4; the real
+          # android.hardware.keymaster aidl_interface lives in
+          # keymaster/aidl (LineageOS lineage-22.2, 5 .aidl files, all
+          # self-contained — they import only within the keymaster
+          # package; versions 1-4, imports [] each; frozen snapshots
+          # in aidl_api/ 1-4 + current). keymaster/3.0, 4.0, 4.1 are
+          # pruned: the HIDL keymaster modules stay stubbed
+          # (android.hardware.keymaster@4.0 + libkeymaster4). No vts/
+          # under keymaster/aidl, so no VTS prune needed here.)
+          for d in hardware/interfaces/keymaster/*/; do
+            case "$d" in
+              hardware/interfaces/keymaster/aidl/) ;;
               *) rm -rf "$d" ;;
             esac
           done
@@ -1963,6 +1982,7 @@ jobs:
             hardware/interfaces/memtrack hardware/interfaces/memtrack/aidl/Android.bp \
             hardware/interfaces/biometrics hardware/interfaces/biometrics/fingerprint/aidl/Android.bp \
             hardware/interfaces/biometrics/common/aidl/Android.bp hardware/interfaces/biometrics/common/util/Android.bp \
+            hardware/interfaces/keymaster hardware/interfaces/keymaster/aidl/Android.bp \
             hardware/interfaces/common/fmq hardware/interfaces/common/fmq/aidl/Android.bp \
             hardware/lineage/interfaces/powershare/aidl/Android.bp hardware/lineage/interfaces/touch/aidl/Android.bp \
             hardware/interfaces/compatibility_matrices \
@@ -1988,7 +2008,7 @@ jobs:
             fi
           done
           # No other subdir may survive in any of the four trees.
-          LEFTOVER="$(find hardware/interfaces -mindepth 1 -maxdepth 1 -type d ! -name light ! -name compatibility_matrices ! -name common ! -name input ! -name vibrator ! -name health ! -name sensors ! -name usb ! -name memtrack ! -name biometrics)"
+          LEFTOVER="$(find hardware/interfaces -mindepth 1 -maxdepth 1 -type d ! -name light ! -name compatibility_matrices ! -name common ! -name input ! -name vibrator ! -name health ! -name sensors ! -name usb ! -name memtrack ! -name keymaster ! -name biometrics)"
           if [ -n "$LEFTOVER" ]; then
             echo "::error::prune failed — hardware/interfaces leftovers:$LEFTOVER"
             exit 1
@@ -2055,6 +2075,10 @@ jobs:
           fi
           if [ -n "$(find hardware/interfaces/memtrack -mindepth 1 -maxdepth 1 -type d ! -name aidl)" ]; then
             echo "::error::prune failed — hardware/interfaces/memtrack leftovers (only aidl may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/keymaster -mindepth 1 -maxdepth 1 -type d ! -name aidl)" ]; then
+            echo "::error::prune failed — hardware/interfaces/keymaster leftovers (only aidl may remain)"
             exit 1
           fi
           if [ -n "$(find hardware/interfaces/biometrics -mindepth 1 -maxdepth 1 -type d ! -name fingerprint ! -name common)" ]; then
@@ -4398,6 +4422,7 @@ jobs:
           echo "use_libaidlvintf_gtest_helper_static + neuralnetworks_utils_defaults stubs created."
           echo "keymint_use_latest_hal_aidl_ndk_shared + avf_build_flags_cc + libvintf_static_user_defaults stubs created."
           echo "run #381 stubs created: keystore2_use_latest_aidl_ndk_shared + keystore2_use_latest_aidl_ndk_static cc_defaults stubs; keymint_use_latest_hal_aidl_ndk_static cc_defaults stub; android.hardware.security.keymint-latest-defaults aidl_interface_defaults stub."
+          echo "run #382 kept: hardware/interfaces/keymaster/aidl (fingerprint aidl imports keymaster-V3/V4; HIDL 3.0/4.0/4.1 pruned)."
           echo "runs #48/#49/#50 stubs created: power/graphics -ndk_shared + -ndk_static + -ndk_export_shared, cts_defaults, android.os.hintmanager_aidl-ndk (+ empty.c)."
           echo "runs #51/#52/#53 stubs created: skia_renderengine_deps + libskia_renderengine (+ empty.c)."
           echo "run #58 stubs created: framework-module-defaults + framework-system-server-module-defaults (empty java_defaults)."
@@ -4769,6 +4794,7 @@ jobs:
             hardware/interfaces/memtrack hardware/interfaces/memtrack/aidl/Android.bp \
             hardware/interfaces/biometrics hardware/interfaces/biometrics/fingerprint/aidl/Android.bp \
             hardware/interfaces/biometrics/common/aidl/Android.bp hardware/interfaces/biometrics/common/util/Android.bp \
+            hardware/interfaces/keymaster hardware/interfaces/keymaster/aidl/Android.bp \
             hardware/interfaces/common/fmq hardware/interfaces/common/fmq/aidl/Android.bp \
             hardware/lineage/interfaces/powershare/aidl/Android.bp hardware/lineage/interfaces/touch/aidl/Android.bp \
             hardware/interfaces/compatibility_matrices \
@@ -4793,7 +4819,7 @@ jobs:
               exit 1
             fi
           done
-          if [ -n "$(find hardware/interfaces -mindepth 1 -maxdepth 1 -type d ! -name light ! -name compatibility_matrices ! -name common ! -name input ! -name vibrator ! -name health ! -name sensors ! -name usb ! -name memtrack ! -name biometrics)" ]; then
+          if [ -n "$(find hardware/interfaces -mindepth 1 -maxdepth 1 -type d ! -name light ! -name compatibility_matrices ! -name common ! -name input ! -name vibrator ! -name health ! -name sensors ! -name usb ! -name memtrack ! -name keymaster ! -name biometrics)" ]; then
             echo "::error::pre-build guard: hardware/interfaces subdir present at build time (only light + vibrator + health + sensors + usb + memtrack + biometrics + compatibility_matrices + common + input may remain)"
             exit 1
           fi
@@ -4859,6 +4885,10 @@ jobs:
           fi
           if [ -n "$(find hardware/interfaces/memtrack -mindepth 1 -maxdepth 1 -type d ! -name aidl)" ]; then
             echo "::error::pre-build guard: hardware/interfaces/memtrack subdir present at build time (only aidl may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/keymaster -mindepth 1 -maxdepth 1 -type d ! -name aidl)" ]; then
+            echo "::error::pre-build guard: hardware/interfaces/keymaster subdir present at build time (only aidl may remain)"
             exit 1
           fi
           if [ -n "$(find hardware/interfaces/biometrics -mindepth 1 -maxdepth 1 -type d ! -name fingerprint ! -name common)" ]; then
