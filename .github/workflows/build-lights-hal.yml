@@ -475,765 +475,18 @@ jobs:
         working-directory: lights-build
         run: |
           set -euo pipefail
-          # Run #36 died in "Build lights HAL" (47s) at Soong's Android.bp
-          # analysis with 11 "depends on undefined module" errors for five
-          # modules — same failure shape as runs #24/#27 (blueprint-level
-          # deps), one layer deeper. The xsdc fix WORKED (bootstrap compiled
-          # all 114 steps, no xsd_config errors); the failure is now in
-          # whole-tree analysis of modules the lights HAL never needs.
-          #
-          # Runs #38/#39 (same commit 1e987f7, one minute apart) proved the
-          # undefined-module surface is MUCH larger than run #36's 11, and
-          # that Soong reports a DIFFERENT SUBSET every run: #38 failed with
-          # 5 errors, all in hardware/interfaces, NONE of which appear in
-          # #39's 6 errors (and vice versa). Chasing the reported subset one
-          # run at a time is whack-a-mole — so this step now fixes whole
-          # CLASSES at once: stub a shared defaults module once instead of
-          # pruning each referencing dir, and prune whole unrelated
-          # subtrees instead of single dirs.
-          #
-          # ANOMALY (run #39): run #39 still failed on doze/dap/bluetooth-
-          # VTS/libutils_headers errors although THIS step verified those
-          # paths deleted and printed both success lines. Either the files
-          # re-appeared between this step and `m`, or Soong read them from
-          # elsewhere. The build step re-verifies immediately before `m`
-          # (pre-build guard) to discriminate the two; if the guard passes
-          # and Soong still errors on those paths, the prune itself is not
-          # the problem.
-          #
-          # Four of the five modules are defined in projects FAR outside the
-          # minimal closure, and every referencing module is unrelated to
-          # the lights HAL — so they are PRUNED from the synced tree after
-          # sync (a repo manifest cannot exclude subdirectories of a synced
-          # project), instead of syncing gigabytes of new projects:
-          #
-          # - "SettingsLibDefaults" (used by hardware/samsung/doze
-          #   SamsungDoze + hardware/samsung/dap SamsungDAP) is a
-          #   java_defaults in frameworks/base/packages/SettingsLib/Android.bp
-          #   (LineageOS android_frameworks_base, lineage-22.2). Syncing
-          #   frameworks/base (~GBs, whose own .bp surface references
-          #   hundreds more unsynced modules) for two unrelated apps is
-          #   absurd. Doze (ambient display) + DAP have nothing to do with
-          #   the lights HAL.
-          # - "libcodec2-hidl-defaults" + "libcodec2-aidl-defaults" (used by
-          #   hardware/samsung/aidl/codec2 android.software.media.c2-service.samsung)
-          #   are cc_defaults in frameworks/av (media/codec2/hal/hidl/1.2/utils/Android.bp
-          #   + media/codec2/hal/aidl/Android.bp, lineage-22.2). Same reason:
-          #   frameworks/av is gigabytes; the codec2 media service is
-          #   unrelated to the lights HAL.
-          # - "use_libaidlvintf_gtest_helper_static" (used by VTS target
-          #   tests under hardware/google/interfaces/bluetooth/*/aidl/vts
-          #   AND hardware/interfaces/automotive/ivn_android_device/vts)
-          #   is a cc_defaults in system/libvintf/libaidlvintf_test_helper/Android.bp
-          #   (AOSP platform/system/libvintf, r32). Syncing system/libvintf
-          #   alone would NOT close the chain: the defaults' static_libs
-          #   need libz (external/zlib) + libselinux (external/selinux),
-          #   neither synced — it would cascade into more missing modules.
-          #   VTS tests are test-only and unrelated to the HAL. Run #38
-          #   proved the run #36 bluetooth-only prune was too narrow (the
-          #   ivn VTS test references the same module), so the module is
-          #   now STUBBED once below (empty cc_defaults — VTS tests are
-          #   never built, so only the NAME has to exist) AND every
-          #   remaining `vts` dir under hardware/interfaces +
-          #   hardware/google/interfaces is pruned as well.
-          # - "neuralnetworks_utils_defaults" (used by
-          #   hardware/interfaces/neuralnetworks/utils/{common,adapter/hidl})
-          #   is a cc_defaults defined outside the synced tree. The NN utils
-          #   are unrelated to the lights HAL, so it is STUBBED below
-          #   (empty cc_defaults — same reasoning as the VTS helper).
-          # - "latest_android_media_audio_common_types_import_interface"
-          #   + "latest_android_media_soundtrigger_types_import_interface"
-          #   (used in `defaults:` of the aidl_interface modules in
-          #   hardware/interfaces/audio/aidl + soundtrigger/aidl) are
-          #   defined in frameworks/av (unsynced, gigabytes). The audio +
-          #   soundtrigger AIDL trees are unrelated to the lights HAL, so
-          #   both subtrees are PRUNED whole (pruning only the aidl dirs
-          #   would leave sibling dirs referencing the same modules).
-          #
-          # Run #42 (45575623402, 12m22s, build step 26s) + run #41
-          # (45575497369, 18m36s, same code ec2a379, also FAILED) proved the
-          # class-level fix above was still too narrow: 4 NEW undefined-module
-          # errors, all in hardware/interfaces, none of them in the
-          # #36/#38/#39 sets — "latest_android_hardware_audio_common_import_interface"
-          # (hardware/interfaces/bluetooth/audio/aidl + automotive/audiocontrol/aidl),
-          # "vhalclient_defaults" (hardware/interfaces/automotive/remoteaccess/hal/default)
-          # and "latest_android_media_audio_common_types_import_interface"
-          # (hardware/interfaces/automotive/audiocontrol/aidl). The #38/#39
-          # fix itself HELD: the pre-build guard passed and Soong reported
-          # NONE of the #36/#38/#39 errors again — so the run #39 anomaly is
-          # RESOLVED (Soong reads the live tree; the files did not re-appear
-          # and the prune is not the problem). The errors are genuinely new
-          # dirs, one layer further out: Soong parses EVERY .bp file in the
-          # synced tree, and hardware/interfaces is FULL of .bp files
-          # referencing modules defined in unsynced frameworks/av and
-          # frameworks/hardware/interfaces. Pruning one subtree per run is
-          # the same whack-a-mole at a coarser grain — so this step now
-          # prunes by CLOSURE, not by error list: the HAL needs exactly ONE
-          # dir from each hardware tree, and everything else goes.
-          #
-          # What the HAL actually needs (traced file by file, README.md):
-          # - hardware/interfaces/light/aidl ONLY: the aidl_interface
-          #   android.hardware.light (versions 1+2, both with empty imports,
-          #   no `defaults:` — verified live at LineageOS lineage-22.2), whose
-          #   V2-ndk target the HAL links. Its 2.0/ HIDL dir and utils/
-          #   (blank_screen) are NOT in the closure, so they are pruned too.
-          #   The root hardware/interfaces/Android.bp STAYS: it defines
-          #   hidl_package_root "android.hardware" and the
-          #   hardware_interfaces_license module that light/aidl's
-          #   default_applicable_licenses needs.
-          # - hardware/interfaces/compatibility_matrices whole: it registers
-          #   the vintf-compatibility-matrix-soong-rules plugin (run #27 —
-          #   its deps kernel-config-soong-rules + soong-selinux + spdx-tools
-          #   are synced). Pruning it would un-register a module type other
-          #   .bp files may use; it is data + a plugin, so it stays.
-          # - hardware/google/interfaces + hardware/google/pixel: NOTHING
-          #   except their root Android.bp files. The fork's root .bp only
-          #   imports their NAMESPACES (soong_namespace); no module in the
-          #   closure references anything under them. All subdirs pruned.
-          # - hardware/samsung/aidl/light + aidl/vibrator + aidl/health: the HALs. The other
-          #   aidl/* dirs (camera, fingerprint, memtrack, powershare,
-          #   sensors, touch, usb — verified live at lineage-22.2)
-          #   reference android.hardware.*-ndk modules from
-          #   hardware/interfaces/*, so pruning hardware/interfaces WITHOUT
-          #   pruning them would CREATE new undefined-module errors. Same for
-          #   the top-level fork dirs (AdvancedDisplay, fingerprint, hidl,
-          #   interfaces, ril, sensors, vintf, dtbhtool, loki_tool,
-          #   rebalance_interrupts): all unrelated to the lights HAL, all
-          #   referencing pruned interface modules. They all go. Kept from
-          #   the fork: aidl/light + aidl/vibrator + aidl/health, the root Android.bp (+ mkbootimg.mk etc.)
-          #   and build-lights/ (no .bp files in it — inert for Soong).
-          #
-          # Run #378 (all-HALs round, user order 2026-12-01 ~19:35 IST):
-          # the same closure logic, extended to six more HALs in one go —
-          # usb, sensors (+ the Samsung sub-HAL in hardware/samsung/sensors/,
-          # which the multihal service dlopens at runtime), memtrack,
-          # powershare, touch, fingerprint. Each new HAL keeps exactly its
-          # aidl dir in the fork + its hardware/interfaces/* dir(s); the
-          # rest of each tree is pruned as before. DEFERRED, not wired:
-          # aidl/usb/gadget (soong_config samsungUsbGadgetVars +
-          # libpixelusb-aidl — no precedent for a soong_config value in
-          # this workflow) and aidl/codec2 (soong_config SamsungCodec2Vars
-          # + blob component store); aidl/camera is OUT this round (HIDL
-          # provider stack — the HIDL->AIDL wrapper is a later round).
-          # The sensors closure forces SIX new manifest projects (33->39):
-          # system/libhidl (real libhidlbase — the service calls its
-          # symbols; a stub would link but leave HIDL transport dead),
-          # system/libhwbinder (libhwbinder-impl-internal + real
-          # libhwbinder_headers), system/libfmq (libfmq-base for
-          # libhidlbase), hardware/libhardware_legacy (real
-          # libhardware_legacy + real libpower + the wake-lock functions
-          # HalProxy.cpp/Sensors.h really call), system/hardware/interfaces
-          # (android.system.suspend-V1-ndk + system_suspend_defaults),
-          # hardware/lineage/interfaces (vendor.lineage.powershare/touch
-          # -V1-ndk). The six new projects are kept WHOLE in the prune
-          # (no deletion loops); if an un-pruned test/helper dir inside
-          # one of them references an unsynced module, the run will name
-          # it. Residual risks: libfmq's rust modules (libfmq_bindgen
-          # needs common.fmq-V1-rust + common-V2-rust + liblog_rust +
-          # libzerocopy — unverified) and the sensors hals.conf (the
-          # multihal service dlopens sub-HALs via /vendor/etc/sensors/
-          # hals.conf, which comes from the device tree — a runtime
-          # concern, not a build blocker).
-          # The stubs below (apex-lowest-min-sdk-version + the five empty
-          # cc_defaults) stay: libutils still needs the apex stub, and the
-          # VTS/NN/keymint/AVF/libvintf stubs cost nothing now that their
-          # users are pruned or never built.
-          #
-          # Runs #43 (45581180606, 9m50s) / #44 (45581337665, 12m42s) /
-          # #45 (45581473427, 13m47s) — all three FAILED in 1s in THIS step,
-          # before the build ever ran: "prune failed — hardware/samsung
-          # leftovers: hardware/samsung/.github". The closure prune itself
-          # is therefore STILL UNTESTED by Soong. Cause: bash globs
-          # (`hardware/samsung/*/`) never match dot-directories, so the
-          # prune loops skipped hardware/samsung/.github — the fork repo
-          # itself, synced by `repo`, carries its .github dir (workflow
-          # YAML, no .bp files, inert for Soong) — while the `find`-based
-          # leftover checks below DO list hidden dirs, so they flagged it
-          # and killed the step. Fix: hidden top-level dirs are deleted
-          # explicitly below (before the leftover checks), in all four
-          # pruned trees.
-          #
-          # Runs #46 (45589519170, 13m4s) / #47 (45589667704, 12m50s) —
-          # both FAILED at Soong ninja-file generation, 22s (#47) / 31s
-          # (#46) into the build step, with the SAME 4 "depends on
-          # undefined module" errors for three modules — none of them in
-          # the lights HAL, and none of them in the #36/#38/#39/#42 sets.
-          # The #43/#44/#45 hidden-dir fix WORKED: both pre-build guards
-          # passed, no .github errors — and the closure prune is now
-          # TESTED by Soong for the first time (zero
-          # hardware/interfaces errors in either run). The #42 closure
-          # prune HELD completely. The new errors are one layer further
-          # out, in system/core + kernel/configs — same failure shape,
-          # same cause: Soong validates every `defaults:` reference in
-          # every parsed .bp file, and these three modules have no
-          # definition in the synced tree:
-          #
-          # - "keymint_use_latest_hal_aidl_ndk_shared" (used in
-          #   `defaults:` by system/core/gatekeeperd gatekeeperd_defaults
-          #   and system/core/trusty/confirmationui
-          #   android.hardware.confirmationui-lib.trusty) is a cc_defaults
-          #   in hardware/interfaces/security/keymint/aidl — a dir the
-          #   closure prune deletes (the KeyMint HAL is unrelated to the
-          #   lights HAL). Verified live at LineageOS lineage-22.2: it is
-          #   the only `defaults:` entry of both referencing modules.
-          # - "avf_build_flags_cc" (used in `defaults:` by
-          #   system/core/init libinit.microdroid,
-          #   init_second_stage.microdroid and
-          #   init_first_stage.microdroid) is a cc_defaults in
-          #   packages/modules/Virtualization (unsynced — the whole AVF /
-          #   Microdroid stack is unrelated to the lights HAL). Verified
-          #   live: it is the only `defaults:` entry in
-          #   system/core/init/Android.bp (all 1331 lines read) with no
-          #   definition in the synced tree.
-          # - "libvintf_static_user_defaults" (used in `defaults:` by
-          #   kernel/configs/xsd/kernelLifetimes/vts
-          #   vts_kernelLifetimes_validate_test) is a cc_defaults in
-          #   system/libvintf/Android.bp (static_libs
-          #   libvintf_private_deps; AOSP r32, confirmed via Code Search).
-          #   system/libvintf is unsynced, and syncing it would cascade
-          #   (its chain needs libz + libselinux) — same reason as #36.
-          #
-          # Fix, same established pattern as #36/#39 (stub, don't sync;
-          # NO new projects, still 32): all three are STUBBED below as
-          # empty cc_defaults (public visibility, like the VTS/NN stubs —
-          # the users are never built, so only the NAME has to exist for
-          # Soong's parse), and every `vts` dir under kernel/configs is
-          # PRUNED (extends the #39 "prune every remaining vts dir" rule
-          # from hardware/interfaces + hardware/google/interfaces to
-          # kernel/configs — VTS tests are never built for this HAL-only
-          # target; kernel/configs/build, which holds
-          # kernel-config-soong-rules (run #27), is not a vts dir and is
-          # untouched). One stub covers all three init microdroid users.
-          #
-          # Run #381 (46681239388, 9m34s) FAILED at Soong bootstrap on
-          # FOUR "depends on undefined module" errors — the next layer
-          # after the #380 duplicate-module fix HELD (zero "already
-          # defined" errors). Same failure shape as #46/#47: Soong
-          # validates every `defaults:` reference in every parsed .bp
-          # file, and these four have no definition in the synced tree:
-          #
-          # - "keystore2_use_latest_aidl_ndk_shared" (libwifikeystorehal)
-          #   + "keystore2_use_latest_aidl_ndk_static" (the wifi keystore
-          #   VTS test + integration test) are cc_defaults in
-          #   system/security/keystore2/aidl (AOSP r32: static_libs /
-          #   shared_libs android.system.keystore2-V5-ndk) — the
-          #   keystore2 daemon repo, NOT synced (still 39 projects; no
-          #   new syncs). system/hardware/interfaces (which holds the
-          #   requirers) is synced but never pruned, so the requirers
-          #   stay in the tree.
-          # - "keymint_use_latest_hal_aidl_ndk_static" (same two wifi
-          #   keystore tests) is a cc_defaults in
-          #   hardware/interfaces/security/keymint/aidl — the same file
-          #   as the #46 _shared stub, a dir the closure prune deletes.
-          # - "android.hardware.security.keymint-latest-defaults"
-          #   (android.system.keystore2_interface) is an
-          #   aidl_interface_defaults in that same pruned keymint/aidl
-          #   file (imports keymint-V4, also pruned). It is stubbed as
-          #   an aidl_interface_defaults, NOT a cc_defaults — the
-          #   requirer is an aidl_interface, so the type must match.
-          #   No visibility property on it: the upstream definition
-          #   carries none and AOSP references it across repos as-is.
-          #   All four requirers are wifi/keystore2 modules unrelated
-          #   to the lights HAL and never built here, so only the
-          #   NAMES have to exist — same reasoning as the #46 stubs.
-          #   Run #383 correction: "never built here" was WRONG for
-          #   keystore2 — Soong generates its V1..V4 modules from the
-          #   parsed aidl_interface and validates their version imports
-          #   (keymint-V1/V3) even when nothing links them, so the empty
-          #   latest-defaults stub could not satisfy them. The real
-          #   keymint/aidl is kept now (security sub-loops below); the
-          #   three keymint stubs are removed this round.
-          #
-          # Runs #48 (45597960313, 12m41s) / #49 (45598120384, 13m46s) /
-          # #50 (45598208863, 13m52s) — all three FAILED at Soong
-          # ninja-file generation, 21-33s into the build step, with the
-          # SAME class of error: "depends on undefined module" for the
-          # AIDL `-ndk_shared` / `-ndk_static` / `-ndk_export_shared`
-          # forwarding defaults that `frameworks/native` modules use in
-          # `defaults:`, plus `cts_defaults` (libnativehelper/tests_mts).
-          # The #46/#47 fix HELD completely (no keymint/avf/libvintf
-          # errors in any of the three runs) and the #42 closure prune
-          # HELD (zero hardware/interfaces errors). The new errors are
-          # one layer further out, in frameworks/native + libnativehelper
-          # — same failure shape, same cause: Soong validates every
-          # `defaults:` reference in every parsed .bp file, and these
-          # modules have no definition in the synced tree:
-          #
-          # - "android.hardware.power-ndk_shared" (libpowermanager_benchmarks
-          #   + libpowermanager_test) and "android.hardware.power-ndk_export_shared"
-          #   (libpowermanager itself) are cc_defaults in
-          #   hardware/interfaces/power/aidl/Android.bp — a dir the closure
-          #   prune deletes (the Power HAL is unrelated to the lights HAL).
-          #   Verified live at LineageOS lineage-22.2: power/aidl defines
-          #   both (lines 79 + 86), plus power-ndk_static (line 96).
-          # - "android.hardware.graphics.common-ndk_shared" (libtonemap,
-          #   libshaders, libshaders_test, libgralloctypes, libui,
-          #   libgui, surfaceflinger, renderengine),
-          #   "android.hardware.graphics.composer3-ndk_shared" (same set
-          #   minus gralloc) and "android.hardware.graphics.allocator-ndk_shared"
-          #   (libui) are the NDK forwarding defaults of the
-          #   graphics/common, graphics/composer and graphics/allocator
-          #   aidl_interface modules — dirs the closure prune deletes.
-          #   All three are used in `defaults:` (verified live in the
-          #   synced frameworks/native .bp files), so the stubs below are
-          #   cc_defaults, NOT libraries.
-          # - "android.hardware.power-ndk_static" +
-          #   "android.hardware.graphics.common-ndk_static" +
-          #   "android.hardware.graphics.composer3-ndk_static" (all three
-          #   used in `defaults:` by surfaceflinger's
-          #   libsurfaceflinger_mocks_defaults test helper) are the
-          #   static variants of the same forwarding defaults.
-          # - "android.os.hintmanager_aidl-ndk" (libpowermanager's
-          #   whole_static_libs) is the aidl-generated NDK static lib
-          #   for android.os.hintmanager (frameworks/base, unsynced) —
-          #   so it is stubbed as an (empty) cc_library_static with a
-          #   dummy source, NOT as a cc_defaults: whole_static_libs
-          #   entries must be static libraries.
-          # - "cts_defaults" (MtsLibnativehelperTestCases +
-          #   MtsLibnativehelperLazyTestCases in libnativehelper/tests_mts)
-          #   is defined in the unsynced CTS project. The tests_mts dir
-          #   is PRUNED below (MTS tests are never built for this
-          #   HAL-only target — same class as the vts prunes), and
-          #   cts_defaults is stubbed as well, belt-and-braces like the
-          #   libvintf stub (an unused cc_defaults is inert).
-          #
-          # NOTE — why not keep the real AIDL dirs instead of stubbing?
-          # The four aidl_interface modules import other AIDL interfaces
-          # (android.hardware.common-V2, android.hardware.common.fmq-V1,
-          # android.hardware.drm.common-V1) whose defining dirs are also
-          # pruned, and composer/allocator use
-          # `defaults: ["android.hardware.graphics.common-latest"]` —
-          # keeping the four dirs would cascade into keeping common/aidl,
-          # common/fmq/aidl, drm/aidl, ... . The referencing modules
-          # (powermanager, tonemap, shaders, gralloctypes, libui,
-          # surfaceflinger, renderengine) are NEVER built for this
-          # HAL-only target, so only the NAMES have to exist for Soong's
-          # parse — same reasoning as the #36/#39/#46 stubs.
-          #
-          # NOTE — the reported subset is NOT the whole layer: runs #48
-          # (11 errors), #49 (7) and #50 (9) on the same fix code each
-          # reported a different subset (same lesson as #38/#39). The
-          # stubs below cover the COMPLETE set, proven by scanning all
-          # 331 Android.bp files in the synced frameworks/native (208)
-          # + system/core (123) trees at LineageOS lineage-22.2 for
-          # every `-ndk_shared` / `-ndk_static` / `-ndk_export_shared` /
-          # `-ndk` reference: exactly 4 `-ndk_shared`, 1
-          # `-ndk_export_shared`, 3 `-ndk_static` and 1 `-ndk` module,
-          # all listed here. libnativehelper root + tests/ were checked
-          # live too (AOSP r32): they use only in-repo defaults, so
-          # tests_mts is the only problematic dir there. The HAL's own
-          # closure is untouched by these stubs: the HAL links libbase,
-          # libbinder_ndk and android.hardware.light-V2-ndk only — none
-          # of the stubbed modules is in it, so an empty stub cannot
-          # break the link.
-          #
-          # Fix, same established pattern as #36/#39/#46 (stub, don't
-          # sync; NO new projects, still 32): all nine are STUBBED below
-          # as empty cc_defaults (public visibility) + the hintmanager
-          # lib as an empty cc_library_static, and libnativehelper/tests_mts
-          # is PRUNED. The prune-step stub check and the pre-build guard
-          # both verify the new stubs (and the dummy source) and the
-          # absence of libnativehelper/tests_mts.
-          # Runs #51 (45618322499, 14m28s) / #52 (45618463477, 14m11s) /
-          # #53 (45619867686, 14m02s) — all three FAILED at Soong
-          # ninja-file generation, 31s (#51) / 33s (#52) / 41s (#53) into
-          # the build step, with the SAME single error:
-          # "frameworks/native/libs/renderengine/Android.bp:118:1:
-          # "librenderengine_deps" depends on undefined module
-          # "skia_renderengine_deps". The #48/#49/#50 fix HELD
-          # completely (no power/graphics -ndk_* or hintmanager errors
-          # in any of the three runs). The new error is one layer
-          # further out, in frameworks/native/libs/renderengine — same
-          # failure shape, same cause: Soong validates every `defaults:`
-          # and `static_libs:` reference in every parsed .bp file, and
-          # these two modules have no definition in the synced tree:
-          # - "skia_renderengine_deps" (used in `defaults:` by
-          #   librenderengine_deps, a cc_defaults in
-          #   frameworks/native/libs/renderengine/Android.bp) is a
-          #   cc_defaults in external/skia/Android.bp (lines 4129-4193,
-          #   LineageOS lineage-22.2).
-          # - "libskia_renderengine" (used in `static_libs:` by the same
-          #   librenderengine_deps) is a cc_library_static in
-          #   external/skia/Android.bp (lines 280-288). external/skia is
-          #   NOT synced: syncing it would cascade (libpng, libz,
-          #   libarect, libperfetto, EGL/GLESv2/vulkan, the whole Skia
-          #   tree) for a RenderEngine the HAL never needs.
-          # Fix, same established pattern as #36/#39/#46 (stub, don't
-          # sync; NO new projects, still 32): BOTH are STUBBED below —
-          # skia_renderengine_deps as an empty cc_defaults (used in
-          # `defaults:`) and libskia_renderengine as an empty
-          # cc_library_static with the dummy source (used in
-          # `static_libs:`, same form as the hintmanager stub).
-          # librenderengine is never built here (not in the HAL
-          # closure), so the empty lib never links into anything.
-          # Stub BOTH, not just the reported one: Soong reports the
-          # first undefined dep per module (defaults before
-          # static_libs), so the static_libs dep would surface on the
-          # next run. The prune-step stub check and the pre-build guard
-          # both verify the new stubs.
-          # Run #58 (45650805099, 15m35s) — FAILED at Soong ninja-file
-          # generation, 40s into the build step, with 2 "depends on
-          # undefined module" errors, both in
-          # system/apex/apexd/apexd_testdata/Android.bp:
-          # "test_framework-apexd" depends on undefined module
-          # "framework-module-defaults" (line 597) and
-          # "test_service-apexd" depends on undefined module
-          # "framework-system-server-module-defaults" (line 613). The
-          # #51/#52/#53 fix HELD completely (no skia_renderengine_deps
-          # errors) and the #48/#49/#50 fix HELD (no power/graphics
-          # -ndk_* or hintmanager errors). The new errors are one layer
-          # further out, in system/apex — same failure shape, same
-          # cause: Soong validates every `defaults:` reference in every
-          # parsed .bp file, and these two modules have no definition
-          # in the synced tree:
-          # - "framework-module-defaults" (used in `defaults:` by the
-          #   java_sdk_library test_framework-apexd) and
-          #   "framework-system-server-module-defaults" (used in
-          #   `defaults:` by the java_sdk_library test_service-apexd)
-          #   are java_defaults in frameworks/base — the unsynced
-          #   framework project (not among the 32 manifest projects;
-          #   verified live at LineageOS lineage-22.2: the only
-          #   referencers in the synced tree are the two test
-          #   java_sdk_library modules in this one file, and neither
-          #   name occurs in frameworks/base/Android.bp at the root —
-          #   the definitions live in a frameworks/base subdir .bp).
-          # - Do NOT prune system/apex/apexd/apexd_testdata: the KEPT
-          #   system/apex/apexd/Android.bp references its modules —
-          #   eight java_genrule `srcs: [":apex.apexd_test..."]`
-          #   entries (gen_manifest_mismatch_apex,
-          #   gen_corrupt_superblock_apex, gen_corrupt_apex,
-          #   apex.apexd_test_digest, apex.apexd_test_f2fs_digest,
-          #   apex.apexd_test_erofs_digest, two
-          #   :apex.apexd_test_no_inst_key users) plus the
-          #   ApexTestCases + ApexServiceTestCases cc_test `data:`
-          #   lists (13 + 12 testdata modules) — verified live at
-          #   LineageOS lineage-22.2. Pruning the dir would CREATE
-          #   new undefined-module errors instead of fixing these two.
-          #   The testdata dir is prebuilt apexd TEST data (the file's
-          #   own header: "The modules are disabled so as not to
-          #   pollute the build") — the HAL never needs it, but its
-          #   modules must keep parsing, so the fix is STUBS, not prune.
-          # Fix, same established pattern as #36/#39/#46 (stub, don't
-          # sync; NO new projects, still 32): BOTH are STUBBED below as
-          # empty java_defaults (public visibility — the referencers
-          # are java_sdk_library modules, so the stubs are java_defaults,
-          # NOT cc_defaults; an empty java_defaults contributes
-          # nothing to a module that is never built). The test
-          # java_sdk_library modules are never built for this HAL-only
-          # target, so only the NAMES have to exist for Soong's parse.
-          # The prune-step stub check and the pre-build guard both
-          # verify the new stubs.
-          #
-          # Run #61 (45665120535, 13m55s) — FAILED at Soong ninja-file
-          # generation, 47s into the build step, with NO "depends on
-          # undefined module" errors at all (the #58 fix HELD completely:
-          # the two java_defaults stubs resolved; runs #59 (45664316757)
-          # and #60 (45664937469) failed identically on the same code).
-          # New failure, same file:
-          # error: system/apex/apexd/apexd_testdata/Android.bp:597:1:
-          # module "test_framework-apexd": Current api file
-          # "system/apex/apexd/apexd_testdata/apis_for_tests/test-current.txt"
-          # doesn't exist (same for test-removed.txt, and for
-          # "test_service-apexd" at line 613). Root cause: the two
-          # java_sdk_library modules now PARSE (their defaults exist),
-          # so Soong's java_sdk_library check demands their "test"-scope
-          # current API files — but apis_for_tests/test-current.txt +
-          # test-removed.txt exist NOWHERE upstream: not in AOSP
-          # android-15.0.0_r32 (the exact revision the manifest syncs
-          # for system/apex) and not at AOSP main either — both list
-          # only the other 8 scope files (current, removed, system-*,
-          # system-server-*, module-lib-*), verified live 2026-11-25.
-          # Soong itself suggests generating them
-          # (gen-java-current-api-files.sh + m update-api), but that
-          # runs AFTER Soong parses, so the files must exist first.
-          # Fix, same established pattern (create, don't sync; NO new
-          # projects, still 32): the prune step COPIES the existing
-          # scope files into place below — current.txt ->
-          # test-current.txt and removed.txt -> test-removed.txt.
-          # That content is exactly what update-api would generate:
-          # the test scope is a superset of the public scope, and the
-          # only class is com.android.apex.test.Test with a public
-          # no-arg ctor (src/com/android/apex/test/Test.java; see
-          # current.txt), so the test API is the public API and
-          # nothing was ever removed. The modules are never built for
-          # this HAL-only target, so only the files' EXISTENCE has to
-          # satisfy Soong's parse. The prune-step check and the
-          # pre-build guard both verify the two new files.
-          #
-          # Runs #62 (45679873126, 14m12s) / #63 (45680352968, 10m54s) /
-          # #64 (45680503436, 15m26s) — all three FAILED at Soong
-          # ninja-file generation, 32-34s into the build step, with
-          # "depends on undefined module" errors ALL in
-          # build/soong/java/core-libraries/Android.bp — one layer
-          # further out, in Soong's own core-libraries definitions.
-          # The #61 fix HELD completely in all three runs: the prune
-          # step copied test-current.txt + test-removed.txt (checks
-          # passed), the pre-build guard passed, and NO test-current
-          # errors appeared. #62/#63 reported the same 6 errors;
-          # #64 reported those 6 PLUS 2 more for
-          # "core-lambda-stubs-for-system-modules" (stable/legacy
-          # system-modules) — same subset-reporting lesson as
-          # #38/#39/#48/#49/#50, so the stubs below cover the
-          # COMPLETE layer, not the reported subset: every `libs:`
-          # entry of every java_system_modules module in that file
-          # whose definition is not in the synced tree.
-          # The 8 errors (7 distinct modules), all of the form
-          # "X depends on undefined module Y" where X is a
-          # java_system_modules in
-          # build/soong/java/core-libraries/Android.bp:
-          # - "art-module-public-api-stubs-system-modules" (line 428)
-          #   -> "art.module.public.api.stubs",
-          #   "core-module-lib-stubs-for-system-modules",
-          #   "art.module.api.annotations.for.system.modules"
-          # - "art-module-lib-api-stubs-system-modules" (line 453)
-          #   -> "art.module.public.api.stubs.module_lib"
-          # - "art-module-intra-core-api-stubs-system-modules"
-          #   (line 466) -> "art.module.intra.core.api.stubs",
-          #   "art-module-intra-core-api-stubs-system-modules-lib"
-          # - "legacy-core-platform-api-stubs-system-modules"
-          #   (line 399) + "stable-core-platform-api-stubs-system-modules"
-          #   (line 410) -> "core-lambda-stubs-for-system-modules"
-          # (line numbers are Soong's, from the run logs.)
-          # Root cause: the seven modules are the ART core-library
-          # stub libraries (java_library) defined in the unsynced
-          # core-library projects (libcore / art) — verified live at
-          # LineageOS lineage-22.2: "core-lambda-stubs-for-system-modules"
-          # and "art.module.api.annotations.for.system.modules" are
-          # java_library in libcore/JavaLibrary.bp, and
-          # "core-module-lib-stubs-for-system-modules" is java_library
-          # in build/soong/java/core-libraries/Android.bp itself at
-          # the lineage-22.2 tip and at AOSP android-15.0.0_r32.
-          # Syncing libcore (or art) is wrong: libcore alone is
-          # hundreds of MB whose own .bp files reference
-          # frameworks/base, external/conscrypt, external/icu and
-          # more unsynced projects — it would cascade, for stub jars
-          # the C++-only HAL never builds. The five
-          # java_system_modules above are the system-modules
-          # definitions the Java toolchain uses to compile against
-          # the core libraries; the HAL never builds them, so only
-          # the NAMES have to exist for Soong's parse.
-          # Fix, same established pattern as #36/#39/#46 (stub, don't
-          # sync; NO new projects, still 32): all seven are STUBBED
-          # below as empty java_library (public visibility — the
-          # referencers live in build/soong/java/core-libraries, a
-          # different package from yuzora-stubs; the stubs are
-          # java_library, NOT cc_defaults/java_defaults, because the
-          # referencers use them in `libs:` of java_system_modules).
-          # Each stub carries a dummy source (Empty.java, created
-          # below) and hermetic sdk_version "none" + system_modules
-          # "none", so it can never drag in an SDK dep if built.
-          # NOTE — "core-module-lib-stubs-for-system-modules" is
-          # stubbed CONDITIONALLY (see the block after the heredoc):
-          # it IS defined in build/soong/java/core-libraries/Android.bp
-          # at the lineage-22.2 tip and at AOSP r32, yet runs
-          # #62/#63/#64 all report it undefined — so the tree the
-          # runners sync evidently does not carry that definition
-          # (an older revision of the file, in which the
-          # art-module-public-api-stubs-system-modules libs list
-          # names it instead of core-lambda-stubs-for-system-modules).
-          # An unconditional stub would be a DUPLICATE module
-          # definition on a tree that DOES define it, so the stub is
-          # created only if the synced file has no
-          # `name: "core-module-lib-stubs-for-system-modules"` line,
-          # and the stub check + pre-build guard accept the module
-          # from EITHER place.
-          # NOTE — the same file also references conscrypt/i18n
-          # public + exportable + platform stubs, stub-annotations
-          # and *.source.*.api.contribution modules (all in unsynced
-          # libcore / external/conscrypt / external/icu) — but those
-          # are deps of java_library / java_api_library /
-          # java_defaults modules (core.current.stubs, the
-          # *.exportable stubs, core.current.stubs.from-text) that
-          # are never built for this HAL-only target, and NONE of
-          # them surfaced in any of the three runs, while the
-          # java_system_modules deps surfaced consistently. They
-          # are NOT stubbed here; if a later run reports one, stub
-          # it then (api_contributions need java_api_contribution
-          # stubs, not java_library — do NOT stub those as
-          # java_library).
-          #
-          # The fifth module CANNOT be pruned: "apex-lowest-min-sdk-version"
-          # is used by system/core/libutils (libutils_headers +
-          # libutils_impl_defaults), and libutils IS in the HAL closure
-          # (libbinder_ndk -> libbinder -> libutils). It is defined in
-          # packages/modules/common/sdk/Android.bp (LineageOS
-          # android_packages_modules_common, lineage-22.2, lines 575-601) as
-          # library_linking_strategy_cc_defaults with min_sdk_version "30".
-          # Syncing that whole project would drag in its java/ + javatests/
-          # concrete modules (which reference unsynced framework libs), so
-          # instead the definition is STUBBED verbatim below — same module
-          # type (imported from system/apex/Android.bp, which IS synced),
-          # same name, same min_sdk_version "30", same defaults_visibility
-          # (//system/core/libutils:__subpackages__ — libutils is the only
-          # user in this tree, proven by run #36 reporting only libutils
-          # errors for it), same soong_config_variables block. The stub
-          # lives in yuzora-stubs/ at the tree root, next to the other
-          # build-only stubs.
-          # Runs #65 (45694124092, 15m6s) / #66 (15m3s) / #67
-          # (45695507090, 14m23s) — all three FAILED at Soong ninja-file
-          # generation, 22-23s into the build step, with a NEW error
-          # class at the same stage: a single AIDL `imports:` error, NOT
-          # a "depends on undefined module" error:
-          #   error: frameworks/native/libs/bufferstreams/aidl/Android.bp:23:12:
-          #   module "android.graphics.bufferstreams_interface": imports:
-          #   Import does not exist: android.hardware.common
-          # The #62/#63/#64 fix HELD completely in all three runs (the
-          # prune step + pre-build guard passed, zero "depends on
-          # undefined module" errors — every earlier fix held too).
-          # Root cause, verified live at LineageOS lineage-22.2: the
-          # aidl_interface "android.graphics.bufferstreams" (rust backend
-          # only) has `imports: ["android.hardware.common-V2"]`, and
-          # "android.hardware.common" (versions 1+2) is defined in
-          # hardware/interfaces/common/aidl/Android.bp — a dir the #42
-          # closure prune deletes (it keeps only light/aidl +
-          # compatibility_matrices). The defining .bp file has NO imports
-          # and needs only hardware_interfaces_license (kept in the root
-          # Android.bp), so the module is restored by keeping the dir.
-          # The fix covers the COMPLETE layer, not the reported subset:
-          # all 331 Android.bp files in the synced frameworks/native (208)
-          # + system/core (123) trees were scanned live — exactly TWO
-          # aidl_interface `imports:` reference modules in pruned dirs:
-          # bufferstreams/aidl -> android.hardware.common-V2 (reported)
-          # and services/inputflinger/aidl -> android.hardware.input.common-V1
-          # (defined in hardware/interfaces/input/common/aidl, whose
-          # versions_with_info imports list is empty — also self-contained).
-          # Inputflinger's import has NOT surfaced yet: Soong's AIDL import
-          # check fails fast on the first bad import (same subset-reporting
-          # lesson as #38/#39/#48/#49/#50) — it would surface on the next run.
-          # Fix, same established pattern (keep the defining dir, don't sync
-          # a new project; NO new projects, still 32): the prune below now
-          # KEEPS hardware/interfaces/common/aidl + input/common/aidl and
-          # prunes everything else under common/ (fmq, support) and input/
-          # (classifier, processor, input/common/1.0) — SURGICAL, not whole
-          # dirs. Pruning the two aidl dirs instead was REJECTED:
-          # services/inputflinger/rust (rust_defaults
-          # libinputflinger_rs_defaults) has rustlibs
-          # ["com.android.server.inputflinger-rust",
-          # "android.hardware.input.common-V1-rust"] — the generated rust
-          # outputs of the two aidl_interface modules — so pruning the aidl
-          # dir would CREATE a new undefined-module error in inputflinger/rust.
-          # (Pruning bufferstreams/aidl alone would be safe — nothing
-          # references android.graphics.bufferstreams — but the keep fixes
-          # both imports with no cascade and no new .bp surface.) The
-          # kept-path + leftover checks below and the pre-build guard both
-          # verify the two kept dirs (and that nothing else survives under
-          # common/ or input/).
-          # Runs #68 (15m44s) / #69 (13m16s) / #70 (15m0s) / #71
-          # (45705814593, 15m25s, manual dispatch 03:05 IST on commit
-          # 4f71f03) — all four FAILED at Soong ninja-file generation,
-          # 22s into the build step, with exactly TWO errors (verbatim
-          # from the #71 log, build-step lines 288/290):
-          #   error: frameworks/native/libs/bufferstreams/aidl/Android.bp:15:1:
-          #   "android.graphics.bufferstreams_interface" depends on undefined
-          #   module "HardwareBuffer_aidl".
-          #   error: system/core/trusty/stats/aidl/Android.bp:26:12:
-          #   module "android.trusty.stats.nw.setter_interface": imports:
-          #   Import does not exist: android.frameworks.stats
-          # The #65/#66/#67 fix HELD completely in all four runs (the
-          # prune step + pre-build guard passed, zero
-          # "android.hardware.common" errors — the string occurs only in
-          # workflow-script comments). Both new errors are the SAME stage
-          # and the SAME shape as before — modules defined in projects
-          # the minimal manifest never synced — one layer further out.
-          # Root cause 1, verified live at LineageOS lineage-22.2: the
-          # aidl_interface "android.graphics.bufferstreams" (rust backend
-          # only) has `headers: ["HardwareBuffer_aidl"]`, and
-          # "HardwareBuffer_aidl" is an aidl_library defined in
-          # frameworks/base core/java/Android.bp (hdrs:
-          # ["android/hardware/HardwareBuffer.aidl"]) — frameworks/base
-          # is gigabytes and is NOT synced, so the module does not exist
-          # in the tree. Fix: PRUNE frameworks/native/libs/bufferstreams/aidl.
-          # It is the ONLY synced consumer of HardwareBuffer_aidl (the
-          # other in-tree consumers, media/c2/aidl + media/bufferpool/aidl,
-          # live in hardware/interfaces dirs the #42 closure prune already
-          # deletes; graphicbuffersource-aidl is in unsynced frameworks/av),
-          # and NOTHING references android.graphics.bufferstreams as a
-          # library — the parent libs/bufferstreams/Android.bp is aconfig
-          # declarations only (no aidl reference) and libs/bufferstreams/rust
-          # uses only libbufferstreams_defaults (libanyhow,
-          # libnativewindow_rs). So pruning the aidl dir creates no cascade
-          # — unlike inputflinger/aidl in the #65/#66/#67 fix, whose
-          # generated rust outputs ARE referenced.
-          # Root cause 2, verified live at LineageOS lineage-22.2 + AOSP
-          # android-15.0.0_r32: the aidl_interface
-          # "android.trusty.stats.nw.setter" imports
-          # "android.frameworks.stats-V1", and "android.frameworks.stats"
-          # is defined in frameworks/hardware/interfaces stats/aidl
-          # (AOSP r32: versions 1+2, empty imports, all backends enabled;
-          # LineageOS dropped the lineage-22.2 branch of that repo, so
-          # the AOSP tag is the reference). Fix: PRUNE the whole
-          # system/core/trusty/stats/ subtree (aidl/ + test/). It holds
-          # ONLY those two dirs — no daemon, no Android.bp at that level —
-          # and the ONLY other referencer of either module anywhere in
-          # LineageOS is trusty/stats/test (cc_test trusty_stats_test,
-          # shared_libs android.frameworks.stats-V1-cpp +
-          # android.trusty.stats.nw.setter-cpp), so pruning aidl/ alone
-          # would leave the test referencing the generated -cpp lib.
-          # NOT touched: frameworks/native/services/stats (cc_library_shared
-          # libstatshidl, shared_libs android.frameworks.stats@1.0 +
-          # android.frameworks.stats-V2-ndk). Shared_libs references to
-          # android.hardware.*-ndk / @1.0 HIDL libs have NEVER surfaced as
-          # errors in any run — all surfaced errors so far are defaults: /
-          # static_libs: / libs: (and now aidl imports: / headers:). Do
-          # not chase them unless a run reports one (same standing rule as
-          # sensorservice, dumpstate, healthd). NO new projects, still 32.
-          # Runs #75 / #76 / #77 — all three FAILED at Soong ninja-file generation (see README run table).
-          # (#75 = auto-triggered by the manifest push 46b8ba0, 13m39s; #76 = auto-triggered by the
-          # README push 2b9b37f, 13m27s; #77 = 45727199134, manually dispatched 2026-11-26 ~05:43 IST
-          # on commit 2b9b37f, 14m12s, build step 36s.)
-          # All three FAILED at Soong ninja-file generation, ~26s into the build step, with a NEW,
-          # much broader failure: 149 real Soong error lines (168 incl. echoed guard-script lines),
-          # 54 distinct undefined modules + 2 missing source paths, across 21 files.
-          # The #72/#73/#74 fix HELD completely in all three runs (prune step + pre-build guard
-          # passed, zero "licensesPropertyGatherer" / "Fuzzer doesn't exist" in the build output —
-          # those strings occur only in this step's own echoed comments) and the #68/#69/#70/#71
-          # fix HELD too (zero "HardwareBuffer_aidl" / "android.frameworks.stats"). Every earlier
-          # fix held as well. Root cause: the #72 panic died in the PreArch mutator phase, BEFORE
-          # the deps/ninja validation ever ran — with the panic fixed, Soong reaches full whole-tree
-          # validation and reports the entire backlog of unsynced-project references at once. This
-          # is the #38/#39 "surface is much larger than reported" lesson, now fully visible — and
-          # the reporting is STILL a subset: system/core/debuggerd/proto's libtombstone_proto_java
-          # references libprotobuf-java-lite (verified live at lineage-22.2) but #77 reports no
-          # error for it. So this fix stubs/prunes the COMPLETE layer, not just the reported names.
-          # The 149 errors fall into seven classes, all in modules the lights HAL never builds:
-          # (1) dexpreopt_systemserver_check (build/soong/Android.bp:135, 26 errors): a bare
-          # singleton (`dexpreopt_systemserver_check { name: ... }`, no srcs/libs — verified live
-          # at LineageOS lineage-22.2); its deps are computed by Go code (java/dexpreopt_check.go)
-          # from unsynced frameworks/base — 22 service-* modules + services +
-          # com.android.location.provider + org.lineageos.platform + source
-          # frameworks/base/boot/boot-image-profile.txt. No stub can fix it (the source-path error
-          # proves it); the singleton is deleted from the synced build/soong/Android.bp below.
-          # Within android_build_soong only java/dexpreopt_check.go + Android.bp mention it, and
-          # the check only runs when dexpreopting the system server, which this HAL-only target
-          # never does. (2) system/apex/tests + testdata (84 errors): host test cases
-          # (VendorApexHostTestCases, apex_*_tests, sharedlibs_host_tests) + apkinapex/maxsdk test
-          # apps referencing tradefed/truth/testng/hamcrest/cts-*/frameworks-base-hostutils +
-          # android.test.base/mock, org.apache.http.legacy, android.hidl.*-java + sdk 31 android.jar
-          # + prebuilts/sdk/tools/core-lambda-stubs.jar. All 25 modules in tests/Android.bp are host
-          # tests / test apps / keys / testdata; VendorApexHostTestCases has no referencer outside
-          # tests/ (verified live). Pruned whole. (3) system/core/init/test_upgrade_mte +
-          # system/core/debuggerd/test_permissive_mte (6 errors): MTE host tests referencing the
-          # same tradefed family. Pruned whole. (4) build/make/tools/* host tools + system/apex/proto
-          # (22 errors): signapk/signtos/apicheck/aconfig/releasetools/backported_fixes/apex_manifest_proto_java
-          # referencing java libs in unsynced external/* + frameworks/base — stubbed as empty java_library
-          # (all referenced via static_libs, except where noted). (5) system/tools/xsdc (1 error): xsdc host tool
-          # references commons-cli-1.2 via static_libs (AOSP r32) — stubbed as java_library. The
-          # xsdc plugin itself (system/tools/xsdc/build, run #33) is untouched. (6)
-          # frameworks/native/libs/math libmath_headers (1 error): implicit Windows-host dep on
-          # libwinpthread (no such property in the file at lineage-22.2 — the dep is added by Soong
-          # for windows-enabled cc modules; HOST_CROSS_OS=windows) — stubbed as empty
-          # cc_library_static + empty.c. (7) system/apex/apexd/apexd_testdata AppInRebootlessApex
-          # (9 errors): android_app, sdk_version "29", no srcs/libs (verified live) — sdk 29
-          # android.jar missing + core-lambda-stubs.jar missing + 5 implicit java libs. NOT pruning
-          # apexs_testdata: system/apex/apexd/Android.bp references its modules in srcs (verified
-          # live, run #58). Fix: empty-jar SDK shims (parse-time existence only — the test app is
-          # never built) + the 5 java stubs. NOT syncing frameworks/base or prebuilts/sdk (gigabytes,
-          # for test/host modules the HAL never builds). NOT setting ALLOW_MISSING_DEPENDENCIES.
-          # NOTE: "test_dtb" is NOT an undefined module — it occurs only in Soong's "Or did you
-          # mean [... test_dtb]" suggestions. The browser status summary for #77 quoted extra errors
-          # (service-aconfigd/adbd, SensorProps.aidl, art-profile.txt, DisplayAreaPolicy.java,
-          # config.xml) that do NOT occur in #77's downloaded raw log — the counts above are from
-          # the raw log, which is authoritative.
+          # Prune rationale (runs #36-#42 class-level fix +
+          # all-HALs rounds): the 759-line narrative lived here
+          # until run #387 (workflow 510,884 B, 1,116 B
+          # headroom). Condensed in the m51-rom-builder skill
+          # ("prune-step rationale"); verbatim text in
+          # lights-hal-run387-fix/prune-step-comment-runs36-42.txt.
+          # Rules: stub a shared defaults module once instead
+          # of pruning each referencing dir; prune whole
+          # unrelated subtrees; never sync new projects;
+          # VTS/test/benchmark dirs are pruned, never stubbed;
+          # a kept interface dir resurrects its test targets,
+          # so every kept interface's vts/ is pruned too.
           echo "=== trees before prune (for forensics) ==="
           ls -d hardware/interfaces/*/ 2>/dev/null | sort
           ls -d hardware/google/interfaces/*/ 2>/dev/null | sort
@@ -1367,7 +620,10 @@ jobs:
           # + libpixelusb-aidl); the fork's aidl/usb/gadget/ subdir is
           # pruned by the aidl sub-loop below, so its .bp can never error
           # on the unset soong_config namespace. Its usb.gadget-V1-ndk
-          # stub STAYS.
+          # stub was REMOVED in run #378 (real modules assumed
+          # synced — wrong: gadget/ is pruned, so the NDK lib has
+          # no home); run #387 prunes system/core/usbd instead,
+          # the only requirer.
           for d in hardware/interfaces/usb/*/; do
             case "$d" in
               hardware/interfaces/usb/aidl/) ;;
@@ -1674,6 +930,34 @@ jobs:
           # Do NOT stub the three modules: HIDL test interfaces
           # that exist only in unsynced test trees.
           rm -rf system/libhwbinder/vts
+          # Run #387 fix: prune system/libfmq/benchmarks/ —
+          # run #387 died at Soong bootstrap on
+          # mq_benchmark_client (cc_test, sole module in the
+          # dir) needing android.hardware.tests.msgq@1.0
+          # (HIDL test interface, unsynced test tree).
+          # Benchmark/test-only dir; libfmq itself STAYS.
+          # Do NOT stub the module.
+          rm -rf system/libfmq/benchmarks
+          # Run #387 fix: prune system/core/usbd/ — run #387
+          # died at Soong bootstrap on usbd (cc_binary, sole
+          # module) needing android.hardware.usb.gadget-V1-ndk.
+          # Its real home (hardware/interfaces/usb/gadget/) is
+          # pruned, and its stub was removed in #378 (real
+          # modules assumed synced — wrong for this one).
+          # usbd is a daemon binary, not a build target; the
+          # usb service links only usb-V3-ndk and the device
+          # mk never lists usbd. Do NOT restore the stub:
+          # prune the unneeded requirer.
+          rm -rf system/core/usbd
+          # Run #387 fix: prune
+          # system/hardware/interfaces/net/netd/aidl/vts/ — run
+          # #387 died at Soong bootstrap on
+          # VtsHalNetNetdV1TargetTest (cc_test, sole module)
+          # needing VtsHalHidlTestUtils +
+          # libnetd_test_tun_interface (VTS test helpers,
+          # unsynced test trees). Test-only dir; the netd aidl
+          # interface itself STAYS. Do NOT stub the helpers.
+          rm -rf system/hardware/interfaces/net/netd/aidl/vts
           # Run #339 fix — prune the health 2.0 + 2.1 VTS functional tests
           # (run #338 died at Soong bootstrap, 52s into the build step, on
           # exactly these five errors and nothing else — the raw-log search
@@ -2263,7 +1547,7 @@ jobs:
             echo "::error::prune failed — hardware/interfaces/health/2.1/vts present"
             exit 1
           fi
-          for v in hardware/interfaces/sensors/1.0/vts hardware/interfaces/sensors/2.0/vts hardware/interfaces/sensors/2.1/vts hardware/interfaces/sensors/aidl/vts hardware/interfaces/sensors/common/vts hardware/interfaces/usb/aidl/vts hardware/interfaces/memtrack/aidl/vts hardware/interfaces/biometrics/fingerprint/aidl/vts hardware/interfaces/security/keymint/aidl/vts hardware/interfaces/security/secureclock/aidl/vts system/libhwbinder/vts; do
+          for v in hardware/interfaces/sensors/1.0/vts hardware/interfaces/sensors/2.0/vts hardware/interfaces/sensors/2.1/vts hardware/interfaces/sensors/aidl/vts hardware/interfaces/sensors/common/vts hardware/interfaces/usb/aidl/vts hardware/interfaces/memtrack/aidl/vts hardware/interfaces/biometrics/fingerprint/aidl/vts hardware/interfaces/security/keymint/aidl/vts hardware/interfaces/security/secureclock/aidl/vts system/libhwbinder/vts system/hardware/interfaces/net/netd/aidl/vts; do
             if [ -d "$v" ]; then
               echo "::error::prune failed — $v present"
               exit 1
@@ -2271,6 +1555,10 @@ jobs:
           done
           if [ -d system/core/trusty/keymint ]; then
             echo "::error::prune failed — system/core/trusty/keymint present"
+            exit 1
+          fi
+          if [ -d system/core/usbd ]; then
+            echo "::error::prune failed — system/core/usbd present"
             exit 1
           fi
           if [ -d external/rust/android-crates-io/crates/libbpf-rs ]; then
@@ -2283,6 +1571,10 @@ jobs:
           fi
           if [ -d bionic/benchmarks ]; then
             echo "::error::prune failed — bionic/benchmarks present"
+            exit 1
+          fi
+          if [ -d system/libfmq/benchmarks ]; then
+            echo "::error::prune failed — system/libfmq/benchmarks present"
             exit 1
           fi
           if [ -d libnativehelper/tests ]; then
@@ -4510,6 +3802,7 @@ jobs:
           echo "run #384: sysprop-library-stub-vendor java_library stub created (SamsungProps sysprop_library, property_owner Vendor, needs the vendor stub; upstream sdk_version core_current + soc_specific, mirrors the #284 platform stub)."
           echo "run #385: libaudioclient_headers cc_library_headers + libmedia_helper cc_library stubs created (libaudiohw_legacy in synced hardware/libhardware_legacy needs both; frameworks/av unsynced; upstream vendor_available + min_sdk_version 29 mirrored)."
           echo "run #386: pruned system/libhwbinder/vts (its vts/performance benchmarks need android.hardware.tests.libhwbinder@1.0 + @1.0-impl.test and libbinder, all unsynced; test-only dir, libhwbinder itself stays)."
+          echo "run #387: pruned system/libfmq/benchmarks (mq_benchmark_client needs tests.msgq@1.0), system/core/usbd (usbd needs usb.gadget-V1-ndk), system/hardware/interfaces/net/netd/aidl/vts (VtsHalNetNetdV1TargetTest needs VtsHalHidlTestUtils + libnetd_test_tun_interface); all test/benchmark/unneeded dirs, kept HALs untouched."
           echo "runs #48/#49/#50 stubs created: power/graphics -ndk_shared + -ndk_static + -ndk_export_shared, cts_defaults, android.os.hintmanager_aidl-ndk (+ empty.c)."
           echo "runs #51/#52/#53 stubs created: skia_renderengine_deps + libskia_renderengine (+ empty.c)."
           echo "run #58 stubs created: framework-module-defaults + framework-system-server-module-defaults (empty java_defaults)."
@@ -5091,6 +4384,10 @@ jobs:
             echo "::error::pre-build guard: system/core/trusty/keymint present at build time"
             exit 1
           fi
+          if [ -d system/core/usbd ]; then
+            echo "::error::pre-build guard: system/core/usbd present at build time"
+            exit 1
+          fi
           if [ -d external/rust/android-crates-io/crates/libbpf-rs ]; then
             echo "::error::pre-build guard: external/rust/android-crates-io/crates/libbpf-rs present at build time"
             exit 1
@@ -5101,6 +4398,10 @@ jobs:
           fi
           if [ -d bionic/benchmarks ]; then
             echo "::error::pre-build guard: bionic/benchmarks present at build time"
+            exit 1
+          fi
+          if [ -d system/libfmq/benchmarks ]; then
+            echo "::error::pre-build guard: system/libfmq/benchmarks present at build time"
             exit 1
           fi
           if [ -d libnativehelper/tests ]; then
