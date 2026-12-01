@@ -2309,6 +2309,56 @@ jobs:
           test -f "yuzora-stubs/include/BpfSyscallWrappers.h" \
             || { echo "::error::bpf header missing after copy: yuzora-stubs/include/BpfSyscallWrappers.h"; exit 1; }
           echo "run #372 bpf header copied: 1 header at yuzora-stubs/include/."
+          # Run #375 fix: run #374 died at build-step line 7899 on the
+          # ONLY genuine error class (ONE target): the final
+          # android.hardware.health-service.samsung link (99%
+          # 1415/1424) failed with 20 x `ld.lld: error: undefined
+          # symbol: _Z...` (gr_* + ev_*), then lld stopped at its
+          # 20-error limit. The #372 fix HELD (no
+          # BpfSyscallWrappers.h error; HealthLoop compiled; libm.so
+          # linked cleanly) — the failure moved one layer deeper, to
+          # the final link. This is the ANTICIPATED gr_* layer from
+          # the #372 NOTES. Call-site enumeration over the r32
+          # healthd sources — the ONLY minui consumers in the link
+          # (system/core/healthd/healthd_draw.cpp +
+          # healthd_mode_charger.cpp) — gives the full set: 17 gr_*
+          # + 7 ev_* + 2 res_* = 26 symbols; lld showed 20 of them
+          # and stopped before the other 4 ev_* (ev_wait,
+          # ev_sync_key_state, ev_sync_sw_state, ev_dispatch) + 2
+          # res_* (res_create_display_surface,
+          # res_create_multi_display_surface). Definitions live in
+          # the real minui .cpp sources (bootable/recovery/minui,
+          # UNSYNCED — never sync it); vendoring the real sources
+          # would drag in the DRM/FBDEV backends + libpng, so the
+          # fix is YuZora-written minimal no-op shims at
+          # build-lights/yuzora-stubs/yuzora_minui_shims.cpp, added
+          # to the libminui stub's srcs (#375 .bp change).
+          # Semantics are the honest "no graphics/input backend"
+          # answers, and every caller handles them: gr_init()
+          # returns -1, so HealthdDraw::Create() returns nullptr and
+          # Charger::InitHealthdDraw() runs charger mode headless;
+          # ev_init() returns -1, so OnInit() skips epoll
+          # registration; res_create_*() return -1, so OnInit() logs
+          # and continues with a NULL surface / 0 frames. The shim
+          # does NOT include <minui/minui.h>: that header pulls in
+          # <android-base/...>, which has no windows variant, and
+          # the libminui stub builds one (target: { windows:
+          # { enabled: true } }); the shim instead forward-declares
+          # GRSurface/GRFont/GRRotation/input_event and uses
+          # <functional> + <cstdint> only, with exactly the same
+          # types, so the definitions mangle identically. Proven
+          # locally: g++ -std=gnu++20 -Werror compiles clean; nm =
+          # exactly 26 T symbols, zero undefined refs; a second
+          # proof TU including the real vendored minui.h links
+          # against the shim.
+          test -f .repo/manifests/build-lights/yuzora-stubs/yuzora_minui_shims.cpp || { echo "::error::minui shims missing in manifest repo: build-lights/yuzora-stubs/yuzora_minui_shims.cpp - upload it first"; exit 1; }
+          cp .repo/manifests/build-lights/yuzora-stubs/yuzora_minui_shims.cpp yuzora-stubs/yuzora_minui_shims.cpp
+          test -f yuzora-stubs/yuzora_minui_shims.cpp || { echo "::error::minui shims missing after copy: yuzora-stubs/yuzora_minui_shims.cpp"; exit 1; }
+          grep -Fq 'int gr_init() {' yuzora-stubs/yuzora_minui_shims.cpp || { echo "::error::minui shim missing after copy: gr_init"; exit 1; }
+          grep -Fq 'int ev_init(yuzora_ev_callback' yuzora-stubs/yuzora_minui_shims.cpp || { echo "::error::minui shim missing after copy: ev_init"; exit 1; }
+          grep -Fq 'int res_create_display_surface(' yuzora-stubs/yuzora_minui_shims.cpp || { echo "::error::minui shim missing after copy: res_create_display_surface"; exit 1; }
+          sed -n '/name: "libminui"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq 'yuzora_minui_shims.cpp' || { echo "::error::stub libminui missing shims src in yuzora-stubs/Android.bp"; exit 1; }
+          echo "run #375 minui shims copied: yuzora_minui_shims.cpp at yuzora-stubs/."
           # Run #344 fix: run #343 died at build-step line 1581 on the ONLY
           # genuine error: system/tools/hidl/generateInheritanceHierarchy.cpp
           # :21 fatal error: 'json/json.h' file not found (libhidl-gen host
@@ -4809,6 +4859,19 @@ jobs:
           # <BpfSyscallWrappers.h>.
           test -f "yuzora-stubs/include/BpfSyscallWrappers.h" \
             || { echo "::error::pre-build guard: bpf header missing at build time: yuzora-stubs/include/BpfSyscallWrappers.h"; exit 1; }
+          # Run #375 fix: the minui shims (copied in the prune step)
+          # must exist at build time — the health-service link needs
+          # the gr_*/ev_*/res_* symbols from the libminui stub.
+          test -f yuzora-stubs/yuzora_minui_shims.cpp \
+            || { echo "::error::pre-build guard: minui shims missing at build time: yuzora-stubs/yuzora_minui_shims.cpp"; exit 1; }
+          grep -Fq 'int gr_init() {' yuzora-stubs/yuzora_minui_shims.cpp \
+            || { echo "::error::pre-build guard: minui shim gr_init missing at build time"; exit 1; }
+          grep -Fq 'int ev_init(yuzora_ev_callback' yuzora-stubs/yuzora_minui_shims.cpp \
+            || { echo "::error::pre-build guard: minui shim ev_init missing at build time"; exit 1; }
+          grep -Fq 'int res_create_display_surface(' yuzora-stubs/yuzora_minui_shims.cpp \
+            || { echo "::error::pre-build guard: minui shim res_create_display_surface missing at build time"; exit 1; }
+          sed -n '/name: "libminui"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq 'yuzora_minui_shims.cpp' \
+            || { echo "::error::pre-build guard: stub libminui missing shims src at build time"; exit 1; }
           # Run #344 fix: the vendored jsoncpp sources (copied in the prune
           # step) must exist at build time - libhidl-gen compiles + links
           # against them.
@@ -5920,6 +5983,30 @@ jobs:
             fi
           else
             echo "::warning::unstripped libm.so not found at $LIBM_UNSTRIPPED — AOR math symbol check skipped (binary + arch checks still passed)"
+          fi
+          # Run #375 fix: proof the minui shims are IN the built
+          # libminui.so - the unstripped copy keeps symbols (mirror
+          # the libc.so/libm.so nm checks above; never `strings` on
+          # a literal - run #334 lesson). The .so path varies by
+          # variant, so it is located with find; if it is not found
+          # the check is skipped with a warning, like the other
+          # unstripped checks.
+          MINUI_UNSTRIPPED=$(find out/soong/.intermediates/yuzora-stubs/libminui -name "libminui.so" -path "*unstripped*" 2>/dev/null | head -1)
+          if [ -n "$MINUI_UNSTRIPPED" ]; then
+            if nm "$MINUI_UNSTRIPPED" 2>/dev/null | grep -q " T _Z7gr_initv"; then
+              echo "Minui shims confirmed: gr_init present in unstripped libminui.so."
+            else
+              echo "::error::gr_init NOT found in unstripped libminui.so — the minui shims did not link in"
+              exit 1
+            fi
+            if nm "$MINUI_UNSTRIPPED" 2>/dev/null | grep -q " T _Z7ev_init"; then
+              echo "Minui shims confirmed: ev_init present in unstripped libminui.so."
+            else
+              echo "::error::ev_init NOT found in unstripped libminui.so — the minui shims did not link in"
+              exit 1
+            fi
+          else
+            echo "::warning::unstripped libminui.so not found under out/soong/.intermediates/yuzora-stubs/libminui — minui symbol check skipped (binary + arch checks still passed)"
           fi
           # Build info for the artifact.
           {
