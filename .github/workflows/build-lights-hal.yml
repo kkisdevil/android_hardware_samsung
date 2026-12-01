@@ -1045,6 +1045,38 @@ jobs:
           grep -Fq '"android.system.suspend"' system/hardware/interfaces/suspend/aidl/Android.bp || { echo "::error::prune failed — android.system.suspend aidl_interface lost"; exit 1; }
           grep -Fq '"android.system.suspend.control"' system/hardware/interfaces/suspend/aidl/Android.bp || { echo "::error::prune failed — android.system.suspend.control aidl_interface lost"; exit 1; }
           grep -Fq '"android.system.suspend.control.internal"' system/hardware/interfaces/suspend/aidl/Android.bp || { echo "::error::prune failed — android.system.suspend.control.internal aidl_interface lost"; exit 1; }
+          # Run #393 fix: strip one unresolvable apex name from
+          # hardware/libhardware_legacy/Android.bp — run #393 died
+          # at Soong bootstrap (ninja generation, 100% 114/114) on
+          # EXACTLY one genuine error, nothing else:
+          #   error: hardware/libhardware_legacy/Android.bp:61:19:
+          #   module "libpower" variant
+          #   "android_vendor_arm64_armv8-a_static": apex_available:
+          #   "com.android.uwb" is not a valid module name
+          # The live file (AOSP android-15.0.0_r32, the exact revision
+          # the manifest pins for hardware/libhardware_legacy, fetched
+          # live via googlesource ?format=TEXT — byte-identical to the
+          # run #378 survey lh-legacy-r32.bp) gives libpower (line 55,
+          # cc_library_libpower) apex_available ["//apex_available:platform",
+          # "com.android.uwb"]; the UWB APEX is not a module in this
+          # minimal tree, so Soong rejects the vendor static variant
+          # at analysis time. libpower itself MUST stay: the manifest
+          # keeps hardware/libhardware_legacy for "real libhardware_legacy
+          # + real libpower"; power.cpp really calls
+          # ISystemSuspend::fromBinder (libpower links suspend-V1-ndk);
+          # libpower_test + block_suspend static-link it; the same
+          # project holds libaudiohw_legacy (#385). Pruning the dir
+          # would only move the failure to "depends on undefined
+          # module". So strip just the one unresolvable apex line (sed
+          # deletes lines containing the quoted name; it sits on its
+          # own line; the "//apex_available:platform" entry stays, so
+          # libpower remains available to platform/vendor). Same form
+          # as the #392 suspend sed on a synced .bp. Do NOT stub the apex;
+          # do NOT sync new projects.
+          sed -i '/"com\.android\.uwb"/d' hardware/libhardware_legacy/Android.bp
+          grep -Fq '"com.android.uwb"' hardware/libhardware_legacy/Android.bp && { echo "::error::prune failed — com.android.uwb still in libhardware_legacy/Android.bp"; exit 1; }
+          grep -Fq '"//apex_available:platform"' hardware/libhardware_legacy/Android.bp || { echo "::error::prune failed — platform apex_available lost in libhardware_legacy/Android.bp"; exit 1; }
+          grep -Fq 'name: "libpower"' hardware/libhardware_legacy/Android.bp || { echo "::error::prune failed — libpower module lost in libhardware_legacy/Android.bp"; exit 1; }
           # Run #339 fix — prune the health 2.0 + 2.1 VTS functional tests
           # (run #338 died at Soong bootstrap, 52s into the build step, on
           # exactly these five errors and nothing else — the raw-log search
@@ -3903,6 +3935,7 @@ jobs:
           echo "run #390: pruned system/libhidl/transport/allocator/1.0/vts (VtsHidlAllocatorV1_0TargetTest needs VtsHalHidlTestUtils) + system/hardware/interfaces/net/netd/1.1/vts (VtsHalNetNetdV1_1TargetTest needs VtsHalHidlTestUtils + libnetd_test_tun_interface); test-only dirs, kept HALs untouched."
           echo "run #391: pruned system/libfmq/tests (fmq_test_client needs android.hardware.tests.msgq@1.0 + @1.0-impl — same modules as #387 benchmarks) + system/hardware/interfaces/wifi/keystore/1.0/default/test (WifiLegacyKeystoreIntegrationTest needs VtsHalHidlTestUtils + VtsHalHidlTargetTestBase + libkeymint_support) + system/hardware/interfaces/wifi/keystore/1.0/vts (VtsHalWifiKeystoreV1_0TargetTest needs the same three helpers); test-only dirs, libfmq + keystore 1.0/default HAL untouched."
           echo "run #392: stripped com.android.uwb + com.android.btservices from the ndk apex_available in system/hardware/interfaces/suspend/aidl/Android.bp (Soong: not valid module names); the suspend aidl itself stays — real libpower + the sensors multihal service link android.system.suspend-V1-ndk."
+          echo "run #393: stripped com.android.uwb from the apex_available of real libpower in hardware/libhardware_legacy/Android.bp (Soong: not a valid module name); libpower itself stays — it links suspend-V1-ndk and libpower_test + block_suspend static-link it."
           echo "runs #48/#49/#50 stubs created: power/graphics -ndk_shared + -ndk_static + -ndk_export_shared, cts_defaults, android.os.hintmanager_aidl-ndk (+ empty.c)."
           echo "runs #51/#52/#53 stubs created: skia_renderengine_deps + libskia_renderengine (+ empty.c)."
           echo "run #58 stubs created: framework-module-defaults + framework-system-server-module-defaults (empty java_defaults)."
