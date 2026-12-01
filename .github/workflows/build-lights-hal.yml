@@ -164,7 +164,7 @@ jobs:
             prebuilts/clang/host/linux-x86 toolchain/pgo-profiles \
             prebuilts/gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8 \
             bionic system/libbase system/logging system/core \
-            frameworks/native hardware/interfaces system/tools/aidl system/tools/hidl system/tools/xsdc \
+            frameworks/native hardware/interfaces system/tools/aidl system/tools/hidl system/tools/xsdc system/tools/sysprop \
             external/fmtlib external/googletest external/golang-protobuf external/starlark-go external/go-cmp \
             libnativehelper \
             system/apex prebuilts/rust external/rust/android-crates-io \
@@ -182,7 +182,7 @@ jobs:
             echo "::error::sync incomplete — missing:$MISSING"
             exit 1
           fi
-          echo "All 39 manifest projects present."
+          echo "All 40 manifest projects present."
           # The two files the whole build hinges on:
           test -f build/make/core/config.mk || { echo "::error::build/make/core/config.mk missing"; exit 1; }
           grep -q "define soong_config_set" build/make/core/config.mk \
@@ -1139,7 +1139,7 @@ jobs:
           # base product (inherited via aosp_arm64.mk in
           # yuzora_lights.mk) fills with
           # system/hwservicemanager/hwservicemanager.xml. That project
-          # is NOT synced (no project in the 39-project manifest), so
+          # is NOT synced (no project in the 40-project manifest), so
           # the file does not exist and Soong fails generation. The six
           # vintf_data modules in system/libhidl/vintfdata/Android.bp
           # (LineageOS lineage-22.2, fetched live:
@@ -3226,10 +3226,10 @@ jobs:
           # (not a bare-name grep): "ext" and "framework" are substrings
           # of other stub names (framework-module-defaults, framework-res)
           # and of comment text, so a bare grep would pass spuriously.
-          for stub in android_stubs_current android_test_stubs_current android_system_stubs_current sysprop-library-stub-platform sysprop-library-stub-vendor ext framework androidx.test.runner androidx.test.core framework-res org.lineageos.platform-res libz libgrpc++ libusb libusb_platform libjsoncpp libcrypto libprotobuf-cpp-lite libprotobuf-cpp-full libjemalloc5_je_prefixed libhardware_headers gwp_asan_headers dex2oatd libcxx libaudioclient_headers libmedia_helper android.security.legacykeystore-ndk; do
+          for stub in android_stubs_current android_test_stubs_current android_system_stubs_current ext framework androidx.test.runner androidx.test.core framework-res org.lineageos.platform-res libz libgrpc++ libusb libusb_platform libjsoncpp libcrypto libprotobuf-cpp-lite libprotobuf-cpp-full libjemalloc5_je_prefixed libhardware_headers gwp_asan_headers dex2oatd libcxx libaudioclient_headers libmedia_helper android.security.legacykeystore-ndk; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
-          echo "runs #96/#97/#98 stubs created: android_stubs_current + android_test_stubs_current + android_system_stubs_current + sysprop-library-stub-platform + ext + framework + androidx.test.runner + androidx.test.core java_library stubs; framework-res + org.lineageos.platform-res android_app stubs (+ AndroidManifest.xml + AndroidManifest-lineage.xml); libgrpc++ + libusb + libusb_platform + libcrypto cc_library_shared stubs; libz plain cc_library stub (runs #119/#120/#121 fix: was cc_library_shared); libjsoncpp plain cc_library stub (runs #105/#106/#107 fix: was cc_library_shared); libprotobuf-cpp-lite + libprotobuf-cpp-full cc_library stubs (runs #99/#100/#101 fix: was cc_library_static) + libjemalloc5_je_prefixed cc_library_static stub; libhardware_headers + gwp_asan_headers cc_library_headers stubs; dex2oatd cc_binary stub; libcxx rust_library stub (+ lib.rs); boot-image-profile.txt."
+          echo "runs #96/#97/#98 stubs created: android_stubs_current + android_test_stubs_current + android_system_stubs_current + ext + framework + androidx.test.runner + androidx.test.core java_library stubs; framework-res + org.lineageos.platform-res android_app stubs (+ AndroidManifest.xml + AndroidManifest-lineage.xml); libgrpc++ + libusb + libusb_platform + libcrypto cc_library_shared stubs; libz plain cc_library stub (runs #119/#120/#121 fix: was cc_library_shared); libjsoncpp plain cc_library stub (runs #105/#106/#107 fix: was cc_library_shared); libprotobuf-cpp-lite + libprotobuf-cpp-full cc_library stubs (runs #99/#100/#101 fix: was cc_library_static) + libjemalloc5_je_prefixed cc_library_static stub; libhardware_headers + gwp_asan_headers cc_library_headers stubs; dex2oatd cc_binary stub; libcxx rust_library stub (+ lib.rs); boot-image-profile.txt."
           # Runs #99/#100/#101 fix: verify all 5 new stubs are present in
           # yuzora-stubs/Android.bp (same `name: "..."` grep form as the
           # #96 loop above).
@@ -4045,6 +4045,7 @@ jobs:
           echo "run #392: stripped com.android.uwb + com.android.btservices from the ndk apex_available in system/hardware/interfaces/suspend/aidl/Android.bp (Soong: not valid module names); the suspend aidl itself stays — real libpower + the sensors multihal service link android.system.suspend-V1-ndk."
           echo "run #393: stripped com.android.uwb from the apex_available of real libpower in hardware/libhardware_legacy/Android.bp (Soong: not a valid module name); libpower itself stays — it links suspend-V1-ndk and libpower_test + block_suspend static-link it."
           echo "run #394: created system/hwservicemanager/hwservicemanager.xml verbatim from upstream AOSP android-15.0.0_r32 (592 B; the system_ext_manifest.xml vintf_data module needs it as a SystemExtManifestFiles source and system/hwservicemanager is not synced); the six vintf_data modules in system/libhidl/vintfdata stay — they are real manifest generators, not tests."
+          echo "run #398: synced system/tools/sysprop (AOSP android-15.0.0_r32, project #40 — third bounded exception to the never-sync rule: the real sysprop_cpp host tool is the only way to generate fingerprint.sysprop.h; run #397 died at ninja on 'sysprop_cpp missing and no known rule to make it'); removed the sysprop-library-stub-platform + sysprop-library-stub-vendor java_library stubs from yuzora-stubs-Android.bp (the real project defines both now — keeping them would be a duplicate-module error); verify-sync now expects 40 projects."
           echo "runs #48/#49/#50 stubs created: power/graphics -ndk_shared + -ndk_static + -ndk_export_shared, cts_defaults, android.os.hintmanager_aidl-ndk (+ empty.c)."
           echo "runs #51/#52/#53 stubs created: skia_renderengine_deps + libskia_renderengine (+ empty.c)."
           echo "run #58 stubs created: framework-module-defaults + framework-system-server-module-defaults (empty java_defaults)."
@@ -5041,7 +5042,7 @@ jobs:
           # Runs #96/#97/#98 fix: the new stubs + dummy sources must be
           # present at build time (same `name: "..."` grep form as the
           # prune-step check - see the comment there).
-          for stub in android_stubs_current android_test_stubs_current android_system_stubs_current sysprop-library-stub-platform sysprop-library-stub-vendor ext framework androidx.test.runner androidx.test.core framework-res org.lineageos.platform-res libz libgrpc++ libusb libusb_platform libjsoncpp libcrypto libprotobuf-cpp-lite libprotobuf-cpp-full libjemalloc5_je_prefixed libhardware_headers gwp_asan_headers dex2oatd libcxx libaudioclient_headers libmedia_helper android.security.legacykeystore-ndk; do
+          for stub in android_stubs_current android_test_stubs_current android_system_stubs_current ext framework androidx.test.runner androidx.test.core framework-res org.lineageos.platform-res libz libgrpc++ libusb libusb_platform libjsoncpp libcrypto libprotobuf-cpp-lite libprotobuf-cpp-full libjemalloc5_je_prefixed libhardware_headers gwp_asan_headers dex2oatd libcxx libaudioclient_headers libmedia_helper android.security.legacykeystore-ndk; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
           done
           # Runs #99/#100/#101 fix: the new stubs must be present at
