@@ -1659,6 +1659,21 @@ jobs:
           # (lesson b — a kept interface dir resurrects its test targets).
           rm -rf hardware/interfaces/sensors/1.0/vts hardware/interfaces/sensors/2.0/vts hardware/interfaces/sensors/2.1/vts hardware/interfaces/sensors/aidl/vts hardware/interfaces/sensors/common/vts
           rm -rf hardware/interfaces/usb/aidl/vts hardware/interfaces/memtrack/aidl/vts hardware/interfaces/biometrics/fingerprint/aidl/vts
+          # Run #386 fix: prune system/libhwbinder/vts/ — the
+          # #378 sync kept system/libhwbinder WHOLE, so its
+          # vts/performance/ benchmarks were parsed; run #386
+          # died at Soong bootstrap on exactly 7 undefined-
+          # module errors from that ONE file, nothing else
+          # (hwbinderThroughputTest / libhwbinder_benchmark /
+          # libhwbinder_latency need
+          # android.hardware.tests.libhwbinder@1.0 +
+          # @1.0-impl.test; libbinder_benchmark needs libbinder).
+          # vts/ holds ONLY performance/ + OWNERS (verified
+          # live at AOSP android-15.0.0_r32) — benchmark/test
+          # code, not a HAL; the libhwbinder dir itself STAYS.
+          # Do NOT stub the three modules: HIDL test interfaces
+          # that exist only in unsynced test trees.
+          rm -rf system/libhwbinder/vts
           # Run #339 fix — prune the health 2.0 + 2.1 VTS functional tests
           # (run #338 died at Soong bootstrap, 52s into the build step, on
           # exactly these five errors and nothing else — the raw-log search
@@ -2248,7 +2263,7 @@ jobs:
             echo "::error::prune failed — hardware/interfaces/health/2.1/vts present"
             exit 1
           fi
-          for v in hardware/interfaces/sensors/1.0/vts hardware/interfaces/sensors/2.0/vts hardware/interfaces/sensors/2.1/vts hardware/interfaces/sensors/aidl/vts hardware/interfaces/sensors/common/vts hardware/interfaces/usb/aidl/vts hardware/interfaces/memtrack/aidl/vts hardware/interfaces/biometrics/fingerprint/aidl/vts hardware/interfaces/security/keymint/aidl/vts hardware/interfaces/security/secureclock/aidl/vts; do
+          for v in hardware/interfaces/sensors/1.0/vts hardware/interfaces/sensors/2.0/vts hardware/interfaces/sensors/2.1/vts hardware/interfaces/sensors/aidl/vts hardware/interfaces/sensors/common/vts hardware/interfaces/usb/aidl/vts hardware/interfaces/memtrack/aidl/vts hardware/interfaces/biometrics/fingerprint/aidl/vts hardware/interfaces/security/keymint/aidl/vts hardware/interfaces/security/secureclock/aidl/vts system/libhwbinder/vts; do
             if [ -d "$v" ]; then
               echo "::error::prune failed — $v present"
               exit 1
@@ -4494,6 +4509,7 @@ jobs:
           echo "run #383 kept: hardware/interfaces/security/keymint/aidl + security/secureclock/aidl (keystore2 imports keymint-V1/V3; keymint imports secureclock-V1; keymint/aidl/default + both vts/ pruned; 3 keymint stubs removed)."
           echo "run #384: sysprop-library-stub-vendor java_library stub created (SamsungProps sysprop_library, property_owner Vendor, needs the vendor stub; upstream sdk_version core_current + soc_specific, mirrors the #284 platform stub)."
           echo "run #385: libaudioclient_headers cc_library_headers + libmedia_helper cc_library stubs created (libaudiohw_legacy in synced hardware/libhardware_legacy needs both; frameworks/av unsynced; upstream vendor_available + min_sdk_version 29 mirrored)."
+          echo "run #386: pruned system/libhwbinder/vts (its vts/performance benchmarks need android.hardware.tests.libhwbinder@1.0 + @1.0-impl.test and libbinder, all unsynced; test-only dir, libhwbinder itself stays)."
           echo "runs #48/#49/#50 stubs created: power/graphics -ndk_shared + -ndk_static + -ndk_export_shared, cts_defaults, android.os.hintmanager_aidl-ndk (+ empty.c)."
           echo "runs #51/#52/#53 stubs created: skia_renderengine_deps + libskia_renderengine (+ empty.c)."
           echo "run #58 stubs created: framework-module-defaults + framework-system-server-module-defaults (empty java_defaults)."
