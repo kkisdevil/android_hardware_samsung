@@ -705,6 +705,38 @@ jobs:
           # kernel-config-soong-rules (run #27), is not a vts dir and is
           # untouched). One stub covers all three init microdroid users.
           #
+          # Run #381 (46681239388, 9m34s) FAILED at Soong bootstrap on
+          # FOUR "depends on undefined module" errors — the next layer
+          # after the #380 duplicate-module fix HELD (zero "already
+          # defined" errors). Same failure shape as #46/#47: Soong
+          # validates every `defaults:` reference in every parsed .bp
+          # file, and these four have no definition in the synced tree:
+          #
+          # - "keystore2_use_latest_aidl_ndk_shared" (libwifikeystorehal)
+          #   + "keystore2_use_latest_aidl_ndk_static" (the wifi keystore
+          #   VTS test + integration test) are cc_defaults in
+          #   system/security/keystore2/aidl (AOSP r32: static_libs /
+          #   shared_libs android.system.keystore2-V5-ndk) — the
+          #   keystore2 daemon repo, NOT synced (still 39 projects; no
+          #   new syncs). system/hardware/interfaces (which holds the
+          #   requirers) is synced but never pruned, so the requirers
+          #   stay in the tree.
+          # - "keymint_use_latest_hal_aidl_ndk_static" (same two wifi
+          #   keystore tests) is a cc_defaults in
+          #   hardware/interfaces/security/keymint/aidl — the same file
+          #   as the #46 _shared stub, a dir the closure prune deletes.
+          # - "android.hardware.security.keymint-latest-defaults"
+          #   (android.system.keystore2_interface) is an
+          #   aidl_interface_defaults in that same pruned keymint/aidl
+          #   file (imports keymint-V4, also pruned). It is stubbed as
+          #   an aidl_interface_defaults, NOT a cc_defaults — the
+          #   requirer is an aidl_interface, so the type must match.
+          #   No visibility property on it: the upstream definition
+          #   carries none and AOSP references it across repos as-is.
+          #   All four requirers are wifi/keystore2 modules unrelated
+          #   to the lights HAL and never built here, so only the
+          #   NAMES have to exist — same reasoning as the #46 stubs.
+          #
           # Runs #48 (45597960313, 12m41s) / #49 (45598120384, 13m46s) /
           # #50 (45598208863, 13m52s) — all three FAILED at Soong
           # ninja-file generation, 21-33s into the build step, with the
@@ -3501,7 +3533,7 @@ jobs:
             echo "core-module-lib-stubs-for-system-modules stub created (not defined in synced build/soong)."
           fi
 
-          for stub in libsepol libpcre2 libselinux compatibility_matrix_schema apex-lowest-min-sdk-version use_libaidlvintf_gtest_helper_static neuralnetworks_utils_defaults keymint_use_latest_hal_aidl_ndk_shared avf_build_flags_cc libvintf_static_user_defaults android.hardware.power-ndk_shared android.hardware.power-ndk_export_shared android.hardware.power-ndk_static android.hardware.graphics.common-ndk_shared android.hardware.graphics.common-ndk_static android.hardware.graphics.composer3-ndk_shared android.hardware.graphics.composer3-ndk_static android.hardware.graphics.allocator-ndk_shared cts_defaults android.os.hintmanager_aidl-ndk skia_renderengine_deps libskia_renderengine framework-module-defaults framework-system-server-module-defaults art.module.public.api.stubs art.module.public.api.stubs.module_lib art.module.intra.core.api.stubs art-module-intra-core-api-stubs-system-modules-lib art.module.api.annotations.for.system.modules core-lambda-stubs-for-system-modules libprotobuf-java-full libprotobuf-java-lite libprotobuf-java-nano bouncycastle-unbundled bouncycastle-bcpkix-unbundled conscrypt-unbundled apksig doclava jsilver commons-cli-1.2 unsupportedappusage android.test.base android.test.mock org.apache.http.legacy hwbinder.stubs core-all-system-modules libwinpthread libconscrypt_openjdk_jni; do
+          for stub in libsepol libpcre2 libselinux compatibility_matrix_schema apex-lowest-min-sdk-version use_libaidlvintf_gtest_helper_static neuralnetworks_utils_defaults keymint_use_latest_hal_aidl_ndk_shared keystore2_use_latest_aidl_ndk_shared keystore2_use_latest_aidl_ndk_static keymint_use_latest_hal_aidl_ndk_static android.hardware.security.keymint-latest-defaults avf_build_flags_cc libvintf_static_user_defaults android.hardware.power-ndk_shared android.hardware.power-ndk_export_shared android.hardware.power-ndk_static android.hardware.graphics.common-ndk_shared android.hardware.graphics.common-ndk_static android.hardware.graphics.composer3-ndk_shared android.hardware.graphics.composer3-ndk_static android.hardware.graphics.allocator-ndk_shared cts_defaults android.os.hintmanager_aidl-ndk skia_renderengine_deps libskia_renderengine framework-module-defaults framework-system-server-module-defaults art.module.public.api.stubs art.module.public.api.stubs.module_lib art.module.intra.core.api.stubs art-module-intra-core-api-stubs-system-modules-lib art.module.api.annotations.for.system.modules core-lambda-stubs-for-system-modules libprotobuf-java-full libprotobuf-java-lite libprotobuf-java-nano bouncycastle-unbundled bouncycastle-bcpkix-unbundled conscrypt-unbundled apksig doclava jsilver commons-cli-1.2 unsupportedappusage android.test.base android.test.mock org.apache.http.legacy hwbinder.stubs core-all-system-modules libwinpthread libconscrypt_openjdk_jni; do
             grep -q "$stub" yuzora-stubs/Android.bp \
               || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
@@ -4365,6 +4397,7 @@ jobs:
 
           echo "use_libaidlvintf_gtest_helper_static + neuralnetworks_utils_defaults stubs created."
           echo "keymint_use_latest_hal_aidl_ndk_shared + avf_build_flags_cc + libvintf_static_user_defaults stubs created."
+          echo "run #381 stubs created: keystore2_use_latest_aidl_ndk_shared + keystore2_use_latest_aidl_ndk_static cc_defaults stubs; keymint_use_latest_hal_aidl_ndk_static cc_defaults stub; android.hardware.security.keymint-latest-defaults aidl_interface_defaults stub."
           echo "runs #48/#49/#50 stubs created: power/graphics -ndk_shared + -ndk_static + -ndk_export_shared, cts_defaults, android.os.hintmanager_aidl-ndk (+ empty.c)."
           echo "runs #51/#52/#53 stubs created: skia_renderengine_deps + libskia_renderengine (+ empty.c)."
           echo "run #58 stubs created: framework-module-defaults + framework-system-server-module-defaults (empty java_defaults)."
@@ -5029,7 +5062,7 @@ jobs:
           grep -Fq 'double exp(double x) {' yuzora-stubs/yuzora_aor_math_shims.c || { echo "::error::pre-build guard: AOR math shim missing at build time: exp"; exit 1; }
           sed -n '/name: "libarm-optimized-routines-math"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq 'yuzora_aor_math_shims.c' || { echo "::error::pre-build guard: stub libarm-optimized-routines-math missing shims src"; exit 1; }
           sed -n '/name: "libarm-optimized-routines-math"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq '"-fno-builtin"' || { echo "::error::pre-build guard: stub libarm-optimized-routines-math missing -fno-builtin cflags"; exit 1; }
-          for stub in libsepol libpcre2 libselinux compatibility_matrix_schema apex-lowest-min-sdk-version use_libaidlvintf_gtest_helper_static neuralnetworks_utils_defaults keymint_use_latest_hal_aidl_ndk_shared avf_build_flags_cc libvintf_static_user_defaults android.hardware.power-ndk_shared android.hardware.power-ndk_export_shared android.hardware.power-ndk_static android.hardware.graphics.common-ndk_shared android.hardware.graphics.common-ndk_static android.hardware.graphics.composer3-ndk_shared android.hardware.graphics.composer3-ndk_static android.hardware.graphics.allocator-ndk_shared cts_defaults android.os.hintmanager_aidl-ndk skia_renderengine_deps libskia_renderengine framework-module-defaults framework-system-server-module-defaults art.module.public.api.stubs art.module.public.api.stubs.module_lib art.module.intra.core.api.stubs art-module-intra-core-api-stubs-system-modules-lib art.module.api.annotations.for.system.modules core-lambda-stubs-for-system-modules libprotobuf-java-full libprotobuf-java-lite libprotobuf-java-nano bouncycastle-unbundled bouncycastle-bcpkix-unbundled conscrypt-unbundled apksig doclava jsilver commons-cli-1.2 unsupportedappusage android.test.base android.test.mock org.apache.http.legacy hwbinder.stubs core-all-system-modules libwinpthread libconscrypt_openjdk_jni; do
+          for stub in libsepol libpcre2 libselinux compatibility_matrix_schema apex-lowest-min-sdk-version use_libaidlvintf_gtest_helper_static neuralnetworks_utils_defaults keymint_use_latest_hal_aidl_ndk_shared keystore2_use_latest_aidl_ndk_shared keystore2_use_latest_aidl_ndk_static keymint_use_latest_hal_aidl_ndk_static android.hardware.security.keymint-latest-defaults avf_build_flags_cc libvintf_static_user_defaults android.hardware.power-ndk_shared android.hardware.power-ndk_export_shared android.hardware.power-ndk_static android.hardware.graphics.common-ndk_shared android.hardware.graphics.common-ndk_static android.hardware.graphics.composer3-ndk_shared android.hardware.graphics.composer3-ndk_static android.hardware.graphics.allocator-ndk_shared cts_defaults android.os.hintmanager_aidl-ndk skia_renderengine_deps libskia_renderengine framework-module-defaults framework-system-server-module-defaults art.module.public.api.stubs art.module.public.api.stubs.module_lib art.module.intra.core.api.stubs art-module-intra-core-api-stubs-system-modules-lib art.module.api.annotations.for.system.modules core-lambda-stubs-for-system-modules libprotobuf-java-full libprotobuf-java-lite libprotobuf-java-nano bouncycastle-unbundled bouncycastle-bcpkix-unbundled conscrypt-unbundled apksig doclava jsilver commons-cli-1.2 unsupportedappusage android.test.base android.test.mock org.apache.http.legacy hwbinder.stubs core-all-system-modules libwinpthread libconscrypt_openjdk_jni; do
             grep -q "$stub" yuzora-stubs/Android.bp \
               || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
           done
