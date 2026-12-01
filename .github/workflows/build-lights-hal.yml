@@ -1012,6 +1012,39 @@ jobs:
           rm -rf system/libfmq/tests
           rm -rf system/hardware/interfaces/wifi/keystore/1.0/default/test
           rm -rf system/hardware/interfaces/wifi/keystore/1.0/vts
+          # Run #392 fix: strip two unresolvable apex names from
+          # system/hardware/interfaces/suspend/aidl/Android.bp — run
+          # #392 died at Soong bootstrap (ninja generation, 100%
+          # 114/114) on EXACTLY two genuine errors, nothing else:
+          #   error: system/hardware/interfaces/suspend/aidl/Android.bp:43:1:
+          #   module "android.system.suspend-V1-ndk" ... : apex_available:
+          #   "com.android.uwb" is not a valid module name
+          #   error: ... : apex_available: "com.android.btservices"
+          #   is not a valid module name
+          # The live file (AOSP android-15.0.0_r32, the exact revision
+          # the manifest pins for system/hardware/interfaces, blob
+          # 97e0694d) lists those two apexes in the ndk apex_available
+          # of android.system.suspend (frozen V1) and
+          # android.system.suspend.control (frozen V1); neither apex
+          # exists as a module in this minimal tree, so Soong rejects
+          # the generated ndk lib at analysis time. The suspend aidl
+          # itself MUST stay: real libpower (hardware/libhardware_legacy)
+          # links android.system.suspend-V1-ndk (power.cpp really calls
+          # ISystemSuspend::fromBinder) and the sensors multihal service
+          # links it too — pruning the dir would only move the failure
+          # to "depends on undefined module". So strip just the two
+          # unresolvable apex lines (sed deletes lines containing the
+          # quoted names; each sits on its own line; the
+          # "//apex_available:platform" entries stay, so the ndk libs
+          # remain available to platform/vendor). Same form as the #378
+          # sensors sed on a synced .bp. Do NOT stub the apexes and do
+          # NOT sync new projects.
+          sed -i '/"com\.android\.uwb"/d; /"com\.android\.btservices"/d' system/hardware/interfaces/suspend/aidl/Android.bp
+          grep -Fq '"com.android.uwb"' system/hardware/interfaces/suspend/aidl/Android.bp && { echo "::error::prune failed — com.android.uwb still in suspend/aidl/Android.bp"; exit 1; }
+          grep -Fq '"com.android.btservices"' system/hardware/interfaces/suspend/aidl/Android.bp && { echo "::error::prune failed — com.android.btservices still in suspend/aidl/Android.bp"; exit 1; }
+          grep -Fq '"android.system.suspend"' system/hardware/interfaces/suspend/aidl/Android.bp || { echo "::error::prune failed — android.system.suspend aidl_interface lost"; exit 1; }
+          grep -Fq '"android.system.suspend.control"' system/hardware/interfaces/suspend/aidl/Android.bp || { echo "::error::prune failed — android.system.suspend.control aidl_interface lost"; exit 1; }
+          grep -Fq '"android.system.suspend.control.internal"' system/hardware/interfaces/suspend/aidl/Android.bp || { echo "::error::prune failed — android.system.suspend.control.internal aidl_interface lost"; exit 1; }
           # Run #339 fix — prune the health 2.0 + 2.1 VTS functional tests
           # (run #338 died at Soong bootstrap, 52s into the build step, on
           # exactly these five errors and nothing else — the raw-log search
@@ -3869,6 +3902,7 @@ jobs:
           echo "run #389: android.security.legacykeystore-ndk cc_library stub created (libwifikeystorehal in synced system/hardware/interfaces/wifi/keystore/1.0/default needs it in shared_libs; the aidl_interface lives in unsynced system/security/keystore2, unstable + ndk backend, no vendor_available mirrored)."
           echo "run #390: pruned system/libhidl/transport/allocator/1.0/vts (VtsHidlAllocatorV1_0TargetTest needs VtsHalHidlTestUtils) + system/hardware/interfaces/net/netd/1.1/vts (VtsHalNetNetdV1_1TargetTest needs VtsHalHidlTestUtils + libnetd_test_tun_interface); test-only dirs, kept HALs untouched."
           echo "run #391: pruned system/libfmq/tests (fmq_test_client needs android.hardware.tests.msgq@1.0 + @1.0-impl — same modules as #387 benchmarks) + system/hardware/interfaces/wifi/keystore/1.0/default/test (WifiLegacyKeystoreIntegrationTest needs VtsHalHidlTestUtils + VtsHalHidlTargetTestBase + libkeymint_support) + system/hardware/interfaces/wifi/keystore/1.0/vts (VtsHalWifiKeystoreV1_0TargetTest needs the same three helpers); test-only dirs, libfmq + keystore 1.0/default HAL untouched."
+          echo "run #392: stripped com.android.uwb + com.android.btservices from the ndk apex_available in system/hardware/interfaces/suspend/aidl/Android.bp (Soong: not valid module names); the suspend aidl itself stays — real libpower + the sensors multihal service link android.system.suspend-V1-ndk."
           echo "runs #48/#49/#50 stubs created: power/graphics -ndk_shared + -ndk_static + -ndk_export_shared, cts_defaults, android.os.hintmanager_aidl-ndk (+ empty.c)."
           echo "runs #51/#52/#53 stubs created: skia_renderengine_deps + libskia_renderengine (+ empty.c)."
           echo "run #58 stubs created: framework-module-defaults + framework-system-server-module-defaults (empty java_defaults)."
