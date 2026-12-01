@@ -2216,6 +2216,33 @@ jobs:
               || { echo "::error::hidl header missing after copy: yuzora-stubs/include/hidl/$h.h"; exit 1; }
           done
           echo "run #368 hidl headers copied: 5 headers at yuzora-stubs/include/hidl/."
+          # Run #370 fix: run #369 died at build-step lines 2623/2634
+          # on the ONLY genuine error (TWO targets, same root
+          # cause): yuzora-stubs/include/hidl/MQDescriptor.h:23:10
+          # fatal error: 'fmq/MQDescriptorBase.h' file not found
+          # (BatteryMonitor 1329/1424 + translate-ndk 1330/1424).
+          # The #368 fix HELD (HidlSupport.h resolves now) — the
+          # failure moved one layer deeper, into the include of
+          # the vendored MQDescriptor.h itself. Upstream the
+          # header lives at system/libfmq/base/fmq/
+          # MQDescriptorBase.h (AOSP android-15.0.0_r32, 3,340 B,
+          # blob 73039176..., byte-exact: LineageOS lineage-22.2
+          # copy == r32 gitiles ?format=TEXT decode). It is
+          # vendored as a static file in the fork at
+          # build-lights/yuzora-stubs/include/fmq/
+          # MQDescriptorBase.h, under the stubs' include/ root
+          # which the libhidlbase stub already exports via
+          # export_include_dirs ["include"] (#368) — so NO .bp
+          # change is needed. Closure: MQDescriptorBase.h
+          # includes ONLY <assert.h> + <string>, and it is the
+          # ONLY missing include in the vendored hidl set.
+          # system/libfmq stays UNSYNCED (never sync it — same
+          # rule as system/libhidl + system/libhwbinder). The
+          # cp -r above already copies the whole include/ dir
+          # (hwbinder/ + hidl/ + fmq/ subdirs).
+          test -f "yuzora-stubs/include/fmq/MQDescriptorBase.h" \
+            || { echo "::error::fmq header missing after copy: yuzora-stubs/include/fmq/MQDescriptorBase.h"; exit 1; }
+          echo "run #370 fmq header copied: 1 header at yuzora-stubs/include/fmq/."
           # Run #344 fix: run #343 died at build-step line 1581 on the ONLY
           # genuine error: system/tools/hidl/generateInheritanceHierarchy.cpp
           # :21 fatal error: 'json/json.h' file not found (libhidl-gen host
@@ -4701,6 +4728,11 @@ jobs:
             test -f "yuzora-stubs/include/hidl/$h.h" \
               || { echo "::error::pre-build guard: hidl header missing at build time: yuzora-stubs/include/hidl/$h.h"; exit 1; }
           done
+          # Run #370 fix: the vendored fmq header (copied in the prune
+          # step) must exist at build time — the vendored hidl
+          # MQDescriptor.h includes <fmq/MQDescriptorBase.h>.
+          test -f "yuzora-stubs/include/fmq/MQDescriptorBase.h" \
+            || { echo "::error::pre-build guard: fmq header missing at build time: yuzora-stubs/include/fmq/MQDescriptorBase.h"; exit 1; }
           # Run #344 fix: the vendored jsoncpp sources (copied in the prune
           # step) must exist at build time - libhidl-gen compiles + links
           # against them.
