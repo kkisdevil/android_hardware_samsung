@@ -1359,6 +1359,29 @@ jobs:
           # (same form as the light/vibrator vts prunes above); the health
           # aidl dir itself STAYS.
           rm -rf hardware/interfaces/health/aidl/vts
+          # Run #339 fix — prune the health 2.0 + 2.1 VTS functional tests
+          # (run #338 died at Soong bootstrap, 52s into the build step, on
+          # exactly these five errors and nothing else — the raw-log search
+          # for "depends on undefined module" returned 5/5):
+          #   hardware/interfaces/health/2.1/vts/functional/Android.bp:27:1:
+          #   "VtsHalHealthV2_1TargetTest" depends on undefined module
+          #   "libhidl_gtest_helper" / "VtsHalHidlTestUtils".
+          #   hardware/interfaces/health/2.0/vts/functional/Android.bp:27:1:
+          #   "VtsHalHealthV2_0TargetTest" depends on undefined module
+          #   "libhidl_gtest_helper" / "libhealthtest_headers" /
+          #   "VtsHalHidlTestUtils".
+          # Each vts dir holds ONLY functional/ (one test + its .cpp) —
+          # verified live at LineageOS lineage-22.2; zero refs to either
+          # test anywhere else; the health 2.0 / 2.1 dirs themselves STAY.
+          # health/1.0 has NO vts dir at lineage-22.2 (Android.bp +
+          # default + types.hal only), which is why Soong never errored
+          # on 1.0. Same form as the light/vibrator/aidl vts prunes above.
+          # Do NOT stub the three modules: they are VTS test helpers that
+          # only exist in unsynced test trees; the tests need the real
+          # helpers to compile, so a stub would only move the failure from
+          # Soong analysis to the test compile.
+          rm -rf hardware/interfaces/health/2.0/vts
+          rm -rf hardware/interfaces/health/2.1/vts
           rm -rf system/core/trusty/keymint
           # Runs #207/#208/#209/#210 fix: prune one dir whole
           # (same form as the #195 prunes above).
@@ -1821,6 +1844,14 @@ jobs:
           # Runs #223/#224/#225/#226 fix: disable aosp_shared_system_image (END)
           if [ -d hardware/interfaces/light/aidl/vts ]; then
             echo "::error::prune failed — hardware/interfaces/light/aidl/vts present"
+            exit 1
+          fi
+          if [ -d hardware/interfaces/health/2.0/vts ]; then
+            echo "::error::prune failed — hardware/interfaces/health/2.0/vts present"
+            exit 1
+          fi
+          if [ -d hardware/interfaces/health/2.1/vts ]; then
+            echo "::error::prune failed — hardware/interfaces/health/2.1/vts present"
             exit 1
           fi
           if [ -d system/core/trusty/keymint ]; then
@@ -5267,6 +5298,14 @@ jobs:
           { grep -A1 'name: "aosp_shared_system_image"' build/make/target/product/generic/Android.bp || true; } | grep -Fq 'enabled: false' || { echo "::error::pre-build guard: aosp_shared_system_image not disabled at build time"; exit 1; }
           if [ -d hardware/interfaces/light/aidl/vts ]; then
             echo "::error::pre-build guard: hardware/interfaces/light/aidl/vts present at build time"
+            exit 1
+          fi
+          if [ -d hardware/interfaces/health/2.0/vts ]; then
+            echo "::error::pre-build guard: hardware/interfaces/health/2.0/vts present at build time"
+            exit 1
+          fi
+          if [ -d hardware/interfaces/health/2.1/vts ]; then
+            echo "::error::pre-build guard: hardware/interfaces/health/2.1/vts present at build time"
             exit 1
           fi
           if [ -d system/core/trusty/keymint ]; then
