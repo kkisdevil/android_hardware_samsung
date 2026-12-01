@@ -4400,6 +4400,15 @@ cc_library_static {
     stl: "none",
     cflags: ["-fno-builtin"],
     system_shared_libs: [],
+    // Run #362 fix: run #361 died compiling yuzora_scudo_shims.c
+    // on 'errno.h' file not found - the shims include bionic
+    // headers but Soong compiles -nostdlibinc. Upstream's exact
+    // bionic block (run #354 precedent, same file: gwp_asan).
+    target: {
+        bionic: {
+            header_libs: ["libc_headers"],
+        },
+    },
     host_supported: true,
     apex_available: [
         "//apex_available:platform",
