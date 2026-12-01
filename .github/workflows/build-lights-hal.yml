@@ -958,6 +958,16 @@ jobs:
           # unsynced test trees). Test-only dir; the netd aidl
           # interface itself STAYS. Do NOT stub the helpers.
           rm -rf system/hardware/interfaces/net/netd/aidl/vts
+          # Run #388 fix: prune
+          # system/hardware/interfaces/net/netd/1.0/vts/ — run
+          # #388 died at Soong bootstrap on
+          # VtsHalNetNetdV1_0TargetTest (cc_test, sole module)
+          # needing VtsHalHidlTestUtils (via defaults
+          # VtsHalNetNetdTestDefaults -> VtsHalTargetTestDefaults;
+          # VTS test helper, unsynced test tree). Test-only dir;
+          # the netd 1.0 HIDL interface itself STAYS. Do NOT stub
+          # the helper.
+          rm -rf system/hardware/interfaces/net/netd/1.0/vts
           # Run #339 fix — prune the health 2.0 + 2.1 VTS functional tests
           # (run #338 died at Soong bootstrap, 52s into the build step, on
           # exactly these five errors and nothing else — the raw-log search
@@ -1547,7 +1557,7 @@ jobs:
             echo "::error::prune failed — hardware/interfaces/health/2.1/vts present"
             exit 1
           fi
-          for v in hardware/interfaces/sensors/1.0/vts hardware/interfaces/sensors/2.0/vts hardware/interfaces/sensors/2.1/vts hardware/interfaces/sensors/aidl/vts hardware/interfaces/sensors/common/vts hardware/interfaces/usb/aidl/vts hardware/interfaces/memtrack/aidl/vts hardware/interfaces/biometrics/fingerprint/aidl/vts hardware/interfaces/security/keymint/aidl/vts hardware/interfaces/security/secureclock/aidl/vts system/libhwbinder/vts system/hardware/interfaces/net/netd/aidl/vts; do
+          for v in hardware/interfaces/sensors/1.0/vts hardware/interfaces/sensors/2.0/vts hardware/interfaces/sensors/2.1/vts hardware/interfaces/sensors/aidl/vts hardware/interfaces/sensors/common/vts hardware/interfaces/usb/aidl/vts hardware/interfaces/memtrack/aidl/vts hardware/interfaces/biometrics/fingerprint/aidl/vts hardware/interfaces/security/keymint/aidl/vts hardware/interfaces/security/secureclock/aidl/vts system/libhwbinder/vts system/hardware/interfaces/net/netd/aidl/vts system/hardware/interfaces/net/netd/1.0/vts; do
             if [ -d "$v" ]; then
               echo "::error::prune failed — $v present"
               exit 1
@@ -3803,6 +3813,7 @@ jobs:
           echo "run #385: libaudioclient_headers cc_library_headers + libmedia_helper cc_library stubs created (libaudiohw_legacy in synced hardware/libhardware_legacy needs both; frameworks/av unsynced; upstream vendor_available + min_sdk_version 29 mirrored)."
           echo "run #386: pruned system/libhwbinder/vts (its vts/performance benchmarks need android.hardware.tests.libhwbinder@1.0 + @1.0-impl.test and libbinder, all unsynced; test-only dir, libhwbinder itself stays)."
           echo "run #387: pruned system/libfmq/benchmarks (mq_benchmark_client needs tests.msgq@1.0), system/core/usbd (usbd needs usb.gadget-V1-ndk), system/hardware/interfaces/net/netd/aidl/vts (VtsHalNetNetdV1TargetTest needs VtsHalHidlTestUtils + libnetd_test_tun_interface); all test/benchmark/unneeded dirs, kept HALs untouched."
+          echo "run #388: pruned system/hardware/interfaces/net/netd/1.0/vts (VtsHalNetNetdV1_0TargetTest needs VtsHalHidlTestUtils via VtsHalTargetTestDefaults; test-only dir, netd 1.0 HIDL interface itself stays)."
           echo "runs #48/#49/#50 stubs created: power/graphics -ndk_shared + -ndk_static + -ndk_export_shared, cts_defaults, android.os.hintmanager_aidl-ndk (+ empty.c)."
           echo "runs #51/#52/#53 stubs created: skia_renderengine_deps + libskia_renderengine (+ empty.c)."
           echo "run #58 stubs created: framework-module-defaults + framework-system-server-module-defaults (empty java_defaults)."
