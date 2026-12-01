@@ -6234,6 +6234,26 @@ jobs:
           echo "Pre-build guard passed: pruned paths absent, stubs present."
           # Three modules now: lights + vibrator + health. No ALLOW_MISSING_DEPENDENCIES — a missing
           # dep must fail here, not be silently skipped.
+          # Run #341 fix: SKIP_ABI_CHECKS=true — run #340 died at ninja (build-step
+          # line 1311) on the ONLY emitted error: header-abi-dumper missing, needed
+          # by the libutils sabi .sdump (android_vendor_arm64_armv8-a_static_afdo-
+          # libutils_sabi). The health HAL pulls libutils into the closure and Soong
+          # creates a sabi variant + .sdump for it, but header-abi-dumper lives in
+          # prebuilts/clang-tools, which the minimal manifest does NOT sync (33
+          # projects; clang-tools is not among them). The .sdump is an ABI-diff-check
+          # intermediate — nothing in this build consumes it (no check-abi step; the
+          # artifacts are just the three HAL .so binaries) — and Soong documents
+          # SKIP_ABI_CHECKS as the escape hatch to not create any ABI dump
+          # (build/soong/cc/sabi.go, lineage-22.2: OutgoingTransition returns "" and
+          # Mutate does not set ShouldCreateSourceAbiDump when IsEnvTrue). This is
+          # NOT an ALLOW_MISSING_DEPENDENCIES / BUILD_BROKEN_* bypass: it disables
+          # only ABI-dump generation, not dependency checking. Exported here so `m`
+          # (soong_ui) inherits it. Fallback if #341 still fails on header-abi-dumper:
+          # sync platform/prebuilts/clang-tools at android-15.0.0_r32 in the manifest
+          # (toolchain prebuilt — the one sanctioned exception to never-sync-source-
+          # projects) + verify-sync list 33 -> 34. Do NOT stub header-abi-dumper: a
+          # fake binary would emit invalid .sdump files. Do NOT sync system/libhidl.
+          export SKIP_ABI_CHECKS=true
           m -j"$(nproc)" android.hardware.light-service.samsung android.hardware.vibrator-service.samsung android.hardware.health-service.samsung 2>&1 | tee build-lights.log
           echo "=== disk after build ==="
           df -h
