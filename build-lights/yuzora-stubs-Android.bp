@@ -1,6 +1,17 @@
 // Stub — see the "Prune unneeded subtrees + stub missing
 // defaults" step in
 // .github/workflows/build-lights-hal.yml (run #36 fix).
+//
+// Run #378 note: 13 stubs were REMOVED here (the real modules are now
+// synced via the manifest, 33->39 projects, for the sensors closure):
+// usb.gadget-V1-ndk, sensors-V3-ndk, memtrack-V1-ndk, sensors@1.0,
+// sensors@2.0, sensors@2.1, sensors@1.0-convert,
+// sensors@2.X-shared-utils, common.fmq-V1-ndk, libhidlbase, libfmq,
+// libhardware_legacy, libhwbinder_headers — plus the #337 real
+// android.hidl.base@1.0 hidl_interface + hidl_package_root (the real
+// system/libhidl provides them). libaidlcommonsupport's stub STAYS: no
+// definition exists anywhere in the synced closure (verified by grep
+// over all of system/ + frameworks/ in lights-local).
 // Verbatim replica of the "apex-lowest-min-sdk-version"
 // definition from packages/modules/common/sdk/Android.bp
 // (LineageOS android_packages_modules_common, lineage-22.2,
@@ -653,45 +664,6 @@ java_library {
   ],
 }
 
-// Run #337 fix: the REAL android.hidl.base@1.0 HIDL interface. Soong's visible
-// name for it is android.hidl.base@1.0_interface (hidl_interface.go appends
-// "_interface" in hidlInterface.Name()). Run #336 failed at Soong bootstrap with
-// 16 genuine errors, all this one module: its home is system/libhidl/transport/
-// base/1.0 (AOSP android-15.0.0_r32), which is UNSYNCED and must stay unsynced
-// (never sync system/libhidl — see the libhidlbase note at the bottom of this file).
-// A plain cc_library stub CANNOT fix this one (unlike allocator@2.0/mapper@4.0,
-// whose consumers only link): the health gen rules fetch hidl-gen's -randroid.hidl
-// root option from this interface module, and the generated health C++ includes
-// <android/hidl/base/1.0/IBase.h> — only a real hidl_interface generates that header.
-// The .hal sources are byte-exact AOSP r32 copies (IBase.hal blob 22007f0f,
-// types.hal blob 727c65a6), created by the prune step at yuzora-stubs/base/1.0/
-// — the root's Path defaults to this dir, so hidl-gen resolves the import there.
-// Core package (hidl_interface.go isCorePackage): NO android.hidl.base@1.0
-// cc_library is generated — its code lives in libhidlbase (empty stub here; the
-// binary link is the known next wall — report it, do NOT sync system/libhidl).
-// gen_java: true generates the real -java libs, REPLACING the removed java stub
-// (a stub plus a real definition would be a duplicate module); those libs link
-// hwbinder.stubs (stubbed above). canInterfaceExist: the name is in
-// hidl_interface.go's allAospHidlInterfaces map. Upstream .bp (system/libhidl/
-// transport/base/1.0/Android.bp) has the same name/root/srcs/gen_java, plus
-// apex_available (kept here as upstream).
-hidl_package_root {
-    name: "android.hidl",
-}
-
-hidl_interface {
-    name: "android.hidl.base@1.0",
-    root: "android.hidl",
-    srcs: [
-        "base/1.0/types.hal",
-        "base/1.0/IBase.hal",
-    ],
-    gen_java: true,
-    apex_available: [
-        "//apex_available:anyapex",
-        "//apex_available:platform",
-    ],
-}
 
 // Runs #75/#76/#77 fix: "core-all-system-modules", referenced via the scalar
 // `system_modules:` property by fake_device_config + aconfig_storage_stub_none
@@ -2111,30 +2083,6 @@ cc_library {
         "//visibility:public",
     ],
 }
-cc_library {
-    name: "libhidlbase",
-    srcs: ["empty.c"],
-    host_supported: true,
-    // Run #368 fix: export_include_dirs ["include"] — run #367 died at
-    // build-step lines 2616/2625 (ONLY genuine error): generated
-    // hardware/interfaces/health/1.0/.../types.h:4:10 fatal error:
-    // 'hidl/HidlSupport.h' file not found (translate-ndk +
-    // BatteryMonitor compiles). Upstream (system/libhidl/Android.bp,
-    // r32) libhidlbase is a real cc_library with export_include_dirs
-    // ["base/include", "transport/include"]; the stub mirrors that
-    // with the vendored headers at yuzora-stubs/include/hidl/*.h
-    // (all 5 headers of base/include/hidl/, byte-exact AOSP r32,
-    // blob SHAs verified). system/libhidl stays UNSYNCED (never
-    // sync it). No shared_libs / export_shared_lib_headers change:
-    // <cutils/native_handle.h> already resolves via
-    // -Isystem/core/libcutils/include_outside_system and <utils/*.h>
-    // via -Isystem/core/libutils/include.
-    export_include_dirs: ["include"],
-    target: { windows: { enabled: true } },
-    visibility: [
-        "//visibility:public",
-    ],
-}
 cc_library_static {
     name: "libcrypto_static",
     srcs: ["empty.c"],
@@ -2810,26 +2758,6 @@ cc_library {
     srcs: ["empty.c"],
     host_supported: true,
     target: { windows: { enabled: true } },
-    visibility: [
-        "//visibility:public",
-    ],
-}
-cc_library_headers {
-    name: "libhwbinder_headers",
-    host_supported: true,
-    // Run #342 fix: export_include_dirs ["include"] — run #341 died at
-    // build-step line 1555 (ONLY genuine error): libhidl-gen's Interface.cpp
-    // :39 fatal error: 'hwbinder/IBinder.h' file not found. The runs
-    // #122/#123/#124 stub was name-only (no include dir, no headers), which
-    // passes Soong but not the host compile. Upstream (system/libhwbinder/
-    // Android.bp, r32 ~line 67) this module is cc_library_headers with
-    // export_include_dirs ["include"], host_supported — the stub now mirrors
-    // that. The headers are byte-exact AOSP r32 files vendored in the fork
-    // at yuzora-stubs/include/hwbinder/*.h (all 10; the prune step copies
-    // them from .repo/manifests). libhidl-gen takes this module as
-    // header_libs only ("for constants") and links NO libhwbinder, so no
-    // implementation stub is needed. system/libhwbinder stays unsynced.
-    export_include_dirs: ["include"],
     visibility: [
         "//visibility:public",
     ],
@@ -3618,15 +3546,6 @@ cc_library {
 }
 cc_library {
     name: "android.frameworks.sensorservice-V1-ndk",
-    srcs: ["empty.c"],
-    host_supported: true,
-    target: { windows: { enabled: true } },
-    visibility: [
-        "//visibility:public",
-    ],
-}
-cc_library {
-    name: "android.hardware.sensors-V3-ndk",
     srcs: ["empty.c"],
     host_supported: true,
     target: { windows: { enabled: true } },
@@ -5551,15 +5470,6 @@ cc_library {
     ],
 }
 cc_library {
-    name: "android.hardware.usb.gadget-V1-ndk",
-    srcs: ["empty.c"],
-    host_supported: true,
-    target: { windows: { enabled: true } },
-    visibility: [
-        "//visibility:public",
-    ],
-}
-cc_library {
     name: "android.hardware.graphics.allocator@3.0",
     srcs: ["empty.c"],
     host_supported: true,
@@ -5695,24 +5605,6 @@ cc_library {
     ],
 }
 cc_library {
-    name: "android.hardware.memtrack-V1-ndk",
-    srcs: ["empty.c"],
-    host_supported: true,
-    target: { windows: { enabled: true } },
-    visibility: [
-        "//visibility:public",
-    ],
-}
-cc_library {
-    name: "libhardware_legacy",
-    srcs: ["empty.c"],
-    host_supported: true,
-    target: { windows: { enabled: true } },
-    visibility: [
-        "//visibility:public",
-    ],
-}
-cc_library {
     name: "libgatekeeper",
     srcs: ["empty.c"],
     host_supported: true,
@@ -5816,25 +5708,7 @@ cc_library_static {
 // No sdk_version on any new stub: no consumer sets sdk_version
 // (verified by grep over all 7 consumer files).
 cc_library {
-    name: "android.hardware.sensors@1.0-convert",
-    srcs: ["empty.c"],
-    host_supported: true,
-    target: { windows: { enabled: true } },
-    visibility: [
-        "//visibility:public",
-    ],
-}
-cc_library {
     name: "android.frameworks.sensorservice@1.0",
-    srcs: ["empty.c"],
-    host_supported: true,
-    target: { windows: { enabled: true } },
-    visibility: [
-        "//visibility:public",
-    ],
-}
-cc_library {
-    name: "android.hardware.sensors@1.0",
     srcs: ["empty.c"],
     host_supported: true,
     target: { windows: { enabled: true } },
@@ -5918,49 +5792,6 @@ cc_library {
     srcs: ["empty.c"],
     host_supported: true,
     target: { windows: { enabled: true } },
-    visibility: [
-        "//visibility:public",
-    ],
-}
-cc_library {
-    name: "libfmq",
-    srcs: ["empty.c"],
-    host_supported: true,
-    target: { windows: { enabled: true } },
-    visibility: [
-        "//visibility:public",
-    ],
-}
-cc_library {
-    name: "android.hardware.sensors@2.0",
-    srcs: ["empty.c"],
-    host_supported: true,
-    target: { windows: { enabled: true } },
-    visibility: [
-        "//visibility:public",
-    ],
-}
-cc_library {
-    name: "android.hardware.sensors@2.1",
-    srcs: ["empty.c"],
-    host_supported: true,
-    target: { windows: { enabled: true } },
-    visibility: [
-        "//visibility:public",
-    ],
-}
-cc_library {
-    name: "android.hardware.common.fmq-V1-ndk",
-    srcs: ["empty.c"],
-    host_supported: true,
-    target: { windows: { enabled: true } },
-    visibility: [
-        "//visibility:public",
-    ],
-}
-cc_library_headers {
-    name: "android.hardware.sensors@2.X-shared-utils",
-    host_supported: true,
     visibility: [
         "//visibility:public",
     ],
