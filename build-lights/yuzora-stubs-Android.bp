@@ -652,18 +652,10 @@ java_library {
   ],
 }
 
-java_library {
-  name: "android.hidl.manager-V1.0-java",
-  srcs: ["Empty.java"],
-  sdk_version: "none",
-  system_modules: "none",
-  host_supported: true,
-  target: { windows: { enabled: true } },
-  visibility: [
-    "//visibility:public",
-  ],
-}
-
+// Run #380 fix: android.hidl.manager-V1.0-java java_library stub
+// REMOVED — the real system/libhidl (synced in the #378 manifest)
+// now defines it (hidl_interface gen_java: true), so the stub
+// duplicated it and Soong failed the build at bootstrap.
 
 // Runs #75/#76/#77 fix: "core-all-system-modules", referenced via the scalar
 // `system_modules:` property by fake_device_config + aconfig_storage_stub_none
@@ -4946,27 +4938,22 @@ cc_library_static {
 }
 // Runs #171/#172/#173 fix: nine new stubs (see the comment
 // block in the prune step above for the per-module
-// verification). Eight are plain cc_library — a plain
-// cc_library yields both variants, so one stub satisfies
-// the shared_libs consumers (libgui_headers, libgui,
-// confirmationui) and the static_libs consumers
-// (libsnapshot_defaults, crash_dump, libnetutils,
-// trusty_acvp_modulewrapper) alike; same form as the
-// #156 allocator@2.0 stub (also a HIDL lib) and the #165
-// libdexfile_support stub. libnative_bridge_support_
-// accessor_headers is cc_library_headers (header_libs
-// consumer crash_dump), same form as the #165 bpf_headers
-// / #168 scudo_headers stubs. No sdk_version on any new
-// stub: no consumer sets sdk_version.
-cc_library {
-    name: "android.hidl.token@1.0-utils",
-    srcs: ["empty.c"],
-    host_supported: true,
-    target: { windows: { enabled: true } },
-    visibility: [
-        "//visibility:public",
-    ],
-}
+// verification). Run #380 fix: android.hidl.token@1.0-utils
+// REMOVED — the real system/libhidl (synced in the #378
+// manifest) now defines it, so the stub duplicated it and
+// Soong failed the build; its consumers (libgui_headers,
+// libgui, confirmationui, libsnapshot_defaults, crash_dump,
+// libnetutils, trusty_acvp_modulewrapper) now resolve to
+// the real cc_library. Eight stubs remain; seven are plain
+// cc_library — a plain cc_library yields both variants, so
+// one stub satisfies the shared_libs and static_libs
+// consumers alike; same form as the #156 allocator@2.0 stub
+// (also a HIDL lib) and the #165 libdexfile_support stub.
+// libnative_bridge_support_accessor_headers is
+// cc_library_headers (header_libs consumer crash_dump),
+// same form as the #165 bpf_headers / #168 scudo_headers
+// stubs. No sdk_version on any new stub: no consumer sets
+// sdk_version.
 cc_library {
     name: "android.hardware.graphics.bufferqueue@1.0",
     srcs: ["empty.c"],
