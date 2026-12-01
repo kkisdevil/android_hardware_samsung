@@ -736,6 +736,13 @@ jobs:
           #   All four requirers are wifi/keystore2 modules unrelated
           #   to the lights HAL and never built here, so only the
           #   NAMES have to exist — same reasoning as the #46 stubs.
+          #   Run #383 correction: "never built here" was WRONG for
+          #   keystore2 — Soong generates its V1..V4 modules from the
+          #   parsed aidl_interface and validates their version imports
+          #   (keymint-V1/V3) even when nothing links them, so the empty
+          #   latest-defaults stub could not satisfy them. The real
+          #   keymint/aidl is kept now (security sub-loops below); the
+          #   three keymint stubs are removed this round.
           #
           # Runs #48 (45597960313, 12m41s) / #49 (45598120384, 13m46s) /
           # #50 (45598208863, 13m52s) — all three FAILED at Soong
@@ -1240,6 +1247,9 @@ jobs:
           # biometrics/ (run #378: the six new HALs' interfaces) +
           # keymaster/aidl (run #382: the fingerprint aidl imports
           # keymaster-V3/V4 — see the keymaster sub-loop below) +
+          # security/keymint/aidl + security/secureclock/aidl (run #383:
+          # keystore2 imports keymint-V1/V3, keymint imports secureclock-V1
+          # — see the security sub-loops below) +
           # compatibility_matrices (the vintf plugin, run #27).
           # + common/aidl + input/common/aidl (the two AIDL dirs whose
           # modules two synced aidl_interface modules import — runs
@@ -1249,7 +1259,7 @@ jobs:
           # loop below touches directories only, never files.
           for d in hardware/interfaces/*/; do
             case "$d" in
-              hardware/interfaces/light/|hardware/interfaces/compatibility_matrices/|hardware/interfaces/common/|hardware/interfaces/input/|hardware/interfaces/vibrator/|hardware/interfaces/health/|hardware/interfaces/sensors/|hardware/interfaces/usb/|hardware/interfaces/memtrack/|hardware/interfaces/keymaster/|hardware/interfaces/biometrics/) ;;
+              hardware/interfaces/light/|hardware/interfaces/compatibility_matrices/|hardware/interfaces/common/|hardware/interfaces/input/|hardware/interfaces/vibrator/|hardware/interfaces/health/|hardware/interfaces/sensors/|hardware/interfaces/usb/|hardware/interfaces/memtrack/|hardware/interfaces/keymaster/|hardware/interfaces/security/|hardware/interfaces/biometrics/) ;;
               *) rm -rf "$d" ;;
             esac
           done
@@ -1390,6 +1400,43 @@ jobs:
               *) rm -rf "$d" ;;
             esac
           done
+          # hardware/interfaces/security: keep ONLY keymint/aidl +
+          # secureclock/aidl (run #383 — keystore2's aidl_interface
+          # imports keymint-V1/V3 and keymint's imports secureclock-V1;
+          # the real interfaces live in these two dirs, both already
+          # synced whole under hardware/interfaces. The other security
+          # subdirs (authgraph, rkp, secretkeeper, see, sharedsecret)
+          # are pruned: nothing in the closure imports them.)
+          for d in hardware/interfaces/security/*/; do
+            case "$d" in
+              hardware/interfaces/security/keymint/|hardware/interfaces/security/secureclock/) ;;
+              *) rm -rf "$d" ;;
+            esac
+          done
+          # hardware/interfaces/security/keymint: keep ONLY aidl (the
+          # aidl_interface + aidl_api frozen snapshots + android/ .aidl
+          # sources). support/ is pruned (the C++ support lib — nothing
+          # in the closure links it); aidl/default/ is pruned whole
+          # (the default KeyMint service + its .rc/.xml — unneeded) and
+          # aidl/vts/ is pruned (VTS functional + performance tests).
+          for d in hardware/interfaces/security/keymint/*/; do
+            case "$d" in
+              hardware/interfaces/security/keymint/aidl/) ;;
+              *) rm -rf "$d" ;;
+            esac
+          done
+          rm -rf hardware/interfaces/security/keymint/aidl/default hardware/interfaces/security/keymint/aidl/vts
+          # hardware/interfaces/security/secureclock: keep ONLY aidl
+          # (aidl_interface + aidl_api + android/ .aidl sources;
+          # versions ["1"], frozen, no imports — fully self-contained).
+          # aidl/vts/ is pruned (VTS functional test).
+          for d in hardware/interfaces/security/secureclock/*/; do
+            case "$d" in
+              hardware/interfaces/security/secureclock/aidl/) ;;
+              *) rm -rf "$d" ;;
+            esac
+          done
+          rm -rf hardware/interfaces/security/secureclock/aidl/vts
           # hardware/interfaces/biometrics: keep fingerprint/aidl +
           # common/aidl + common/util (run #378 — the samsung fingerprint
           # service links fingerprint-V4-ndk + biometrics.common-V4-ndk
@@ -1983,6 +2030,7 @@ jobs:
             hardware/interfaces/biometrics hardware/interfaces/biometrics/fingerprint/aidl/Android.bp \
             hardware/interfaces/biometrics/common/aidl/Android.bp hardware/interfaces/biometrics/common/util/Android.bp \
             hardware/interfaces/keymaster hardware/interfaces/keymaster/aidl/Android.bp \
+            hardware/interfaces/security hardware/interfaces/security/keymint/aidl/Android.bp hardware/interfaces/security/secureclock/aidl/Android.bp \
             hardware/interfaces/common/fmq hardware/interfaces/common/fmq/aidl/Android.bp \
             hardware/lineage/interfaces/powershare/aidl/Android.bp hardware/lineage/interfaces/touch/aidl/Android.bp \
             hardware/interfaces/compatibility_matrices \
@@ -2008,7 +2056,7 @@ jobs:
             fi
           done
           # No other subdir may survive in any of the four trees.
-          LEFTOVER="$(find hardware/interfaces -mindepth 1 -maxdepth 1 -type d ! -name light ! -name compatibility_matrices ! -name common ! -name input ! -name vibrator ! -name health ! -name sensors ! -name usb ! -name memtrack ! -name keymaster ! -name biometrics)"
+          LEFTOVER="$(find hardware/interfaces -mindepth 1 -maxdepth 1 -type d ! -name light ! -name compatibility_matrices ! -name common ! -name input ! -name vibrator ! -name health ! -name sensors ! -name usb ! -name memtrack ! -name keymaster ! -name security ! -name biometrics)"
           if [ -n "$LEFTOVER" ]; then
             echo "::error::prune failed — hardware/interfaces leftovers:$LEFTOVER"
             exit 1
@@ -2079,6 +2127,26 @@ jobs:
           fi
           if [ -n "$(find hardware/interfaces/keymaster -mindepth 1 -maxdepth 1 -type d ! -name aidl)" ]; then
             echo "::error::prune failed — hardware/interfaces/keymaster leftovers (only aidl may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/security -mindepth 1 -maxdepth 1 -type d ! -name keymint ! -name secureclock)" ]; then
+            echo "::error::prune failed — hardware/interfaces/security leftovers (only keymint + secureclock may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/security/keymint -mindepth 1 -maxdepth 1 -type d ! -name aidl)" ]; then
+            echo "::error::prune failed — hardware/interfaces/security/keymint leftovers (only aidl may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/security/secureclock -mindepth 1 -maxdepth 1 -type d ! -name aidl)" ]; then
+            echo "::error::prune failed — hardware/interfaces/security/secureclock leftovers (only aidl may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/security/keymint/aidl -mindepth 1 -maxdepth 1 -type d ! -name aidl_api ! -name android)" ]; then
+            echo "::error::prune failed — hardware/interfaces/security/keymint/aidl leftovers (only aidl_api + android may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/security/secureclock/aidl -mindepth 1 -maxdepth 1 -type d ! -name aidl_api ! -name android)" ]; then
+            echo "::error::prune failed — hardware/interfaces/security/secureclock/aidl leftovers (only aidl_api + android may remain)"
             exit 1
           fi
           if [ -n "$(find hardware/interfaces/biometrics -mindepth 1 -maxdepth 1 -type d ! -name fingerprint ! -name common)" ]; then
@@ -2180,7 +2248,7 @@ jobs:
             echo "::error::prune failed — hardware/interfaces/health/2.1/vts present"
             exit 1
           fi
-          for v in hardware/interfaces/sensors/1.0/vts hardware/interfaces/sensors/2.0/vts hardware/interfaces/sensors/2.1/vts hardware/interfaces/sensors/aidl/vts hardware/interfaces/sensors/common/vts hardware/interfaces/usb/aidl/vts hardware/interfaces/memtrack/aidl/vts hardware/interfaces/biometrics/fingerprint/aidl/vts; do
+          for v in hardware/interfaces/sensors/1.0/vts hardware/interfaces/sensors/2.0/vts hardware/interfaces/sensors/2.1/vts hardware/interfaces/sensors/aidl/vts hardware/interfaces/sensors/common/vts hardware/interfaces/usb/aidl/vts hardware/interfaces/memtrack/aidl/vts hardware/interfaces/biometrics/fingerprint/aidl/vts hardware/interfaces/security/keymint/aidl/vts hardware/interfaces/security/secureclock/aidl/vts; do
             if [ -d "$v" ]; then
               echo "::error::prune failed — $v present"
               exit 1
@@ -3557,7 +3625,7 @@ jobs:
             echo "core-module-lib-stubs-for-system-modules stub created (not defined in synced build/soong)."
           fi
 
-          for stub in libsepol libpcre2 libselinux compatibility_matrix_schema apex-lowest-min-sdk-version use_libaidlvintf_gtest_helper_static neuralnetworks_utils_defaults keymint_use_latest_hal_aidl_ndk_shared keystore2_use_latest_aidl_ndk_shared keystore2_use_latest_aidl_ndk_static keymint_use_latest_hal_aidl_ndk_static android.hardware.security.keymint-latest-defaults avf_build_flags_cc libvintf_static_user_defaults android.hardware.power-ndk_shared android.hardware.power-ndk_export_shared android.hardware.power-ndk_static android.hardware.graphics.common-ndk_shared android.hardware.graphics.common-ndk_static android.hardware.graphics.composer3-ndk_shared android.hardware.graphics.composer3-ndk_static android.hardware.graphics.allocator-ndk_shared cts_defaults android.os.hintmanager_aidl-ndk skia_renderengine_deps libskia_renderengine framework-module-defaults framework-system-server-module-defaults art.module.public.api.stubs art.module.public.api.stubs.module_lib art.module.intra.core.api.stubs art-module-intra-core-api-stubs-system-modules-lib art.module.api.annotations.for.system.modules core-lambda-stubs-for-system-modules libprotobuf-java-full libprotobuf-java-lite libprotobuf-java-nano bouncycastle-unbundled bouncycastle-bcpkix-unbundled conscrypt-unbundled apksig doclava jsilver commons-cli-1.2 unsupportedappusage android.test.base android.test.mock org.apache.http.legacy hwbinder.stubs core-all-system-modules libwinpthread libconscrypt_openjdk_jni; do
+          for stub in libsepol libpcre2 libselinux compatibility_matrix_schema apex-lowest-min-sdk-version use_libaidlvintf_gtest_helper_static neuralnetworks_utils_defaults keystore2_use_latest_aidl_ndk_shared keystore2_use_latest_aidl_ndk_static avf_build_flags_cc libvintf_static_user_defaults android.hardware.power-ndk_shared android.hardware.power-ndk_export_shared android.hardware.power-ndk_static android.hardware.graphics.common-ndk_shared android.hardware.graphics.common-ndk_static android.hardware.graphics.composer3-ndk_shared android.hardware.graphics.composer3-ndk_static android.hardware.graphics.allocator-ndk_shared cts_defaults android.os.hintmanager_aidl-ndk skia_renderengine_deps libskia_renderengine framework-module-defaults framework-system-server-module-defaults art.module.public.api.stubs art.module.public.api.stubs.module_lib art.module.intra.core.api.stubs art-module-intra-core-api-stubs-system-modules-lib art.module.api.annotations.for.system.modules core-lambda-stubs-for-system-modules libprotobuf-java-full libprotobuf-java-lite libprotobuf-java-nano bouncycastle-unbundled bouncycastle-bcpkix-unbundled conscrypt-unbundled apksig doclava jsilver commons-cli-1.2 unsupportedappusage android.test.base android.test.mock org.apache.http.legacy hwbinder.stubs core-all-system-modules libwinpthread libconscrypt_openjdk_jni; do
             grep -q "$stub" yuzora-stubs/Android.bp \
               || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
@@ -4420,9 +4488,10 @@ jobs:
 
 
           echo "use_libaidlvintf_gtest_helper_static + neuralnetworks_utils_defaults stubs created."
-          echo "keymint_use_latest_hal_aidl_ndk_shared + avf_build_flags_cc + libvintf_static_user_defaults stubs created."
-          echo "run #381 stubs created: keystore2_use_latest_aidl_ndk_shared + keystore2_use_latest_aidl_ndk_static cc_defaults stubs; keymint_use_latest_hal_aidl_ndk_static cc_defaults stub; android.hardware.security.keymint-latest-defaults aidl_interface_defaults stub."
+          echo "avf_build_flags_cc + libvintf_static_user_defaults stubs created. Run #383: keymint_use_latest_hal_aidl_ndk_shared stub removed (real hardware/interfaces/security/keymint/aidl is kept now)."
+          echo "run #381 stubs created: keystore2_use_latest_aidl_ndk_shared + keystore2_use_latest_aidl_ndk_static cc_defaults stubs. Run #383: keymint_use_latest_hal_aidl_ndk_static cc_defaults stub + android.hardware.security.keymint-latest-defaults aidl_interface_defaults stub removed (real keymint/aidl is kept now)."
           echo "run #382 kept: hardware/interfaces/keymaster/aidl (fingerprint aidl imports keymaster-V3/V4; HIDL 3.0/4.0/4.1 pruned)."
+          echo "run #383 kept: hardware/interfaces/security/keymint/aidl + security/secureclock/aidl (keystore2 imports keymint-V1/V3; keymint imports secureclock-V1; keymint/aidl/default + both vts/ pruned; 3 keymint stubs removed)."
           echo "runs #48/#49/#50 stubs created: power/graphics -ndk_shared + -ndk_static + -ndk_export_shared, cts_defaults, android.os.hintmanager_aidl-ndk (+ empty.c)."
           echo "runs #51/#52/#53 stubs created: skia_renderengine_deps + libskia_renderengine (+ empty.c)."
           echo "run #58 stubs created: framework-module-defaults + framework-system-server-module-defaults (empty java_defaults)."
@@ -4795,6 +4864,7 @@ jobs:
             hardware/interfaces/biometrics hardware/interfaces/biometrics/fingerprint/aidl/Android.bp \
             hardware/interfaces/biometrics/common/aidl/Android.bp hardware/interfaces/biometrics/common/util/Android.bp \
             hardware/interfaces/keymaster hardware/interfaces/keymaster/aidl/Android.bp \
+            hardware/interfaces/security hardware/interfaces/security/keymint/aidl/Android.bp hardware/interfaces/security/secureclock/aidl/Android.bp \
             hardware/interfaces/common/fmq hardware/interfaces/common/fmq/aidl/Android.bp \
             hardware/lineage/interfaces/powershare/aidl/Android.bp hardware/lineage/interfaces/touch/aidl/Android.bp \
             hardware/interfaces/compatibility_matrices \
@@ -4819,8 +4889,8 @@ jobs:
               exit 1
             fi
           done
-          if [ -n "$(find hardware/interfaces -mindepth 1 -maxdepth 1 -type d ! -name light ! -name compatibility_matrices ! -name common ! -name input ! -name vibrator ! -name health ! -name sensors ! -name usb ! -name memtrack ! -name keymaster ! -name biometrics)" ]; then
-            echo "::error::pre-build guard: hardware/interfaces subdir present at build time (only light + vibrator + health + sensors + usb + memtrack + biometrics + compatibility_matrices + common + input may remain)"
+          if [ -n "$(find hardware/interfaces -mindepth 1 -maxdepth 1 -type d ! -name light ! -name compatibility_matrices ! -name common ! -name input ! -name vibrator ! -name health ! -name sensors ! -name usb ! -name memtrack ! -name keymaster ! -name security ! -name biometrics)" ]; then
+            echo "::error::pre-build guard: hardware/interfaces subdir present at build time (only light + vibrator + health + sensors + usb + memtrack + keymaster + security + biometrics + compatibility_matrices + common + input may remain)"
             exit 1
           fi
           if [ -n "$(find hardware/interfaces/common -mindepth 1 -maxdepth 1 -type d ! -name aidl ! -name fmq)" ]; then
@@ -4889,6 +4959,26 @@ jobs:
           fi
           if [ -n "$(find hardware/interfaces/keymaster -mindepth 1 -maxdepth 1 -type d ! -name aidl)" ]; then
             echo "::error::pre-build guard: hardware/interfaces/keymaster subdir present at build time (only aidl may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/security -mindepth 1 -maxdepth 1 -type d ! -name keymint ! -name secureclock)" ]; then
+            echo "::error::pre-build guard: hardware/interfaces/security subdir present at build time (only keymint + secureclock may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/security/keymint -mindepth 1 -maxdepth 1 -type d ! -name aidl)" ]; then
+            echo "::error::pre-build guard: hardware/interfaces/security/keymint subdir present at build time (only aidl may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/security/secureclock -mindepth 1 -maxdepth 1 -type d ! -name aidl)" ]; then
+            echo "::error::pre-build guard: hardware/interfaces/security/secureclock subdir present at build time (only aidl may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/security/keymint/aidl -mindepth 1 -maxdepth 1 -type d ! -name aidl_api ! -name android)" ]; then
+            echo "::error::pre-build guard: hardware/interfaces/security/keymint/aidl subdir present at build time (only aidl_api + android may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/security/secureclock/aidl -mindepth 1 -maxdepth 1 -type d ! -name aidl_api ! -name android)" ]; then
+            echo "::error::pre-build guard: hardware/interfaces/security/secureclock/aidl subdir present at build time (only aidl_api + android may remain)"
             exit 1
           fi
           if [ -n "$(find hardware/interfaces/biometrics -mindepth 1 -maxdepth 1 -type d ! -name fingerprint ! -name common)" ]; then
@@ -5092,7 +5182,7 @@ jobs:
           grep -Fq 'double exp(double x) {' yuzora-stubs/yuzora_aor_math_shims.c || { echo "::error::pre-build guard: AOR math shim missing at build time: exp"; exit 1; }
           sed -n '/name: "libarm-optimized-routines-math"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq 'yuzora_aor_math_shims.c' || { echo "::error::pre-build guard: stub libarm-optimized-routines-math missing shims src"; exit 1; }
           sed -n '/name: "libarm-optimized-routines-math"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq '"-fno-builtin"' || { echo "::error::pre-build guard: stub libarm-optimized-routines-math missing -fno-builtin cflags"; exit 1; }
-          for stub in libsepol libpcre2 libselinux compatibility_matrix_schema apex-lowest-min-sdk-version use_libaidlvintf_gtest_helper_static neuralnetworks_utils_defaults keymint_use_latest_hal_aidl_ndk_shared keystore2_use_latest_aidl_ndk_shared keystore2_use_latest_aidl_ndk_static keymint_use_latest_hal_aidl_ndk_static android.hardware.security.keymint-latest-defaults avf_build_flags_cc libvintf_static_user_defaults android.hardware.power-ndk_shared android.hardware.power-ndk_export_shared android.hardware.power-ndk_static android.hardware.graphics.common-ndk_shared android.hardware.graphics.common-ndk_static android.hardware.graphics.composer3-ndk_shared android.hardware.graphics.composer3-ndk_static android.hardware.graphics.allocator-ndk_shared cts_defaults android.os.hintmanager_aidl-ndk skia_renderengine_deps libskia_renderengine framework-module-defaults framework-system-server-module-defaults art.module.public.api.stubs art.module.public.api.stubs.module_lib art.module.intra.core.api.stubs art-module-intra-core-api-stubs-system-modules-lib art.module.api.annotations.for.system.modules core-lambda-stubs-for-system-modules libprotobuf-java-full libprotobuf-java-lite libprotobuf-java-nano bouncycastle-unbundled bouncycastle-bcpkix-unbundled conscrypt-unbundled apksig doclava jsilver commons-cli-1.2 unsupportedappusage android.test.base android.test.mock org.apache.http.legacy hwbinder.stubs core-all-system-modules libwinpthread libconscrypt_openjdk_jni; do
+          for stub in libsepol libpcre2 libselinux compatibility_matrix_schema apex-lowest-min-sdk-version use_libaidlvintf_gtest_helper_static neuralnetworks_utils_defaults keystore2_use_latest_aidl_ndk_shared keystore2_use_latest_aidl_ndk_static avf_build_flags_cc libvintf_static_user_defaults android.hardware.power-ndk_shared android.hardware.power-ndk_export_shared android.hardware.power-ndk_static android.hardware.graphics.common-ndk_shared android.hardware.graphics.common-ndk_static android.hardware.graphics.composer3-ndk_shared android.hardware.graphics.composer3-ndk_static android.hardware.graphics.allocator-ndk_shared cts_defaults android.os.hintmanager_aidl-ndk skia_renderengine_deps libskia_renderengine framework-module-defaults framework-system-server-module-defaults art.module.public.api.stubs art.module.public.api.stubs.module_lib art.module.intra.core.api.stubs art-module-intra-core-api-stubs-system-modules-lib art.module.api.annotations.for.system.modules core-lambda-stubs-for-system-modules libprotobuf-java-full libprotobuf-java-lite libprotobuf-java-nano bouncycastle-unbundled bouncycastle-bcpkix-unbundled conscrypt-unbundled apksig doclava jsilver commons-cli-1.2 unsupportedappusage android.test.base android.test.mock org.apache.http.legacy hwbinder.stubs core-all-system-modules libwinpthread libconscrypt_openjdk_jni; do
             grep -q "$stub" yuzora-stubs/Android.bp \
               || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
           done
