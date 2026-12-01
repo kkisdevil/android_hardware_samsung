@@ -2243,6 +2243,38 @@ jobs:
           test -f "yuzora-stubs/include/fmq/MQDescriptorBase.h" \
             || { echo "::error::fmq header missing after copy: yuzora-stubs/include/fmq/MQDescriptorBase.h"; exit 1; }
           echo "run #370 fmq header copied: 1 header at yuzora-stubs/include/fmq/."
+          # Run #371 fix: run #370 died at build-step line 7677 on the
+          # ONLY genuine error (ONE target): system/core/healthd/
+          # healthd_draw.h:21:10 fatal error: 'minui/minui.h' file
+          # not found (libhealthd_charger_ui / healthd_mode_charger.o).
+          # The #370 fix HELD (no fmq error; BatteryMonitor +
+          # translate-ndk passed) — the failure moved one layer
+          # deeper. Chain: the health service doubles as the charger
+          # binary (aidl/health/Android.bp overrides: ["charger"]) ->
+          # libhealthd_charger_ui (static_libs libhealthd_draw +
+          # libminui) -> healthd_draw.h includes <minui/minui.h>.
+          # The libminui stub (#165/#166/#167, empty.c) exports NO
+          # include dir. Upstream the header lives at
+          # bootable/recovery/minui/include/minui/minui.h (AOSP
+          # android-15.0.0_r32, 7,294 B, blob 6a71ad3f...; minui
+          # moved out of system/core — NO minui in platform/
+          # system/core at r32, none in LineageOS android_system_core
+          # lineage-22.2 either) and upstream libminui is a real
+          # cc_library with export_include_dirs ["include"]. It is
+          # vendored as a static file in the fork at
+          # build-lights/yuzora-stubs/include/minui/minui.h, under
+          # the stubs' include/ root which the libminui stub now
+          # exports (#371 .bp change). Closure: minui.h includes ONLY
+          # NDK STL/C headers + <android-base/macros.h> +
+          # <android-base/unique_fd.h> (system/libbase is synced and
+          # already a shared_libs dep here, so they resolve).
+          # bootable/recovery stays UNSYNCED (never sync it — same
+          # rule as system/libhidl + system/libfmq + system/
+          # libhwbinder). The cp -r above already copies the whole
+          # include/ dir (hwbinder/ + hidl/ + fmq/ + minui/).
+          test -f "yuzora-stubs/include/minui/minui.h" \
+            || { echo "::error::minui header missing after copy: yuzora-stubs/include/minui/minui.h"; exit 1; }
+          echo "run #371 minui header copied: 1 header at yuzora-stubs/include/minui/."
           # Run #344 fix: run #343 died at build-step line 1581 on the ONLY
           # genuine error: system/tools/hidl/generateInheritanceHierarchy.cpp
           # :21 fatal error: 'json/json.h' file not found (libhidl-gen host
@@ -4733,6 +4765,11 @@ jobs:
           # MQDescriptor.h includes <fmq/MQDescriptorBase.h>.
           test -f "yuzora-stubs/include/fmq/MQDescriptorBase.h" \
             || { echo "::error::pre-build guard: fmq header missing at build time: yuzora-stubs/include/fmq/MQDescriptorBase.h"; exit 1; }
+          # Run #371 fix: the vendored minui header (copied in the prune
+          # step) must exist at build time — healthd_draw.h includes
+          # <minui/minui.h>.
+          test -f "yuzora-stubs/include/minui/minui.h" \
+            || { echo "::error::pre-build guard: minui header missing at build time: yuzora-stubs/include/minui/minui.h"; exit 1; }
           # Run #344 fix: the vendored jsoncpp sources (copied in the prune
           # step) must exist at build time - libhidl-gen compiles + links
           # against them.
