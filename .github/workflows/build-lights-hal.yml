@@ -1926,7 +1926,7 @@ jobs:
             hardware/interfaces/health/2.1/Android.bp hardware/interfaces/health/utils/libhealthloop/Android.bp \
             hardware/interfaces/sensors hardware/interfaces/sensors/aidl/Android.bp \
             hardware/interfaces/sensors/1.0/Android.bp hardware/interfaces/sensors/2.0/Android.bp \
-            hardware/interfaces/sensors/2.1/Android.bp hardware/interfaces/sensors/common/Android.bp \
+            hardware/interfaces/sensors/2.1/Android.bp hardware/interfaces/sensors/common/convert/Android.bp hardware/interfaces/sensors/common/utils/Android.bp \
             hardware/interfaces/usb hardware/interfaces/usb/aidl/Android.bp \
             hardware/interfaces/memtrack hardware/interfaces/memtrack/aidl/Android.bp \
             hardware/interfaces/biometrics hardware/interfaces/biometrics/fingerprint/aidl/Android.bp \
@@ -4731,7 +4731,7 @@ jobs:
             hardware/interfaces/health/2.1/Android.bp hardware/interfaces/health/utils/libhealthloop/Android.bp \
             hardware/interfaces/sensors hardware/interfaces/sensors/aidl/Android.bp \
             hardware/interfaces/sensors/1.0/Android.bp hardware/interfaces/sensors/2.0/Android.bp \
-            hardware/interfaces/sensors/2.1/Android.bp hardware/interfaces/sensors/common/Android.bp \
+            hardware/interfaces/sensors/2.1/Android.bp hardware/interfaces/sensors/common/convert/Android.bp hardware/interfaces/sensors/common/utils/Android.bp \
             hardware/interfaces/usb hardware/interfaces/usb/aidl/Android.bp \
             hardware/interfaces/memtrack hardware/interfaces/memtrack/aidl/Android.bp \
             hardware/interfaces/biometrics hardware/interfaces/biometrics/fingerprint/aidl/Android.bp \
