@@ -1603,7 +1603,26 @@ cc_library {
 }
 cc_library {
     name: "libcrypto",
-    srcs: ["empty.c"],
+    // Run #347 fix: REAL library from vendored SHA-256 sources - run
+    // #346 died at build-step line 1591 (ONLY genuine error):
+    // Hash.cpp:28 fatal error: 'openssl/sha.h' file not found, and the
+    // TU calls SHA256() + SHA256_DIGEST_LENGTH, so a headers-only fix
+    // (the #342 hwbinder pattern) would still fail the link. The runs
+    // #122/#123/#124 stub was name-only (empty.c, no include dir, no
+    // symbols). BoringSSL's real sha.h cannot be vendored (base.h +
+    // opensslconf.h + mem/internal closure), so this is a minimal
+    // OpenSSL-compatible sha.h + self-contained FIPS 180-4 sha256.c,
+    // verified locally (4 NIST vectors + 9 boundary lengths match
+    // sha256sum). `name:` stays the line right after `cc_library {` -
+    // the runs #122/#123/#124 guards grep -A1 for exactly that.
+    // Sources + header live as static files in the fork at
+    // build-lights/yuzora-stubs/openssl/ (2 files) and are copied into
+    // yuzora-stubs/openssl/ by the prune step. external/boringssl
+    // stays UNSYNCED (never sync it).
+    srcs: [
+        "openssl/src/sha256.c",
+    ],
+    export_include_dirs: ["openssl/include"],
     host_supported: true,
     cmake_snapshot_supported: true,
     target: { windows: { enabled: true } },
