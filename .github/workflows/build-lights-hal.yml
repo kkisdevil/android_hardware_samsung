@@ -2302,6 +2302,28 @@ jobs:
           sed -n '/name: "libarm-optimized-routines-string"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq 'yuzora_aor_string_shims.c' || { echo "::error::stub libarm-optimized-routines-string missing shims src in yuzora-stubs/Android.bp"; exit 1; }
           sed -n '/name: "libarm-optimized-routines-string"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq '"-fno-builtin"' || { echo "::error::stub libarm-optimized-routines-string missing -fno-builtin cflags in yuzora-stubs/Android.bp"; exit 1; }
           echo "run #363 AOR string shims copied: yuzora_aor_string_shims.c at yuzora-stubs/."
+          # Run #366 fix: run #365 died at the libm.so link on 13
+          # version-script LIBC symbols (cosf exp exp2 exp2f expf log
+          # log2 log2f logf pow powf sincosf sinf) - bionic/libm takes
+          # libarm-optimized-routines-math whole-static, but
+          # external/arm-optimized-routines is NOT synced, so the runs
+          # #147/#148/#149 stub defines only yuzora_stub_empty. The
+          # shims are minimal self-contained C functions (same class as
+          # the run #363 string shims) as a static file at
+          # build-lights/yuzora-stubs/yuzora_aor_math_shims.c, copied
+          # here (same mechanism as the run #350 gwp_asan sources).
+          # It CANNOT be a heredoc: the workflow is ~451 KB vs
+          # GitHub's 512,000-byte limit. The stub srcs + -fno-builtin
+          # cflags live in the static
+          # build-lights/yuzora-stubs-Android.bp (pinned below).
+          test -f .repo/manifests/build-lights/yuzora-stubs/yuzora_aor_math_shims.c || { echo "::error::AOR math shims missing in manifest repo: build-lights/yuzora-stubs/yuzora_aor_math_shims.c - upload it first"; exit 1; }
+          cp .repo/manifests/build-lights/yuzora-stubs/yuzora_aor_math_shims.c yuzora-stubs/yuzora_aor_math_shims.c
+          test -f yuzora-stubs/yuzora_aor_math_shims.c || { echo "::error::AOR math shims missing after copy: yuzora-stubs/yuzora_aor_math_shims.c"; exit 1; }
+          grep -Fq 'double exp(double x) {' yuzora-stubs/yuzora_aor_math_shims.c || { echo "::error::AOR math shim missing after copy: exp"; exit 1; }
+          grep -Fq 'float sinf(float x) {' yuzora-stubs/yuzora_aor_math_shims.c || { echo "::error::AOR math shim missing after copy: sinf"; exit 1; }
+          sed -n '/name: "libarm-optimized-routines-math"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq 'yuzora_aor_math_shims.c' || { echo "::error::stub libarm-optimized-routines-math missing shims src in yuzora-stubs/Android.bp"; exit 1; }
+          sed -n '/name: "libarm-optimized-routines-math"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq '"-fno-builtin"' || { echo "::error::stub libarm-optimized-routines-math missing -fno-builtin cflags in yuzora-stubs/Android.bp"; exit 1; }
+          echo "run #366 AOR math shims copied: yuzora_aor_math_shims.c at yuzora-stubs/."
           # Run #337 fix: the real android.hidl.base@1.0 HIDL interface (in
           # yuzora-stubs/Android.bp, below) needs its .hal sources next to the
           # root: hidl-gen resolves android.hidl.base@1.0::IBase via
@@ -4681,6 +4703,13 @@ jobs:
           grep -Fq 'void *__memcpy_aarch64(void *d, const void *s, yuzora_size_t n) {' yuzora-stubs/yuzora_aor_string_shims.c || { echo "::error::pre-build guard: AOR string shim missing at build time: __memcpy_aarch64"; exit 1; }
           sed -n '/name: "libarm-optimized-routines-string"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq 'yuzora_aor_string_shims.c' || { echo "::error::pre-build guard: stub libarm-optimized-routines-string missing shims src"; exit 1; }
           sed -n '/name: "libarm-optimized-routines-string"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq '"-fno-builtin"' || { echo "::error::pre-build guard: stub libarm-optimized-routines-string missing -fno-builtin cflags"; exit 1; }
+          # Run #366 fix: the AOR math shims (copied in the prune
+          # step) must exist at build time - bionic libm links against
+          # them (bionic/libm/Android.bp:33 whole_static_libs).
+          test -f yuzora-stubs/yuzora_aor_math_shims.c || { echo "::error::pre-build guard: AOR math shims missing at build time: yuzora-stubs/yuzora_aor_math_shims.c"; exit 1; }
+          grep -Fq 'double exp(double x) {' yuzora-stubs/yuzora_aor_math_shims.c || { echo "::error::pre-build guard: AOR math shim missing at build time: exp"; exit 1; }
+          sed -n '/name: "libarm-optimized-routines-math"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq 'yuzora_aor_math_shims.c' || { echo "::error::pre-build guard: stub libarm-optimized-routines-math missing shims src"; exit 1; }
+          sed -n '/name: "libarm-optimized-routines-math"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq '"-fno-builtin"' || { echo "::error::pre-build guard: stub libarm-optimized-routines-math missing -fno-builtin cflags"; exit 1; }
           for stub in libsepol libpcre2 libselinux compatibility_matrix_schema apex-lowest-min-sdk-version use_libaidlvintf_gtest_helper_static neuralnetworks_utils_defaults keymint_use_latest_hal_aidl_ndk_shared avf_build_flags_cc libvintf_static_user_defaults android.hardware.power-ndk_shared android.hardware.power-ndk_export_shared android.hardware.power-ndk_static android.hardware.graphics.common-ndk_shared android.hardware.graphics.common-ndk_static android.hardware.graphics.composer3-ndk_shared android.hardware.graphics.composer3-ndk_static android.hardware.graphics.allocator-ndk_shared cts_defaults android.os.hintmanager_aidl-ndk skia_renderengine_deps libskia_renderengine framework-module-defaults framework-system-server-module-defaults art.module.public.api.stubs art.module.public.api.stubs.module_lib art.module.intra.core.api.stubs art-module-intra-core-api-stubs-system-modules-lib art.module.api.annotations.for.system.modules core-lambda-stubs-for-system-modules libprotobuf-java-full libprotobuf-java-lite libprotobuf-java-nano bouncycastle-unbundled bouncycastle-bcpkix-unbundled conscrypt-unbundled apksig doclava jsilver commons-cli-1.2 unsupportedappusage android.test.base android.test.mock org.apache.http.legacy hwbinder.stubs android.hidl.manager-V1.0-java core-all-system-modules libwinpthread libconscrypt_openjdk_jni; do
             grep -q "$stub" yuzora-stubs/Android.bp \
               || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
@@ -5733,6 +5762,29 @@ jobs:
             fi
           else
             echo "::warning::unstripped libc.so not found at $LIBC_UNSTRIPPED — scudo symbol check skipped (binary + arch checks still passed)"
+          fi
+          # Run #366 fix: proof the AOR math shims are IN the built
+          # libm.so - the unstripped copy keeps symbols (mirror the
+          # libc.so nm checks above; never `strings` on a literal -
+          # run #334 lesson). The math symbols are exported by the
+          # LIBC version script, so the pattern is " [Tt] " to match
+          # either case.
+          LIBM_UNSTRIPPED="out/soong/.intermediates/bionic/libm/libm/android_arm64_armv8-a_shared/unstripped/libm.so"
+          if [ -f "$LIBM_UNSTRIPPED" ]; then
+            if nm "$LIBM_UNSTRIPPED" 2>/dev/null | grep -q " [Tt] exp$"; then
+              echo "AOR math shims confirmed: exp present in unstripped libm.so."
+            else
+              echo "::error::exp NOT found in unstripped libm.so — the AOR math shims did not link in"
+              exit 1
+            fi
+            if nm "$LIBM_UNSTRIPPED" 2>/dev/null | grep -q " [Tt] sinf$"; then
+              echo "AOR math shims confirmed: sinf present in unstripped libm.so."
+            else
+              echo "::error::sinf NOT found in unstripped libm.so — the AOR math shims did not link in"
+              exit 1
+            fi
+          else
+            echo "::warning::unstripped libm.so not found at $LIBM_UNSTRIPPED — AOR math symbol check skipped (binary + arch checks still passed)"
           fi
           # Build info for the artifact.
           {
