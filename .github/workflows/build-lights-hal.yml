@@ -2196,6 +2196,26 @@ jobs:
               || { echo "::error::hwbinder header missing after copy: yuzora-stubs/include/hwbinder/$h.h"; exit 1; }
           done
           echo "run #342 hwbinder headers copied: 10 headers at yuzora-stubs/include/hwbinder/."
+          # Run #368 fix: the libhidlbase stub exports NO include dir,
+          # so run #367 died at build-step lines 2616/2625 on the ONLY
+          # genuine error (TWO targets, same root cause): generated
+          # hardware/interfaces/health/1.0/.../types.h:4:10 fatal error:
+          # 'hidl/HidlSupport.h' file not found (translate-ndk +
+          # BatteryMonitor compiles). The stub now mirrors upstream
+          # (system/libhidl/Android.bp, r32: export_include_dirs
+          # ["base/include", "transport/include"]) and the real
+          # headers live as static files in the fork at
+          # build-lights/yuzora-stubs/include/hidl/*.h (byte-exact AOSP
+          # android-15.0.0_r32, Apache-2.0; all 5 headers of
+          # base/include/hidl/, blob SHAs verified). system/libhidl
+          # stays UNSYNCED (never sync it — same rule as
+          # system/libhwbinder). The cp -r above already copies the
+          # whole include/ dir (both hwbinder/ and hidl/ subdirs).
+          for h in HidlInternal HidlSupport MQDescriptor Status TaskRunner; do
+            test -f "yuzora-stubs/include/hidl/$h.h" \
+              || { echo "::error::hidl header missing after copy: yuzora-stubs/include/hidl/$h.h"; exit 1; }
+          done
+          echo "run #368 hidl headers copied: 5 headers at yuzora-stubs/include/hidl/."
           # Run #344 fix: run #343 died at build-step line 1581 on the ONLY
           # genuine error: system/tools/hidl/generateInheritanceHierarchy.cpp
           # :21 fatal error: 'json/json.h' file not found (libhidl-gen host
@@ -4673,6 +4693,13 @@ jobs:
           for h in Binder BpHwBinder Debug HidlSupport IBinder IInterface IPCThreadState Parcel ProcessState Static; do
             test -f "yuzora-stubs/include/hwbinder/$h.h" \
               || { echo "::error::pre-build guard: hwbinder header missing at build time: yuzora-stubs/include/hwbinder/$h.h"; exit 1; }
+          done
+          # Run #368 fix: the vendored hidl headers (copied in the prune
+          # step) must exist at build time — the generated health types.h
+          # includes <hidl/HidlSupport.h>.
+          for h in HidlInternal HidlSupport MQDescriptor Status TaskRunner; do
+            test -f "yuzora-stubs/include/hidl/$h.h" \
+              || { echo "::error::pre-build guard: hidl header missing at build time: yuzora-stubs/include/hidl/$h.h"; exit 1; }
           done
           # Run #344 fix: the vendored jsoncpp sources (copied in the prune
           # step) must exist at build time - libhidl-gen compiles + links
