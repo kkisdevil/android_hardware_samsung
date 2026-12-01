@@ -93,6 +93,66 @@ cc_defaults {
     ],
 }
 
+// keystore2_use_latest_aidl_ndk_shared (run #381 fix): empty
+// cc_defaults stub. Referenced in `defaults:` by
+// system/hardware/interfaces/wifi/keystore/1.0/default
+// libwifikeystorehal; defined as a cc_defaults in
+// system/security/keystore2/aidl — the keystore2 daemon repo,
+// NOT synced (manifest is 39 projects; never sync new projects).
+// The wifi keystore HAL is unrelated to the lights HAL and never
+// built here, so only the NAME has to exist.
+cc_defaults {
+    name: "keystore2_use_latest_aidl_ndk_shared",
+    // Public on purpose (see the VTS helper stub above).
+    defaults_visibility: [
+        "//visibility:public",
+    ],
+}
+
+// keystore2_use_latest_aidl_ndk_static (run #381 fix): empty
+// cc_defaults stub. Referenced in `defaults:` by the wifi
+// keystore VTS test + integration test; defined as a cc_defaults
+// in system/security/keystore2/aidl (unsynced, see above). VTS
+// tests are never built here, so only the NAME has to exist.
+cc_defaults {
+    name: "keystore2_use_latest_aidl_ndk_static",
+    // Public on purpose (see the VTS helper stub above).
+    defaults_visibility: [
+        "//visibility:public",
+    ],
+}
+
+// keymint_use_latest_hal_aidl_ndk_static (run #381 fix): empty
+// cc_defaults stub. Referenced in `defaults:` by the wifi
+// keystore VTS test + integration test; defined as a cc_defaults
+// in hardware/interfaces/security/keymint/aidl — the same file as
+// the _shared stub above, a dir the closure prune deletes. Only
+// the NAME has to exist.
+cc_defaults {
+    name: "keymint_use_latest_hal_aidl_ndk_static",
+    // Public on purpose (see the VTS helper stub above).
+    defaults_visibility: [
+        "//visibility:public",
+    ],
+}
+
+// android.hardware.security.keymint-latest-defaults (run #381 fix):
+// empty aidl_interface_defaults stub. Referenced in `defaults:`
+// by system/hardware/interfaces/keystore2/aidl
+// android.system.keystore2_interface; defined as an
+// aidl_interface_defaults in hardware/interfaces/security/keymint/aidl
+// (pruned, same file as the keymint cc_defaults above). The real
+// one imports android.hardware.security.keymint-V4, which is also
+// pruned, so there is nothing real to point at — and keystore2 is
+// never built here, so only the NAME has to exist. No visibility
+// property: the upstream definition carries none and AOSP
+// references it across repos as-is. It MUST be an
+// aidl_interface_defaults, not a cc_defaults — the requirer is
+// an aidl_interface, so the type must match.
+aidl_interface_defaults {
+    name: "android.hardware.security.keymint-latest-defaults",
+}
+
 // avf_build_flags_cc (runs #46/#47 fix): empty cc_defaults
 // stub. Referenced in `defaults:` by system/core/init
 // libinit.microdroid, init_second_stage.microdroid and
