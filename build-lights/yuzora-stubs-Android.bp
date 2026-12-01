@@ -1404,63 +1404,6 @@ java_library {
         "//visibility:public",
     ],
 }
-// Runs #284 fix: sdk_version "core_current" (NOT "none") —
-// upstream sysprop-library-stub-platform is sdk_version
-// "core_current" via sysprop-library-stub-defaults
-// (system/tools/sysprop/Android.bp); run #284 proved the "none"
-// value breaks the four *_public sysprop modules (core Java API)
-// via Soong's checkSdkLinkType (rank 0 < rank 5).
-// system_modules "none" removed with it (upstream has no such
-// line). java_library IS the upstream type.
-java_library {
-    name: "sysprop-library-stub-platform",
-    srcs: ["Empty.java"],
-    sdk_version: "core_current",
-    host_supported: true,
-    target: { windows: { enabled: true } },
-    visibility: [
-        "//visibility:public",
-    ],
-}
-// Run #384 fix: sysprop-library-stub-vendor — the
-// vendor-partition counterpart of the #284 platform stub
-// above. Run #384 fails at Soong bootstrap:
-// hardware/samsung/aidl/fingerprint/Android.bp:32
-// (sysprop_library
-// "android.hardware.biometrics.fingerprint.SamsungProps",
-// property_owner "Vendor", vendor: true) depends on
-// undefined module "sysprop-library-stub-vendor" — Soong's
-// sysprop_library codegen (build/soong/sysprop/
-// sysprop_library.go, lineage-22.2, verified live) puts
-// the <partition> stub in `libs:` of every generated
-// java_library (vendor/odm install ->
-// sysprop-library-stub-vendor; product -> -product; else
-// -platform), and the generated java lib is sdk_version
-// "core_current" + soc_specific. Upstream
-// (system/tools/sysprop/Android.bp, AOSP
-// android15-qpr1-release, verified live): java_library,
-// sdk_version "core_current" via
-// sysprop-library-stub-defaults, soc_specific: true.
-// system/tools/sysprop is NOT synced (39-project manifest),
-// so stub it here — same pattern as the platform stub.
-// sdk_version "core_current" (the #284 checkSdkLinkType
-// lesson applies to the vendor stub too); soc_specific:
-// true mirrors upstream; the host_supported + windows
-// lines mirror the platform twin (every stub in this file
-// carries them; soc_specific + host_supported is the
-// standard vendor-java-library combination). Empty
-// java_library stub.
-java_library {
-    name: "sysprop-library-stub-vendor",
-    srcs: ["Empty.java"],
-    sdk_version: "core_current",
-    soc_specific: true,
-    host_supported: true,
-    target: { windows: { enabled: true } },
-    visibility: [
-        "//visibility:public",
-    ],
-}
 java_library {
     name: "ext",
     srcs: ["Empty.java"],
