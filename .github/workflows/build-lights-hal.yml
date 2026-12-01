@@ -1,7 +1,8 @@
-# Build the forked Samsung lights + vibrator HALs (minimal manifest).
+# Build the forked Samsung lights + vibrator + health HALs (minimal manifest).
 #
 # Builds android.hardware.light-service.samsung +
-# android.hardware.vibrator-service.samsung from
+# android.hardware.vibrator-service.samsung +
+# android.hardware.health-service.samsung from
 # kkisdevil/android_hardware_samsung (lineage-22.2, no-op NOTIFICATIONS
 # light commit e7968ab) using the minimal repo manifest in
 # build-lights/manifest.xml. A full LineageOS sync (~100 GB) does not fit
@@ -12,7 +13,8 @@
 # missing synced project, missing fork code, missing header, build
 # failure, missing output binary, or a binary that does not contain the
 # fork's handleNotificationsNoOp symbol (lights) / Vibrator::perform
-# symbol (vibrator). It never sets
+# symbol (vibrator) / ChargerCallbackImpl::ChargerEnableSuspend symbol
+# (health). It never sets
 # ALLOW_MISSING_DEPENDENCIES — a missing dep must fail the run, not be
 # silently skipped.
 #
@@ -28,6 +30,7 @@ on:
     paths:
       - 'aidl/light/**'
       - 'aidl/vibrator/**'
+      - 'aidl/health/**'
       - 'build-lights/**'
 
 jobs:
@@ -550,8 +553,8 @@ jobs:
           #   except their root Android.bp files. The fork's root .bp only
           #   imports their NAMESPACES (soong_namespace); no module in the
           #   closure references anything under them. All subdirs pruned.
-          # - hardware/samsung/aidl/light + aidl/vibrator: the HALs. The other
-          #   aidl/* dirs (camera, fingerprint, health, memtrack, powershare,
+          # - hardware/samsung/aidl/light + aidl/vibrator + aidl/health: the HALs. The other
+          #   aidl/* dirs (camera, fingerprint, memtrack, powershare,
           #   sensors, touch, usb — verified live at lineage-22.2)
           #   reference android.hardware.*-ndk modules from
           #   hardware/interfaces/*, so pruning hardware/interfaces WITHOUT
@@ -560,7 +563,7 @@ jobs:
           #   interfaces, ril, sensors, vintf, dtbhtool, loki_tool,
           #   rebalance_interrupts): all unrelated to the lights HAL, all
           #   referencing pruned interface modules. They all go. Kept from
-          #   the fork: aidl/light + aidl/vibrator, the root Android.bp (+ mkbootimg.mk etc.)
+          #   the fork: aidl/light + aidl/vibrator + aidl/health, the root Android.bp (+ mkbootimg.mk etc.)
           #   and build-lights/ (no .bp files in it — inert for Soong).
           # The stubs below (apex-lowest-min-sdk-version + the five empty
           # cc_defaults) stay: libutils still needs the apex stub, and the
@@ -1130,7 +1133,9 @@ jobs:
           ls -d hardware/samsung/*/ 2>/dev/null | sort
           ls -d hardware/samsung/aidl/*/ 2>/dev/null | sort
           # hardware/interfaces: keep ONLY light/aidl + vibrator/aidl (the
-          # two HALs' AIDL interfaces) + compatibility_matrices (the vintf
+          # two HALs' AIDL interfaces) + health/aidl + health/1.0 + health/2.0
+          # + health/2.1 + health/utils (the health HAL: AIDL interface +
+          # HIDL headers + HealthLoop) + compatibility_matrices (the vintf
           # plugin, run #27).
           # + common/aidl + input/common/aidl (the two AIDL dirs whose
           # modules two synced aidl_interface modules import — runs
@@ -1140,7 +1145,7 @@ jobs:
           # loop below touches directories only, never files.
           for d in hardware/interfaces/*/; do
             case "$d" in
-              hardware/interfaces/light/|hardware/interfaces/compatibility_matrices/|hardware/interfaces/common/|hardware/interfaces/input/|hardware/interfaces/vibrator/) ;;
+              hardware/interfaces/light/|hardware/interfaces/compatibility_matrices/|hardware/interfaces/common/|hardware/interfaces/input/|hardware/interfaces/vibrator/|hardware/interfaces/health/) ;;
               *) rm -rf "$d" ;;
             esac
           done
@@ -1158,6 +1163,36 @@ jobs:
           for d in hardware/interfaces/vibrator/*/; do
             case "$d" in
               hardware/interfaces/vibrator/aidl/) ;;
+              *) rm -rf "$d" ;;
+            esac
+          done
+          # hardware/interfaces/health: keep aidl + 1.0 + 2.0 + 2.1 + utils
+          # (run #336 fix — the samsung health service links
+          # android.hardware.health-V1-ndk + -V4-ndk + the translate libs,
+          # which only exist as real modules when health/aidl is kept; and
+          # BatteryMonitor + translate-ndk.cpp need the HIDL headers, which
+          # only exist when health/1.0 + 2.0 + 2.1 are kept; and the AIDL
+          # HalHealthLoop extends the HealthLoop base from health/utils/
+          # libhealthloop, so utils must be kept too).
+          # Correction to the v6.36 pre-warning (which named only V1-ndk):
+          # the health aidl_interface's frozen versions are 1 + 2 + 3 and
+          # frozen: false, so its CURRENT version is 4 — the real aidl
+          # generates health-V4-ndk, and the same file defines the real
+          # health-translate-ndk + health-translate-V1-ndk. All four
+          # collide with stubs and are removed below (run #336 fix).
+          # health/storage is pruned: nothing in the closure references it.
+          for d in hardware/interfaces/health/*/; do
+            case "$d" in
+              hardware/interfaces/health/aidl/|hardware/interfaces/health/1.0/|hardware/interfaces/health/2.0/|hardware/interfaces/health/2.1/|hardware/interfaces/health/utils/) ;;
+              *) rm -rf "$d" ;;
+            esac
+          done
+          # hardware/interfaces/health/utils: keep libhealth2impl +
+          # libhealthloop + libhealthshim; libhealthtest is a test dir
+          # (same prune-test-dirs form as sensorservice/tests above).
+          for d in hardware/interfaces/health/utils/*/; do
+            case "$d" in
+              hardware/interfaces/health/utils/libhealth2impl/|hardware/interfaces/health/utils/libhealthloop/|hardware/interfaces/health/utils/libhealthshim/) ;;
               *) rm -rf "$d" ;;
             esac
           done
@@ -1188,7 +1223,7 @@ jobs:
           for d in hardware/google/interfaces/*/ hardware/google/pixel/*/; do
             rm -rf "$d"
           done
-          # hardware/samsung: keep aidl/light + aidl/vibrator. build-lights/ stays
+          # hardware/samsung: keep aidl/light + aidl/vibrator + aidl/health. build-lights/ stays
           # (no .bp files in it — inert for Soong); everything else goes,
           # including the previously pruned doze/dap/codec2 (no-op if gone).
           for d in hardware/samsung/*/; do
@@ -1199,7 +1234,7 @@ jobs:
           done
           for d in hardware/samsung/aidl/*/; do
             case "$d" in
-              hardware/samsung/aidl/light/|hardware/samsung/aidl/vibrator/) ;;
+              hardware/samsung/aidl/light/|hardware/samsung/aidl/vibrator/|hardware/samsung/aidl/health/) ;;
               *) rm -rf "$d" ;;
             esac
           done
@@ -1319,6 +1354,10 @@ jobs:
           # (same form as the light vts prune above); the vibrator aidl dir
           # itself STAYS.
           rm -rf hardware/interfaces/vibrator/aidl/vts
+          # hardware/interfaces/health/aidl/vts is the VTS functional test
+          # (same form as the light/vibrator vts prunes above); the health
+          # aidl dir itself STAYS.
+          rm -rf hardware/interfaces/health/aidl/vts
           rm -rf system/core/trusty/keymint
           # Runs #207/#208/#209/#210 fix: prune one dir whole
           # (same form as the #195 prunes above).
@@ -1656,6 +1695,9 @@ jobs:
           # Kept paths must still exist (the prune must not have eaten them).
           for d in hardware/interfaces/light hardware/interfaces/light/aidl/Android.bp \
             hardware/interfaces/vibrator hardware/interfaces/vibrator/aidl/Android.bp \
+            hardware/interfaces/health hardware/interfaces/health/aidl/Android.bp \
+            hardware/interfaces/health/1.0/Android.bp hardware/interfaces/health/2.0/Android.bp \
+            hardware/interfaces/health/2.1/Android.bp hardware/interfaces/health/utils/libhealthloop/Android.bp \
             hardware/interfaces/compatibility_matrices \
             hardware/interfaces/compatibility_matrices/build/Android.bp \
             hardware/interfaces/common/aidl/Android.bp \
@@ -1664,14 +1706,15 @@ jobs:
             hardware/google/interfaces/Android.bp \
             hardware/google/pixel/Android.bp \
             hardware/samsung/aidl/light/Android.bp \
-            hardware/samsung/aidl/vibrator/Android.bp; do
+            hardware/samsung/aidl/vibrator/Android.bp \
+            hardware/samsung/aidl/health/Android.bp; do
             if [ ! -e "$d" ]; then
               echo "::error::prune removed a needed path: $d"
               exit 1
             fi
           done
           # No other subdir may survive in any of the four trees.
-          LEFTOVER="$(find hardware/interfaces -mindepth 1 -maxdepth 1 -type d ! -name light ! -name compatibility_matrices ! -name common ! -name input ! -name vibrator)"
+          LEFTOVER="$(find hardware/interfaces -mindepth 1 -maxdepth 1 -type d ! -name light ! -name compatibility_matrices ! -name common ! -name input ! -name vibrator ! -name health)"
           if [ -n "$LEFTOVER" ]; then
             echo "::error::prune failed — hardware/interfaces leftovers:$LEFTOVER"
             exit 1
@@ -1696,6 +1739,14 @@ jobs:
             echo "::error::prune failed — hardware/interfaces/vibrator leftovers (only aidl may remain)"
             exit 1
           fi
+          if [ -n "$(find hardware/interfaces/health -mindepth 1 -maxdepth 1 -type d ! -name aidl ! -name 1.0 ! -name 2.0 ! -name 2.1 ! -name utils)" ]; then
+            echo "::error::prune failed — hardware/interfaces/health leftovers (only aidl + 1.0 + 2.0 + 2.1 + utils may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/health/utils -mindepth 1 -maxdepth 1 -type d ! -name libhealth2impl ! -name libhealthloop ! -name libhealthshim)" ]; then
+            echo "::error::prune failed — hardware/interfaces/health/utils leftovers (only libhealth2impl + libhealthloop + libhealthshim may remain)"
+            exit 1
+          fi
           LEFTOVER="$(find hardware/google/interfaces hardware/google/pixel -mindepth 1 -maxdepth 1 -type d)"
           if [ -n "$LEFTOVER" ]; then
             echo "::error::prune failed — hardware/google leftovers:$LEFTOVER"
@@ -1706,7 +1757,7 @@ jobs:
             echo "::error::prune failed — hardware/samsung leftovers:$LEFTOVER"
             exit 1
           fi
-          LEFTOVER="$(find hardware/samsung/aidl -mindepth 1 -maxdepth 1 -type d ! -name light ! -name vibrator)"
+          LEFTOVER="$(find hardware/samsung/aidl -mindepth 1 -maxdepth 1 -type d ! -name light ! -name vibrator ! -name health)"
           if [ -n "$LEFTOVER" ]; then
             echo "::error::prune failed — hardware/samsung/aidl leftovers:$LEFTOVER"
             exit 1
@@ -2970,54 +3021,54 @@ jobs:
           # type): header_libs consumers need a headers module.
           { grep -A1 'cc_library_headers {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "libnative_bridge_support_accessor_headers"' || { echo "::error::stub libnative_bridge_support_accessor_headers is not a cc_library_headers"; exit 1; }
           echo "runs #171/#172/#173 stubs created: android.hidl.token@1.0-utils + android.hardware.graphics.bufferqueue@1.0 + @2.0 + update_metadata-protos + libnative_bridge_guest_state_accessor + libip_checksum + libteeui_hal_support + libacvp_modulewrapper plain cc_library stubs; libnative_bridge_support_accessor_headers cc_library_headers stub. No prunes, no type changes this round."
-          # Runs #174/#175/#176 fix: verify the seventeen new stubs are present
+          # Runs #174/#175/#176 fix: verify the ten new stubs are present
           # in yuzora-stubs/Android.bp (same `name: "..."` grep form as
           # the #96/#99/#102/#105/#111/#116/#119/#122/#125/#128/#131/#135/#138/#141/#147/#152/#155/#156/#165/#168/#171 loops above).
-          for stub in libfscrypt libfec perfetto_trace_protos libhealthloop android.hardware.health-V4-ndk android.hardware.health-translate-ndk libpng android.hardware.health-V1-ndk android.hardware.health-translate-V1-ndk libhealth2impl android.hardware.health@2.1 libvold_binder libmediautils android.frameworks.schedulerservice@1.0 lib_microdroid_metadata_proto libsigningutils libverity_tree; do
+          for stub in libfscrypt libfec perfetto_trace_protos libpng libvold_binder libmediautils android.frameworks.schedulerservice@1.0 lib_microdroid_metadata_proto libsigningutils libverity_tree; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
-          # Runs #174/#175/#176 fix: the seventeen plain cc_library stubs
+          # Runs #174/#175/#176 fix: the ten plain cc_library stubs
           # must be plain cc_library (same grep -A1 form as the
           # libjsoncpp / libz / libcrypto / libselinux / libpcre2 /
           # #165 / #168 / #171 checks): a cc_library_shared stub cannot
           # provide the static variant the static_libs consumers need,
           # and a cc_library_static stub cannot provide the shared
           # variant the shared_libs consumers need.
-          for stub in libfscrypt libfec perfetto_trace_protos libhealthloop android.hardware.health-V4-ndk android.hardware.health-translate-ndk libpng android.hardware.health-V1-ndk android.hardware.health-translate-V1-ndk libhealth2impl android.hardware.health@2.1 libvold_binder libmediautils android.frameworks.schedulerservice@1.0 lib_microdroid_metadata_proto libsigningutils libverity_tree; do
+          for stub in libfscrypt libfec perfetto_trace_protos libpng libvold_binder libmediautils android.frameworks.schedulerservice@1.0 lib_microdroid_metadata_proto libsigningutils libverity_tree; do
             { grep -A1 'cc_library {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::stub $stub is not a plain cc_library"; exit 1; }
           done
-          echo "runs #174/#175/#176 stubs created: libfscrypt + libfec + perfetto_trace_protos + libhealthloop + android.hardware.health-V4-ndk + android.hardware.health-translate-ndk + libpng + android.hardware.health-V1-ndk + android.hardware.health-translate-V1-ndk + libhealth2impl + android.hardware.health@2.1 + libvold_binder + libmediautils + android.frameworks.schedulerservice@1.0 + lib_microdroid_metadata_proto + libsigningutils + libverity_tree plain cc_library stubs. No prunes, no type changes this round."
-          # Runs #177/#178/#179 fix: verify the six new stubs are present
+          echo "runs #174/#175/#176 stubs created: libfscrypt + libfec + perfetto_trace_protos + libpng + libvold_binder + libmediautils + android.frameworks.schedulerservice@1.0 + lib_microdroid_metadata_proto + libsigningutils + libverity_tree plain cc_library stubs. No prunes, no type changes this round."
+          # Runs #177/#178/#179 fix: verify the five new stubs are present
           # in yuzora-stubs/Android.bp (same `name: "..."` grep form as
           # the #96/#99/#102/#105/#111/#116/#119/#122/#125/#128/#131/#135/#138/#141/#147/#152/#155/#156/#165/#168/#171/#174 loops above).
-          for stub in android.hardware.health@1.0-convert android.hardware.boot@1.0 android.hardware.boot@1.1 android.hardware.boot-V1-ndk libboot_control_client libprotobuf-cpp-full-ndk; do
+          for stub in android.hardware.boot@1.0 android.hardware.boot@1.1 android.hardware.boot-V1-ndk libboot_control_client libprotobuf-cpp-full-ndk; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
-          # Runs #177/#178/#179 fix: the six plain cc_library stubs
+          # Runs #177/#178/#179 fix: the five plain cc_library stubs
           # must be plain cc_library (same grep -A1 form as the
           # libjsoncpp / libz / libcrypto / libselinux / libpcre2 /
           # #165 / #168 / #171 / #174 checks): a cc_library_shared stub cannot
           # provide the static variant the static_libs consumers need,
           # and a cc_library_static stub cannot provide the shared
           # variant the shared_libs consumers need.
-          for stub in android.hardware.health@1.0-convert android.hardware.boot@1.0 android.hardware.boot@1.1 android.hardware.boot-V1-ndk libboot_control_client libprotobuf-cpp-full-ndk; do
+          for stub in android.hardware.boot@1.0 android.hardware.boot@1.1 android.hardware.boot-V1-ndk libboot_control_client libprotobuf-cpp-full-ndk; do
             { grep -A1 'cc_library {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::stub $stub is not a plain cc_library"; exit 1; }
           done
-          echo "runs #177/#178/#179 stubs created: android.hardware.health@1.0-convert + android.hardware.boot@1.0 + android.hardware.boot@1.1 + android.hardware.boot-V1-ndk + libboot_control_client + libprotobuf-cpp-full-ndk plain cc_library stubs. No prunes, no type changes this round."
-          # Runs #180/#181/#182 fix: verify the thirteen new stubs are
+          echo "runs #177/#178/#179 stubs created: android.hardware.boot@1.0 + android.hardware.boot@1.1 + android.hardware.boot-V1-ndk + libboot_control_client + libprotobuf-cpp-full-ndk plain cc_library stubs. No prunes, no type changes this round."
+          # Runs #180/#181/#182 fix: verify the eleven new stubs are
           # present in yuzora-stubs/Android.bp (same `name: "..."` grep
           # form as the #96/#99/#102/#105/#111/#116/#119/#122/#125/#128/#131/#135/#138/#141/#147/#152/#155/#156/#165/#168/#171/#174/#177 loops above).
-          for stub in libavf_cc_flags libbootloader_message liblmkd_utils libxml2 android.hardware.atrace@1.0 gsi_aidl_interface-cpp android.os.statsbootstrap_aidl-cpp libincremental_aidl-cpp android.debug_aidl-cpp android.hardware.health@2.0 android.hardware.health@1.0 libnativeloader_lazy libnativeloader-headers; do
+          for stub in libavf_cc_flags libbootloader_message liblmkd_utils libxml2 android.hardware.atrace@1.0 gsi_aidl_interface-cpp android.os.statsbootstrap_aidl-cpp libincremental_aidl-cpp android.debug_aidl-cpp libnativeloader_lazy libnativeloader-headers; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
-          # Runs #180/#181/#182 fix: the twelve plain cc_library stubs
+          # Runs #180/#181/#182 fix: the ten plain cc_library stubs
           # must be plain cc_library (same grep -A1 form as the
           # libjsoncpp / libz / libcrypto / libselinux / libpcre2 /
           # #165 / #168 / #171 / #174 / #177 checks): a cc_library_shared stub cannot
           # provide the static variant the static_libs consumers need,
           # and a cc_library_static stub cannot provide the shared
           # variant the shared_libs consumers need.
-          for stub in libavf_cc_flags libbootloader_message liblmkd_utils libxml2 android.hardware.atrace@1.0 gsi_aidl_interface-cpp android.os.statsbootstrap_aidl-cpp libincremental_aidl-cpp android.debug_aidl-cpp android.hardware.health@2.0 android.hardware.health@1.0 libnativeloader_lazy; do
+          for stub in libavf_cc_flags libbootloader_message liblmkd_utils libxml2 android.hardware.atrace@1.0 gsi_aidl_interface-cpp android.os.statsbootstrap_aidl-cpp libincremental_aidl-cpp android.debug_aidl-cpp libnativeloader_lazy; do
             { grep -A1 'cc_library {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::stub $stub is not a plain cc_library"; exit 1; }
           done
           # Runs #180/#181/#182 fix: the headers stub must be
@@ -3025,7 +3076,7 @@ jobs:
           # libnative_bridge_support_accessor_headers check): a plain
           # cc_library stub cannot satisfy a header_libs consumer.
           { grep -A1 'cc_library_headers {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "libnativeloader-headers"' || { echo "::error::stub libnativeloader-headers is not a cc_library_headers"; exit 1; }
-          echo "runs #180/#181/#182 stubs created: libavf_cc_flags + libbootloader_message + liblmkd_utils + libxml2 + android.hardware.atrace@1.0 + gsi_aidl_interface-cpp + android.os.statsbootstrap_aidl-cpp + libincremental_aidl-cpp + android.debug_aidl-cpp + android.hardware.health@2.0 + android.hardware.health@1.0 + libnativeloader_lazy plain cc_library stubs; libnativeloader-headers cc_library_headers stub. No prunes, no type changes this round."
+          echo "runs #180/#181/#182 stubs created: libavf_cc_flags + libbootloader_message + liblmkd_utils + libxml2 + android.hardware.atrace@1.0 + gsi_aidl_interface-cpp + android.os.statsbootstrap_aidl-cpp + libincremental_aidl-cpp + android.debug_aidl-cpp + libnativeloader_lazy plain cc_library stubs; libnativeloader-headers cc_library_headers stub. No prunes, no type changes this round."
           # Run #186 fix: verify the three new stubs are present in
           # yuzora-stubs/Android.bp (same `name: "..."` grep form as
           # the #96/#99/#102/#105/#111/#116/#119/#122/#125/#128/#131/#135/#138/#141/#147/#152/#155/#156/#165/#168/#171/#174/#177/#180 loops above).
@@ -3079,12 +3130,12 @@ jobs:
             { grep -A1 'cc_library_static {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::stub $stub is not a cc_library_static"; exit 1; }
           done
           echo "runs #192/#193/#194 stubs created: 33 plain cc_library + libimapper_stablec + libimapper_providerutils cc_library_headers + libavb_user + libscrypt_static + libaidlcommonsupport cc_library_static stubs. No prunes this round."
-          # Runs #195/#196/#197/#198 fix: verify the 10 new stubs are
+          # Runs #195/#196/#197/#198 fix: verify the 8 new stubs are
           # present in yuzora-stubs/Android.bp (same `name: "..."`
           # grep form as the #96/#99/#102/#105/#111/#116/#119/#122/
           # #125/#128/#131/#135/#138/#141/#147/#152/#155/#156/#165/
           # #168/#171/#174/#177/#180/#186/#192 loops above).
-          for stub in android.hardware.sensors@1.0-convert android.frameworks.sensorservice@1.0 android.hardware.sensors@1.0 android.hardware.dumpstate@1.0 android.hardware.dumpstate@1.1 android.hardware.dumpstate-V1-ndk android.tracing.flags_c_lib device_policy_aconfig_flags_c_lib libhealthhalutils libhealthshim; do
+          for stub in android.hardware.sensors@1.0-convert android.frameworks.sensorservice@1.0 android.hardware.sensors@1.0 android.hardware.dumpstate@1.0 android.hardware.dumpstate@1.1 android.hardware.dumpstate-V1-ndk android.tracing.flags_c_lib device_policy_aconfig_flags_c_lib; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
           # Runs #195/#196/#197/#198 fix: the 8 plain cc_library stubs
@@ -3098,15 +3149,7 @@ jobs:
           for stub in android.hardware.sensors@1.0-convert android.frameworks.sensorservice@1.0 android.hardware.sensors@1.0 android.hardware.dumpstate@1.0 android.hardware.dumpstate@1.1 android.hardware.dumpstate-V1-ndk android.tracing.flags_c_lib device_policy_aconfig_flags_c_lib; do
             { grep -A1 'cc_library {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::stub $stub is not a plain cc_library"; exit 1; }
           done
-          # Runs #195/#196/#197/#198 fix: the two static stubs must be
-          # cc_library_static (same grep -A1 form as the #153 /
-          # #168 / #192 checks): a plain cc_library stub would also
-          # satisfy a static_libs consumer, but the static form mirrors
-          # the upstream type (both are cc_library_static upstream).
-          for stub in libhealthhalutils libhealthshim; do
-            { grep -A1 'cc_library_static {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::stub $stub is not a cc_library_static"; exit 1; }
-          done
-          echo "runs #195/#196/#197/#198 stubs created: 8 plain cc_library + libhealthhalutils + libhealthshim cc_library_static stubs (10 total); 3 dirs pruned (sensorservice/tests + light/aidl/vts + trusty/keymint)."
+          echo "runs #195/#196/#197/#198 stubs created: 8 plain cc_library stubs (8 total); 3 dirs pruned (sensorservice/tests + light/aidl/vts + trusty/keymint)."
           # Runs #199/#200/#201/#202 fix: verify the 7 new stubs are
           # present in yuzora-stubs/Android.bp (same `name: "..."`
           # grep form as the #96/#99/#102/#105/#111/#116/#119/#122/
@@ -3513,17 +3556,17 @@ jobs:
 
           echo "runs #171/#172/#173 fix: android.hidl.token@1.0-utils + android.hardware.graphics.bufferqueue@1.0 + @2.0 + update_metadata-protos + libnative_bridge_support_accessor_headers + libnative_bridge_guest_state_accessor + libip_checksum + libteeui_hal_support + libacvp_modulewrapper stubs created. No prunes, no type changes this round."
 
-          echo "runs #174/#175/#176 fix: libfscrypt + libfec + perfetto_trace_protos + libhealthloop + android.hardware.health-V4-ndk + android.hardware.health-translate-ndk + libpng + android.hardware.health-V1-ndk + android.hardware.health-translate-V1-ndk + libhealth2impl + android.hardware.health@2.1 + libvold_binder + libmediautils + android.frameworks.schedulerservice@1.0 + lib_microdroid_metadata_proto + libsigningutils + libverity_tree stubs created. No prunes, no type changes this round."
+          echo "runs #174/#175/#176 fix: libfscrypt + libfec + perfetto_trace_protos + libpng + libvold_binder + libmediautils + android.frameworks.schedulerservice@1.0 + lib_microdroid_metadata_proto + libsigningutils + libverity_tree stubs created. No prunes, no type changes this round."
 
-          echo "runs #177/#178/#179 fix: android.hardware.health@1.0-convert + android.hardware.boot@1.0 + android.hardware.boot@1.1 + android.hardware.boot-V1-ndk + libboot_control_client + libprotobuf-cpp-full-ndk stubs created. No prunes, no type changes this round."
+          echo "runs #177/#178/#179 fix: android.hardware.boot@1.0 + android.hardware.boot@1.1 + android.hardware.boot-V1-ndk + libboot_control_client + libprotobuf-cpp-full-ndk stubs created. No prunes, no type changes this round."
 
-          echo "runs #180/#181/#182 fix: libavf_cc_flags + libbootloader_message + liblmkd_utils + libxml2 + android.hardware.atrace@1.0 + gsi_aidl_interface-cpp + libnativeloader-headers + android.os.statsbootstrap_aidl-cpp + libincremental_aidl-cpp + android.debug_aidl-cpp + android.hardware.health@2.0 + android.hardware.health@1.0 + libnativeloader_lazy stubs created. No prunes, no type changes this round."
+          echo "runs #180/#181/#182 fix: libavf_cc_flags + libbootloader_message + liblmkd_utils + libxml2 + android.hardware.atrace@1.0 + gsi_aidl_interface-cpp + libnativeloader-headers + android.os.statsbootstrap_aidl-cpp + libincremental_aidl-cpp + android.debug_aidl-cpp + libnativeloader_lazy stubs created. No prunes, no type changes this round."
 
           echo "run #186 fix: libprotoutil + libkeymaster4 + android.hardware.keymaster@4.0 stubs created; system/core/trusty/keymaster pruned whole."
 
           echo "runs #192/#193/#194 fix: 33 plain cc_library + 2 cc_library_headers + 3 cc_library_static stubs created (38 total). No prunes this round."
 
-          echo "runs #195/#196/#197/#198 fix: 8 plain cc_library + 2 cc_library_static stubs created (10 total); frameworks/native/services/sensorservice/tests + hardware/interfaces/light/aidl/vts + system/core/trusty/keymint pruned whole."
+          echo "runs #195/#196/#197/#198 fix: 8 plain cc_library stubs created (8 total); frameworks/native/services/sensorservice/tests + hardware/interfaces/light/aidl/vts + system/core/trusty/keymint pruned whole."
 
           echo "runs #199/#200/#201/#202 fix: 5 plain cc_library + 1 cc_library_headers + 1 genrule stubs created (7 total). No prunes this round."
 
@@ -4873,6 +4916,9 @@ jobs:
           # four pruned trees (same checks as the prune step).
           for d in hardware/interfaces/light hardware/interfaces/light/aidl/Android.bp \
             hardware/interfaces/vibrator hardware/interfaces/vibrator/aidl/Android.bp \
+            hardware/interfaces/health hardware/interfaces/health/aidl/Android.bp \
+            hardware/interfaces/health/1.0/Android.bp hardware/interfaces/health/2.0/Android.bp \
+            hardware/interfaces/health/2.1/Android.bp hardware/interfaces/health/utils/libhealthloop/Android.bp \
             hardware/interfaces/compatibility_matrices \
             hardware/interfaces/compatibility_matrices/build/Android.bp \
             hardware/interfaces/common/aidl/Android.bp \
@@ -4881,14 +4927,15 @@ jobs:
             hardware/google/interfaces/Android.bp \
             hardware/google/pixel/Android.bp \
             hardware/samsung/aidl/light/Android.bp \
-            hardware/samsung/aidl/vibrator/Android.bp; do
+            hardware/samsung/aidl/vibrator/Android.bp \
+            hardware/samsung/aidl/health/Android.bp; do
             if [ ! -e "$d" ]; then
               echo "::error::pre-build guard: kept path missing at build time: $d"
               exit 1
             fi
           done
-          if [ -n "$(find hardware/interfaces -mindepth 1 -maxdepth 1 -type d ! -name light ! -name compatibility_matrices ! -name common ! -name input ! -name vibrator)" ]; then
-            echo "::error::pre-build guard: hardware/interfaces subdir present at build time (only light + vibrator + compatibility_matrices + common + input may remain)"
+          if [ -n "$(find hardware/interfaces -mindepth 1 -maxdepth 1 -type d ! -name light ! -name compatibility_matrices ! -name common ! -name input ! -name vibrator ! -name health)" ]; then
+            echo "::error::pre-build guard: hardware/interfaces subdir present at build time (only light + vibrator + health + compatibility_matrices + common + input may remain)"
             exit 1
           fi
           if [ -n "$(find hardware/interfaces/common -mindepth 1 -maxdepth 1 -type d ! -name aidl)" ]; then
@@ -4911,6 +4958,14 @@ jobs:
             echo "::error::pre-build guard: hardware/interfaces/vibrator subdir present at build time (only aidl may remain)"
             exit 1
           fi
+          if [ -n "$(find hardware/interfaces/health -mindepth 1 -maxdepth 1 -type d ! -name aidl ! -name 1.0 ! -name 2.0 ! -name 2.1 ! -name utils)" ]; then
+            echo "::error::pre-build guard: hardware/interfaces/health subdir present at build time (only aidl + 1.0 + 2.0 + 2.1 + utils may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/health/utils -mindepth 1 -maxdepth 1 -type d ! -name libhealth2impl ! -name libhealthloop ! -name libhealthshim)" ]; then
+            echo "::error::pre-build guard: hardware/interfaces/health/utils subdir present at build time (only libhealth2impl + libhealthloop + libhealthshim may remain)"
+            exit 1
+          fi
           if [ -n "$(find hardware/google/interfaces hardware/google/pixel -mindepth 1 -maxdepth 1 -type d)" ]; then
             echo "::error::pre-build guard: hardware/google subdir present at build time"
             exit 1
@@ -4919,8 +4974,8 @@ jobs:
             echo "::error::pre-build guard: hardware/samsung subdir present at build time (only aidl + build-lights may remain)"
             exit 1
           fi
-          if [ -n "$(find hardware/samsung/aidl -mindepth 1 -maxdepth 1 -type d ! -name light ! -name vibrator)" ]; then
-            echo "::error::pre-build guard: hardware/samsung/aidl subdir present at build time (only light + vibrator may remain)"
+          if [ -n "$(find hardware/samsung/aidl -mindepth 1 -maxdepth 1 -type d ! -name light ! -name vibrator ! -name health)" ]; then
+            echo "::error::pre-build guard: hardware/samsung/aidl subdir present at build time (only light + vibrator + health may remain)"
             exit 1
           fi
           if [ -n "$(find kernel/configs -type d -name vts)" ]; then
@@ -5435,35 +5490,35 @@ jobs:
           { grep -A1 'cc_library_headers {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "libnative_bridge_support_accessor_headers"' || { echo "::error::pre-build guard: stub libnative_bridge_support_accessor_headers is not a cc_library_headers"; exit 1; }
           # Runs #174/#175/#176 fix: the new stubs must be present at
           # build time (same `name: "..."` grep form as above).
-          for stub in libfscrypt libfec perfetto_trace_protos libhealthloop android.hardware.health-V4-ndk android.hardware.health-translate-ndk libpng android.hardware.health-V1-ndk android.hardware.health-translate-V1-ndk libhealth2impl android.hardware.health@2.1 libvold_binder libmediautils android.frameworks.schedulerservice@1.0 lib_microdroid_metadata_proto libsigningutils libverity_tree; do
+          for stub in libfscrypt libfec perfetto_trace_protos libpng libvold_binder libmediautils android.frameworks.schedulerservice@1.0 lib_microdroid_metadata_proto libsigningutils libverity_tree; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
           done
-          # Runs #174/#175/#176 fix: the seventeen plain cc_library stubs
+          # Runs #174/#175/#176 fix: the ten plain cc_library stubs
           # must be plain cc_library at build time (same check as the
           # prune step above).
-          for stub in libfscrypt libfec perfetto_trace_protos libhealthloop android.hardware.health-V4-ndk android.hardware.health-translate-ndk libpng android.hardware.health-V1-ndk android.hardware.health-translate-V1-ndk libhealth2impl android.hardware.health@2.1 libvold_binder libmediautils android.frameworks.schedulerservice@1.0 lib_microdroid_metadata_proto libsigningutils libverity_tree; do
+          for stub in libfscrypt libfec perfetto_trace_protos libpng libvold_binder libmediautils android.frameworks.schedulerservice@1.0 lib_microdroid_metadata_proto libsigningutils libverity_tree; do
             { grep -A1 'cc_library {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::pre-build guard: stub $stub is not a plain cc_library"; exit 1; }
           done
           # Runs #177/#178/#179 fix: the new stubs must be present at
           # build time (same `name: "..."` grep form as above).
-          for stub in android.hardware.health@1.0-convert android.hardware.boot@1.0 android.hardware.boot@1.1 android.hardware.boot-V1-ndk libboot_control_client libprotobuf-cpp-full-ndk; do
+          for stub in android.hardware.boot@1.0 android.hardware.boot@1.1 android.hardware.boot-V1-ndk libboot_control_client libprotobuf-cpp-full-ndk; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
           done
-          # Runs #177/#178/#179 fix: the six plain cc_library stubs
+          # Runs #177/#178/#179 fix: the five plain cc_library stubs
           # must be plain cc_library at build time (same check as the
           # prune step above).
-          for stub in android.hardware.health@1.0-convert android.hardware.boot@1.0 android.hardware.boot@1.1 android.hardware.boot-V1-ndk libboot_control_client libprotobuf-cpp-full-ndk; do
+          for stub in android.hardware.boot@1.0 android.hardware.boot@1.1 android.hardware.boot-V1-ndk libboot_control_client libprotobuf-cpp-full-ndk; do
             { grep -A1 'cc_library {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::pre-build guard: stub $stub is not a plain cc_library"; exit 1; }
           done
           # Runs #180/#181/#182 fix: the new stubs must be present at
           # build time (same `name: "..."` grep form as above).
-          for stub in libavf_cc_flags libbootloader_message liblmkd_utils libxml2 android.hardware.atrace@1.0 gsi_aidl_interface-cpp android.os.statsbootstrap_aidl-cpp libincremental_aidl-cpp android.debug_aidl-cpp android.hardware.health@2.0 android.hardware.health@1.0 libnativeloader_lazy libnativeloader-headers; do
+          for stub in libavf_cc_flags libbootloader_message liblmkd_utils libxml2 android.hardware.atrace@1.0 gsi_aidl_interface-cpp android.os.statsbootstrap_aidl-cpp libincremental_aidl-cpp android.debug_aidl-cpp libnativeloader_lazy libnativeloader-headers; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
           done
-          # Runs #180/#181/#182 fix: the twelve plain cc_library stubs
+          # Runs #180/#181/#182 fix: the ten plain cc_library stubs
           # must be plain cc_library at build time (same check as the
           # prune step above).
-          for stub in libavf_cc_flags libbootloader_message liblmkd_utils libxml2 android.hardware.atrace@1.0 gsi_aidl_interface-cpp android.os.statsbootstrap_aidl-cpp libincremental_aidl-cpp android.debug_aidl-cpp android.hardware.health@2.0 android.hardware.health@1.0 libnativeloader_lazy; do
+          for stub in libavf_cc_flags libbootloader_message liblmkd_utils libxml2 android.hardware.atrace@1.0 gsi_aidl_interface-cpp android.os.statsbootstrap_aidl-cpp libincremental_aidl-cpp android.debug_aidl-cpp libnativeloader_lazy; do
             { grep -A1 'cc_library {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::pre-build guard: stub $stub is not a plain cc_library"; exit 1; }
           done
           # Runs #180/#181/#182 fix: the headers stub must be
@@ -5506,7 +5561,7 @@ jobs:
           done
           # Runs #195/#196/#197/#198 fix: the new stubs must be present
           # at build time (same `name: "..."` grep form as above).
-          for stub in android.hardware.sensors@1.0-convert android.frameworks.sensorservice@1.0 android.hardware.sensors@1.0 android.hardware.dumpstate@1.0 android.hardware.dumpstate@1.1 android.hardware.dumpstate-V1-ndk android.tracing.flags_c_lib device_policy_aconfig_flags_c_lib libhealthhalutils libhealthshim; do
+          for stub in android.hardware.sensors@1.0-convert android.frameworks.sensorservice@1.0 android.hardware.sensors@1.0 android.hardware.dumpstate@1.0 android.hardware.dumpstate@1.1 android.hardware.dumpstate-V1-ndk android.tracing.flags_c_lib device_policy_aconfig_flags_c_lib; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
           done
           # Runs #195/#196/#197/#198 fix: the 8 plain cc_library stubs
@@ -5514,12 +5569,6 @@ jobs:
           # prune step above).
           for stub in android.hardware.sensors@1.0-convert android.frameworks.sensorservice@1.0 android.hardware.sensors@1.0 android.hardware.dumpstate@1.0 android.hardware.dumpstate@1.1 android.hardware.dumpstate-V1-ndk android.tracing.flags_c_lib device_policy_aconfig_flags_c_lib; do
             { grep -A1 'cc_library {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::pre-build guard: stub $stub is not a plain cc_library"; exit 1; }
-          done
-          # Runs #195/#196/#197/#198 fix: the two static stubs must be
-          # cc_library_static at build time (same check as the prune
-          # step above).
-          for stub in libhealthhalutils libhealthshim; do
-            { grep -A1 'cc_library_static {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::pre-build guard: stub $stub is not a cc_library_static"; exit 1; }
           done
           # Runs #199/#200/#201/#202 fix: the new stubs must be present
           # at build time (same `name: "..."` grep form as above).
@@ -5891,9 +5940,9 @@ jobs:
           test -f test/vts/tools/vts-core-tradefed/build/config.mk || { echo "::error::pre-build guard: stub source missing at build time: test/vts/tools/vts-core-tradefed/build/config.mk"; exit 1; }
           grep -Fq 'COMPATIBILITY_TESTCASES_OUT_vts := $(HOST_OUT)/vts/android-vts/testcases' test/vts/tools/vts-core-tradefed/build/config.mk || { echo "::error::pre-build guard: COMPATIBILITY_TESTCASES_OUT_vts assignment missing at build time in test/vts/tools/vts-core-tradefed/build/config.mk"; exit 1; }
           echo "Pre-build guard passed: pruned paths absent, stubs present."
-          # Two modules now: lights + vibrator. No ALLOW_MISSING_DEPENDENCIES — a missing
+          # Three modules now: lights + vibrator + health. No ALLOW_MISSING_DEPENDENCIES — a missing
           # dep must fail here, not be silently skipped.
-          m -j"$(nproc)" android.hardware.light-service.samsung android.hardware.vibrator-service.samsung 2>&1 | tee build-lights.log
+          m -j"$(nproc)" android.hardware.light-service.samsung android.hardware.vibrator-service.samsung android.hardware.health-service.samsung 2>&1 | tee build-lights.log
           echo "=== disk after build ==="
           df -h
 
@@ -5957,6 +6006,30 @@ jobs:
             echo "::warning::unstripped vibrator symbols binary not found at $VUNSTRIPPED — symbol check skipped (binary + arch checks still passed)"
           fi
           find out/target/product/yuzora_lights/system/vendor/etc -name "*vibrator-service.samsung*" -print || true
+          # Health HAL (run #336): same checks as the lights/vibrator HALs.
+          HBIN="out/target/product/yuzora_lights/system/vendor/bin/hw/android.hardware.health-service.samsung"
+          test -f "$HBIN" || { echo "::error::built health binary missing: $HBIN"; exit 1; }
+          ls -l "$HBIN"
+          file "$HBIN"
+          readelf -h "$HBIN" | grep -qi "aarch64" \
+            || { echo "::error::built health binary is not AArch64"; exit 1; }
+          # Proof the fork's code is IN the binary: the fork's Health.cpp
+          # defines ChargerCallbackImpl (its ChargerEnableSuspend override);
+          # the unstripped copy keeps symbols. A symbol survives
+          # optimisation; mirror the lights/vibrator nm checks above
+          # (never `strings` on a literal — run #334 lesson).
+          HUNSTRIPPED="out/target/product/yuzora_lights/symbols/system/vendor/bin/hw/android.hardware.health-service.samsung"
+          if [ -f "$HUNSTRIPPED" ]; then
+            if nm -C "$HUNSTRIPPED" 2>/dev/null | grep -q "ChargerCallbackImpl::ChargerEnableSuspend"; then
+              echo "Fork code confirmed: ChargerCallbackImpl::ChargerEnableSuspend present in unstripped health binary."
+            else
+              echo "::error::ChargerCallbackImpl::ChargerEnableSuspend NOT found in unstripped health binary — the fork's health code did not compile in"
+              exit 1
+            fi
+          else
+            echo "::warning::unstripped health symbols binary not found at $HUNSTRIPPED — symbol check skipped (binary + arch checks still passed)"
+          fi
+          find out/target/product/yuzora_lights/system/vendor/etc -name "*health-service.samsung*" -print || true
           # Build info for the artifact.
           {
             echo "product: yuzora_lights-trunk_staging-userdebug"
@@ -5971,6 +6044,10 @@ jobs:
             echo "vibrator binary: $VBIN"
             echo "vibrator size: $(stat -c%s "$VBIN") bytes"
             echo "vibrator sha256: $(sha256sum "$VBIN" | cut -d' ' -f1)"
+            echo "health module: android.hardware.health-service.samsung"
+            echo "health binary: $HBIN"
+            echo "health size: $(stat -c%s "$HBIN") bytes"
+            echo "health sha256: $(sha256sum "$HBIN" | cut -d' ' -f1)"
           } > BUILD_INFO.txt
           cat BUILD_INFO.txt
 
@@ -6004,6 +6081,19 @@ jobs:
             lights-build/out/target/product/yuzora_lights/system/vendor/bin/hw/android.hardware.vibrator-service.samsung
             lights-build/out/target/product/yuzora_lights/system/vendor/etc/init/android.hardware.vibrator-service.samsung.rc
             lights-build/out/target/product/yuzora_lights/system/vendor/etc/vintf/manifest/android.hardware.vibrator-service.samsung.xml
+            lights-build/build-lights.log
+            lights-build/BUILD_INFO.txt
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload health HAL artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: health-hal-m51
+          path: |
+            lights-build/out/target/product/yuzora_lights/system/vendor/bin/hw/android.hardware.health-service.samsung
+            lights-build/out/target/product/yuzora_lights/system/vendor/etc/init/android.hardware.health-service.samsung.rc
+            lights-build/out/target/product/yuzora_lights/system/vendor/etc/vintf/manifest/android.hardware.health-service.samsung.xml
             lights-build/build-lights.log
             lights-build/BUILD_INFO.txt
           retention-days: 14
