@@ -4853,6 +4853,21 @@ cc_library_headers {
 cc_library_headers {
     name: "bpf_headers",
     host_supported: true,
+    // Run #372 fix: export_include_dirs ["include"] — run #372 died at
+    // build-step line 7733 (ONLY genuine error): hardware/interfaces/
+    // health/utils/libhealthloop/HealthLoop.cpp:33:10 fatal error:
+    // 'BpfSyscallWrappers.h' file not found (libhealthloop /
+    // HealthLoop.o). Upstream the header is NOT present in AOSP
+    // android-15.0.0_r32 (absent from platform/system/bpf,
+    // platform/external/libbpf, platform/system/bpfprogs at r32, and
+    // from LineageOS android_system_bpf lineage-22.2 / lineage-21.0),
+    // so it is a YuZora-written minimal header at
+    // yuzora-stubs/include/BpfSyscallWrappers.h (only
+    // android::bpf::retrieveProgram() + its two inline helpers; logic
+    // mirrors AOSP android-11 BpfUtils.h). system/bpf stays UNSYNCED
+    // (never sync it). No shared_libs change: the header is static
+    // inline and needs only the bpf() syscall + <linux/bpf.h>.
+    export_include_dirs: ["include"],
     visibility: [
         "//visibility:public",
     ],
