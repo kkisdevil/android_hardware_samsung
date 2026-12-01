@@ -566,12 +566,14 @@ java_library {
   ],
 }
 
-// Runs #75/#76/#77 fix: the five implicit java libs of the AppInRebootlessApex test
+// Runs #75/#76/#77 fix: the implicit java libs of the AppInRebootlessApex test
 // app (system/apex/apexd/apexd_testdata). The android_app module has no srcs/libs of
 // its own — Soong adds these as implicit app deps. Upstream homes (all unsynced):
 // frameworks/base (android.test.base, android.test.mock, org.apache.http.legacy) and
-// the HIDL-generated -java libs (android.hidl.base/manager-V1.0-java, whose
-// hidl_interface generators live in pruned hardware/interfaces dirs). Same stub form.
+// the HIDL-generated -java lib for the manager interface (its hidl_interface
+// generator lives in unsynced system/libhidl). Same stub form. Run #337: the base
+// interface's -java stub is gone — the real hidl_interface below generates it —
+// and hwbinder.stubs (below) is the java stubs lib those real -java libs link.
 java_library {
   name: "android.test.base",
   srcs: ["Empty.java"],
@@ -608,8 +610,15 @@ java_library {
   ],
 }
 
+// Run #337 fix: hwbinder.stubs — the java stubs lib every HIDL-generated -java
+// lib links (hidl_interface.go commonJavaProperties: Libs ["hwbinder.stubs"]).
+// Upstream it is a java_library_static in frameworks/base (StubLibraries.bp,
+// sdk_version core_current, from the HwBinder/HwBlob/HwParcel sources) —
+// frameworks/base is unsynced, so it is stubbed in the runs #75/#77 form.
+// It is needed because the real base interface below generates real -java libs;
+// without this stub Soong fails with an undefined-module error for it.
 java_library {
-  name: "android.hidl.base-V1.0-java",
+  name: "hwbinder.stubs",
   srcs: ["Empty.java"],
   sdk_version: "none",
   system_modules: "none",
@@ -630,6 +639,46 @@ java_library {
   visibility: [
     "//visibility:public",
   ],
+}
+
+// Run #337 fix: the REAL android.hidl.base@1.0 HIDL interface. Soong's visible
+// name for it is android.hidl.base@1.0_interface (hidl_interface.go appends
+// "_interface" in hidlInterface.Name()). Run #336 failed at Soong bootstrap with
+// 16 genuine errors, all this one module: its home is system/libhidl/transport/
+// base/1.0 (AOSP android-15.0.0_r32), which is UNSYNCED and must stay unsynced
+// (never sync system/libhidl — see the libhidlbase note at the bottom of this file).
+// A plain cc_library stub CANNOT fix this one (unlike allocator@2.0/mapper@4.0,
+// whose consumers only link): the health gen rules fetch hidl-gen's -randroid.hidl
+// root option from this interface module, and the generated health C++ includes
+// <android/hidl/base/1.0/IBase.h> — only a real hidl_interface generates that header.
+// The .hal sources are byte-exact AOSP r32 copies (IBase.hal blob 22007f0f,
+// types.hal blob 727c65a6), created by the prune step at yuzora-stubs/base/1.0/
+// — the root's Path defaults to this dir, so hidl-gen resolves the import there.
+// Core package (hidl_interface.go isCorePackage): NO android.hidl.base@1.0
+// cc_library is generated — its code lives in libhidlbase (empty stub here; the
+// binary link is the known next wall — report it, do NOT sync system/libhidl).
+// gen_java: true generates the real -java libs, REPLACING the removed java stub
+// (a stub plus a real definition would be a duplicate module); those libs link
+// hwbinder.stubs (stubbed above). canInterfaceExist: the name is in
+// hidl_interface.go's allAospHidlInterfaces map. Upstream .bp (system/libhidl/
+// transport/base/1.0/Android.bp) has the same name/root/srcs/gen_java, plus
+// apex_available (kept here as upstream).
+hidl_package_root {
+    name: "android.hidl",
+}
+
+hidl_interface {
+    name: "android.hidl.base@1.0",
+    root: "android.hidl",
+    srcs: [
+        "base/1.0/types.hal",
+        "base/1.0/IBase.hal",
+    ],
+    gen_java: true,
+    apex_available: [
+        "//apex_available:anyapex",
+        "//apex_available:platform",
+    ],
 }
 
 // Runs #75/#76/#77 fix: "core-all-system-modules", referenced via the scalar
