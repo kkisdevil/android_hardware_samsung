@@ -299,10 +299,11 @@ jobs:
             exit 1
           fi
           # Run #318 fix: the device mk must not list any of the 6
-          # host-only java libs in a PRODUCT_PACKAGES assignment.
+          # java libs (5 host-only stubs + the real HIDL base lib,
+          # run #337) in a PRODUCT_PACKAGES assignment.
           # Runs #317/#318 failed at main.mk:1160 because the
           # inherited product files list these 6 in PRODUCT_PACKAGES
-          # while our stubs install them host-only (no `installable`
+          # while 5 of them are stubs that install host-only (no `installable`
           # on a java_library stub — see the #318 block in the prune
           # step). The removal lives in the prune step
           # (prune_host_packages.py, job 2); a device-mk listing
@@ -311,7 +312,7 @@ jobs:
           # prose; any code line naming one fails.
           for m in android.hidl.base-V1.0-java android.hidl.manager-V1.0-java android.test.base android.test.mock ext org.apache.http.legacy; do
             if grep -v '^[[:space:]]*#' device/yuzora/yuzora_lights/yuzora_lights.mk | grep -Fq -- "$m"; then
-              echo "::error::yuzora_lights.mk names $m on a code line — run #318: the 6 host-only java libs must not be listed in PRODUCT_PACKAGES (removal lives in the prune step)"
+              echo "::error::yuzora_lights.mk names $m on a code line — run #318: the 6 java libs must not be listed in PRODUCT_PACKAGES (removal lives in the prune step)"
               exit 1
             fi
           done
@@ -2084,6 +2085,202 @@ jobs:
           cp .repo/manifests/build-lights/yuzora-stubs-Android.bp yuzora-stubs/Android.bp
           test -f yuzora-stubs/Android.bp \
             || { echo "::error::stub file missing after copy: yuzora-stubs/Android.bp"; exit 1; }
+          # Run #337 fix: the real android.hidl.base@1.0 HIDL interface (in
+          # yuzora-stubs/Android.bp, below) needs its .hal sources next to the
+          # root: hidl-gen resolves android.hidl.base@1.0::IBase via
+          # -randroid.hidl:yuzora-stubs, i.e. yuzora-stubs/base/1.0/IBase.hal.
+          # The .hal files are byte-exact copies of AOSP android-15.0.0_r32
+          # platform/system/libhidl/transport/base/1.0/{IBase,types}.hal
+          # (Apache-2.0; gitiles blob SHAs 22007f0f / 727c65a6); system/libhidl
+          # itself stays unsynced (never sync it). Created here, not in the
+          # fork, so the workflow + stubs uploads stay the only two commits
+          # and the stubs push auto-triggers the run (no doomed run).
+          mkdir -p yuzora-stubs/base/1.0
+          cat > yuzora-stubs/base/1.0/IBase.hal <<'EOF'
+          /*
+           * Copyright (C) 2016 The Android Open Source Project
+           *
+           * Licensed under the Apache License, Version 2.0 (the "License");
+           * you may not use this file except in compliance with the License.
+           * You may obtain a copy of the License at
+           *
+           *      http://www.apache.org/licenses/LICENSE-2.0
+           *
+           * Unless required by applicable law or agreed to in writing, software
+           * distributed under the License is distributed on an "AS IS" BASIS,
+           * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+           * See the License for the specific language governing permissions and
+           * limitations under the License.
+           */
+
+          package android.hidl.base@1.0;
+
+          /*
+           * The ancestor for all interfaces.
+           *
+           * All HAL files will have this interface implicitly imported. If an interface
+           * does not explicitly extend from another interface, it will implicitly extend
+           * from IBase. (This is like java.lang.Object in Java.)
+           *
+           * Methods defined here are shared by all interfaces (this is like
+           * java.lang.Object.notify(), for example.) However, the behavior of these
+           * functions cannot be overridden (with the exception of the "debug" method).
+           */
+          interface IBase {
+
+              /*
+               * Provides way to determine if interface is running without requesting
+               * any functionality.
+               */
+              ping();
+
+              /*
+               * Provides run-time type information for this object.
+               * For example, for the following interface definition:
+               *     package android.hardware.foo@1.0;
+               *     interface IParent {};
+               *     interface IChild extends IParent {};
+               * Calling interfaceChain on an IChild object must yield the following:
+               *     ["android.hardware.foo@1.0::IChild",
+               *      "android.hardware.foo@1.0::IParent"
+               *      "android.hidl.base@1.0::IBase"]
+               *
+               * @return descriptors a vector of descriptors of the run-time type of the
+               *         object.
+               */
+              interfaceChain() generates (vec<string> descriptors);
+
+              /*
+               * Provides run-time type information for this object.
+               * For example, for the following interface definition:
+               *     package android.hardware.foo@1.0;
+               *     interface IParent {};
+               *     interface IChild extends IParent {};
+               * Calling interfaceDescriptor on an IChild object must yield
+               *     "android.hardware.foo@1.0::IChild"
+               *
+               * @return descriptor a descriptor of the run-time type of the
+               *         object (the first element of the vector returned by
+               *         interfaceChain())
+               */
+              interfaceDescriptor() generates (string descriptor);
+
+              /*
+               * This method notifies the interface that one or more system properties
+               * have changed. The default implementation calls
+               * (C++)  report_sysprop_change() in libcutils or
+               * (Java) android.os.SystemProperties.reportSyspropChanged,
+               * which in turn calls a set of registered callbacks (eg to update trace
+               * tags).
+               */
+              oneway notifySyspropsChanged();
+
+              /*
+               * Registers a death recipient, to be called when the process hosting this
+               * interface dies.
+               *
+               * @param recipient a hidl_death_recipient callback object
+               * @param cookie a cookie that must be returned with the callback
+               * @return success whether the death recipient was registered successfully.
+               */
+              linkToDeath(death_recipient recipient, uint64_t cookie) generates (bool success);
+
+              /*
+               * Unregisters the registered death recipient. If this service was registered
+               * multiple times with the same exact death recipient, this unlinks the most
+               * recently registered one.
+               *
+               * @param recipient a previously registered hidl_death_recipient callback
+               * @return success whether the death recipient was unregistered successfully.
+               */
+              unlinkToDeath(death_recipient recipient) generates (bool success);
+
+              /*
+               * This method trigger the interface to enable/disable instrumentation based
+               * on system property hal.instrumentation.enable.
+               */
+              oneway setHALInstrumentation();
+
+              /*
+               * Get debug information on references on this interface.
+               * @return info debugging information. See comments of DebugInfo.
+               */
+              getDebugInfo() generates (DebugInfo info);
+
+              /*
+               * Emit diagnostic information to the given file.
+               *
+               * Optionally overriden.
+               *
+               * @param fd      File descriptor to dump data to.
+               *                Must only be used for the duration of this call.
+               * @param options Arguments for debugging.
+               *                Must support empty for default debug information.
+               */
+              debug(handle fd, vec<string> options);
+
+              /*
+               * Returns hashes of the source HAL files that define the interfaces of the
+               * runtime type information on the object.
+               * For example, for the following interface definition:
+               *     package android.hardware.foo@1.0;
+               *     interface IParent {};
+               *     interface IChild extends IParent {};
+               * Calling interfaceChain on an IChild object must yield the following:
+               *     [(hash of IChild.hal),
+               *      (hash of IParent.hal)
+               *      (hash of IBase.hal)].
+               *
+               * SHA-256 is used as the hashing algorithm. Each hash has 32 bytes
+               * according to SHA-256 standard.
+               *
+               * @return hashchain a vector of SHA-1 digests
+               */
+              getHashChain() generates (vec<uint8_t[32]> hashchain);
+          };
+          EOF
+          cat > yuzora-stubs/base/1.0/types.hal <<'EOF'
+          /*
+           * Copyright (C) 2016 The Android Open Source Project
+           *
+           * Licensed under the Apache License, Version 2.0 (the "License");
+           * you may not use this file except in compliance with the License.
+           * You may obtain a copy of the License at
+           *
+           *      http://www.apache.org/licenses/LICENSE-2.0
+           *
+           * Unless required by applicable law or agreed to in writing, software
+           * distributed under the License is distributed on an "AS IS" BASIS,
+           * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+           * See the License for the specific language governing permissions and
+           * limitations under the License.
+           */
+
+          package android.hidl.base@1.0;
+
+          /*
+           * The returned object for getDebugInfo.
+           * pid: pid of current process. -1 if not available.
+           * ptr: address of this object
+           * arch: 64bit or 32bit
+           */
+          struct DebugInfo {
+
+              enum Architecture : int32_t {
+                  UNKNOWN = 0,
+                  IS_64BIT,
+                  IS_32BIT,
+              };
+
+              int32_t pid;
+              uint64_t ptr;
+              Architecture arch;
+          };
+          EOF
+          test -f yuzora-stubs/base/1.0/IBase.hal \
+            || { echo "::error::hidl base .hal missing after creation: yuzora-stubs/base/1.0/IBase.hal"; exit 1; }
+          test -f yuzora-stubs/base/1.0/types.hal \
+            || { echo "::error::hidl base .hal missing after creation: yuzora-stubs/base/1.0/types.hal"; exit 1; }
 
           # Dummy source for the android.os.hintmanager_aidl-ndk stub above and the
           # libskia_renderengine stub (runs #51/#52/#53 fix): a cc_library_static
@@ -2708,7 +2905,7 @@ jobs:
             echo "core-module-lib-stubs-for-system-modules stub created (not defined in synced build/soong)."
           fi
 
-          for stub in libsepol libpcre2 libselinux compatibility_matrix_schema apex-lowest-min-sdk-version use_libaidlvintf_gtest_helper_static neuralnetworks_utils_defaults keymint_use_latest_hal_aidl_ndk_shared avf_build_flags_cc libvintf_static_user_defaults android.hardware.power-ndk_shared android.hardware.power-ndk_export_shared android.hardware.power-ndk_static android.hardware.graphics.common-ndk_shared android.hardware.graphics.common-ndk_static android.hardware.graphics.composer3-ndk_shared android.hardware.graphics.composer3-ndk_static android.hardware.graphics.allocator-ndk_shared cts_defaults android.os.hintmanager_aidl-ndk skia_renderengine_deps libskia_renderengine framework-module-defaults framework-system-server-module-defaults art.module.public.api.stubs art.module.public.api.stubs.module_lib art.module.intra.core.api.stubs art-module-intra-core-api-stubs-system-modules-lib art.module.api.annotations.for.system.modules core-lambda-stubs-for-system-modules libprotobuf-java-full libprotobuf-java-lite libprotobuf-java-nano bouncycastle-unbundled bouncycastle-bcpkix-unbundled conscrypt-unbundled apksig doclava jsilver commons-cli-1.2 unsupportedappusage android.test.base android.test.mock org.apache.http.legacy android.hidl.base-V1.0-java android.hidl.manager-V1.0-java core-all-system-modules libwinpthread libconscrypt_openjdk_jni; do
+          for stub in libsepol libpcre2 libselinux compatibility_matrix_schema apex-lowest-min-sdk-version use_libaidlvintf_gtest_helper_static neuralnetworks_utils_defaults keymint_use_latest_hal_aidl_ndk_shared avf_build_flags_cc libvintf_static_user_defaults android.hardware.power-ndk_shared android.hardware.power-ndk_export_shared android.hardware.power-ndk_static android.hardware.graphics.common-ndk_shared android.hardware.graphics.common-ndk_static android.hardware.graphics.composer3-ndk_shared android.hardware.graphics.composer3-ndk_static android.hardware.graphics.allocator-ndk_shared cts_defaults android.os.hintmanager_aidl-ndk skia_renderengine_deps libskia_renderengine framework-module-defaults framework-system-server-module-defaults art.module.public.api.stubs art.module.public.api.stubs.module_lib art.module.intra.core.api.stubs art-module-intra-core-api-stubs-system-modules-lib art.module.api.annotations.for.system.modules core-lambda-stubs-for-system-modules libprotobuf-java-full libprotobuf-java-lite libprotobuf-java-nano bouncycastle-unbundled bouncycastle-bcpkix-unbundled conscrypt-unbundled apksig doclava jsilver commons-cli-1.2 unsupportedappusage android.test.base android.test.mock org.apache.http.legacy hwbinder.stubs android.hidl.manager-V1.0-java core-all-system-modules libwinpthread libconscrypt_openjdk_jni; do
             grep -q "$stub" yuzora-stubs/Android.bp \
               || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
@@ -3730,12 +3927,16 @@ jobs:
           # (LibraryFactory's own doc: the default java_library jar
           # "is not suitable for installing on a device" — only
           # `installable: true` produces a dexed, installable jar).
-          # All 6 stubs are plain java_library with NO `installable`
+          # Five of the 6 are plain java_library stubs with NO `installable`
           # (runs #75/#77 form), so their device variant registers
-          # no install path and the check fires. Their only
-          # definitions in this minimal tree are our stubs; the real
-          # device definitions live in unsynced frameworks/base,
-          # libcore and hardware/interfaces.
+          # no install path and the check fires. The sixth is the HIDL base
+          # java lib, REAL since run #337 (generated by the hidl_interface
+          # in yuzora-stubs/Android.bp, installable: true) — but it is still
+          # removed from PRODUCT_PACKAGES below: dexing it needs the device
+          # bootclasspath from unsynced frameworks/base, and the build-only
+          # product needs none of these 6 jars. The stubs' real device
+          # definitions live in unsynced frameworks/base, libcore and
+          # system/libhidl.
           # SOURCE MAP (local LineageOS android_build checkout; the
           # prune script is scan-based, so exact lines are not
           # load-bearing): the 6 reach PRODUCT_PACKAGES through
@@ -4621,7 +4822,8 @@ jobs:
           install" block, media_system.mk (fsck.f2fs), generic_system.mk
           (tinyplay, duplicate)).
 
-          Job 2 (run #318): remove 6 host-only java libs from PRODUCT_PACKAGES
+          Job 2 (run #318): remove 6 java libs from PRODUCT_PACKAGES (5 host-only
+          stubs + the real HIDL base lib, run #337)
           assignments. Runs #317/#318 failed one check later, at main.mk:1160:
           "Host modules should be in PRODUCT_HOST_PACKAGES, not PRODUCT_PACKAGES"
           -- the reverse direction of the #316 check. That check flags any
@@ -4630,9 +4832,11 @@ jobs:
           inherited base_system.mk (android.hidl.base-V1.0-java,
           android.hidl.manager-V1.0-java, android.test.base, android.test.mock,
           org.apache.http.legacy) and runtime_libart.mk (android.test.base, ext).
-          Their only definitions in this minimal tree are our java_library stubs
-          (runs #75/#77), whose real device definitions live in unsynced
-          frameworks/base, libcore and hardware/interfaces. Per Soong
+          Five of the 6 are our java_library stubs (runs #75/#77); the sixth, the
+          HIDL base java lib, is REAL since run #337 (generated by the
+          hidl_interface in yuzora-stubs/Android.bp). The stubs' real device
+          definitions live in unsynced frameworks/base, libcore and
+          system/libhidl. Per Soong
           build/soong/java/java.go `Library.setInstallRules`, a jar is installed
           only `if (Bool(j.properties.Installable) || ctx.Host())` -- host
           variants always install, a device variant installs ONLY when
@@ -5062,7 +5266,13 @@ jobs:
             || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/empty.c"; exit 1; }
           test -f yuzora-stubs/Empty.java \
             || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/Empty.java"; exit 1; }
-          for stub in libsepol libpcre2 libselinux compatibility_matrix_schema apex-lowest-min-sdk-version use_libaidlvintf_gtest_helper_static neuralnetworks_utils_defaults keymint_use_latest_hal_aidl_ndk_shared avf_build_flags_cc libvintf_static_user_defaults android.hardware.power-ndk_shared android.hardware.power-ndk_export_shared android.hardware.power-ndk_static android.hardware.graphics.common-ndk_shared android.hardware.graphics.common-ndk_static android.hardware.graphics.composer3-ndk_shared android.hardware.graphics.composer3-ndk_static android.hardware.graphics.allocator-ndk_shared cts_defaults android.os.hintmanager_aidl-ndk skia_renderengine_deps libskia_renderengine framework-module-defaults framework-system-server-module-defaults art.module.public.api.stubs art.module.public.api.stubs.module_lib art.module.intra.core.api.stubs art-module-intra-core-api-stubs-system-modules-lib art.module.api.annotations.for.system.modules core-lambda-stubs-for-system-modules libprotobuf-java-full libprotobuf-java-lite libprotobuf-java-nano bouncycastle-unbundled bouncycastle-bcpkix-unbundled conscrypt-unbundled apksig doclava jsilver commons-cli-1.2 unsupportedappusage android.test.base android.test.mock org.apache.http.legacy android.hidl.base-V1.0-java android.hidl.manager-V1.0-java core-all-system-modules libwinpthread libconscrypt_openjdk_jni; do
+          # Run #337 fix: the hidl base .hal sources (created in the prune step)
+          # must exist at build time — hidl-gen reads them for every health target.
+          test -f yuzora-stubs/base/1.0/IBase.hal \
+            || { echo "::error::pre-build guard: hidl base .hal missing at build time: yuzora-stubs/base/1.0/IBase.hal"; exit 1; }
+          test -f yuzora-stubs/base/1.0/types.hal \
+            || { echo "::error::pre-build guard: hidl base .hal missing at build time: yuzora-stubs/base/1.0/types.hal"; exit 1; }
+          for stub in libsepol libpcre2 libselinux compatibility_matrix_schema apex-lowest-min-sdk-version use_libaidlvintf_gtest_helper_static neuralnetworks_utils_defaults keymint_use_latest_hal_aidl_ndk_shared avf_build_flags_cc libvintf_static_user_defaults android.hardware.power-ndk_shared android.hardware.power-ndk_export_shared android.hardware.power-ndk_static android.hardware.graphics.common-ndk_shared android.hardware.graphics.common-ndk_static android.hardware.graphics.composer3-ndk_shared android.hardware.graphics.composer3-ndk_static android.hardware.graphics.allocator-ndk_shared cts_defaults android.os.hintmanager_aidl-ndk skia_renderengine_deps libskia_renderengine framework-module-defaults framework-system-server-module-defaults art.module.public.api.stubs art.module.public.api.stubs.module_lib art.module.intra.core.api.stubs art-module-intra-core-api-stubs-system-modules-lib art.module.api.annotations.for.system.modules core-lambda-stubs-for-system-modules libprotobuf-java-full libprotobuf-java-lite libprotobuf-java-nano bouncycastle-unbundled bouncycastle-bcpkix-unbundled conscrypt-unbundled apksig doclava jsilver commons-cli-1.2 unsupportedappusage android.test.base android.test.mock org.apache.http.legacy hwbinder.stubs android.hidl.manager-V1.0-java core-all-system-modules libwinpthread libconscrypt_openjdk_jni; do
             grep -q "$stub" yuzora-stubs/Android.bp \
               || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
           done
