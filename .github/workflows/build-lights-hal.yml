@@ -2206,6 +2206,30 @@ jobs:
           cp -r .repo/manifests/build-lights/yuzora-stubs/openssl yuzora-stubs/openssl
           for f in include/openssl/sha.h src/sha256.c; do test -f "yuzora-stubs/openssl/$f" || { echo "::error::openssl file missing after copy: yuzora-stubs/openssl/$f"; exit 1; }; done
           echo "run #347 openssl sources copied: 2 files at yuzora-stubs/openssl/."
+          # Run #350 fix: run #349 died on the ONLY genuine errors:
+          # bionic/libc/bionic/android_mallopt.cpp fatal error:
+          # 'gwp_asan/options.h' file not found + bionic/libc/bionic/
+          # gwp_asan_wrappers.cpp fatal error: 'gwp_asan/crash_handler.h'
+          # file not found (FAILED android_mallopt.o +
+          # gwp_asan_wrappers.o, ninja 994/1413). The #347 fix HELD
+          # (zero openssl/sha.h errors). The runs #96/#97/#98
+          # gwp_asan_headers stub is name-only (no export_include_dirs),
+          # and a headers-only fix is NOT enough (same as #344/jsoncpp):
+          # gwp_asan_wrappers.cpp instantiates GuardedPoolAllocator +
+          # calls __gwp_asan_error_is_mine, and libc takes gwp_asan in
+          # whole_static_libs (both variants) - the runs #155 empty.c
+          # stub would fail the libc link. The real gwp_asan +
+          # gwp_asan_crash_handler now build from vendored AOSP
+          # android15-qpr2-release sources at
+          # build-lights/yuzora-stubs/gwp_asan/ (byte-exact, 22 files,
+          # blob SHAs verified) copied here by the prune step.
+          # external/gwp_asan stays UNSYNCED (never sync it - same rule
+          # as system/libhidl + system/libhwbinder + external/jsoncpp
+          # + external/boringssl).
+          test -d .repo/manifests/build-lights/yuzora-stubs/gwp_asan || { echo "::error::gwp_asan sources missing in manifest repo: build-lights/yuzora-stubs/gwp_asan - upload the 22 files first"; exit 1; }
+          cp -r .repo/manifests/build-lights/yuzora-stubs/gwp_asan yuzora-stubs/gwp_asan
+          for f in gwp_asan/common.h gwp_asan/crash_handler.h gwp_asan/definitions.h gwp_asan/guarded_pool_allocator.h gwp_asan/mutex.h gwp_asan/options.h gwp_asan/options.inc gwp_asan/stack_trace_compressor.h gwp_asan/utilities.h gwp_asan/common.cpp gwp_asan/crash_handler.cpp gwp_asan/guarded_pool_allocator.cpp gwp_asan/stack_trace_compressor.cpp gwp_asan/platform_specific/common_posix.cpp gwp_asan/platform_specific/guarded_pool_allocator_posix.cpp gwp_asan/platform_specific/guarded_pool_allocator_posix.h gwp_asan/platform_specific/guarded_pool_allocator_tls.h gwp_asan/platform_specific/mutex_posix.cpp gwp_asan/platform_specific/mutex_posix.h gwp_asan/platform_specific/utilities_posix.cpp gwp_asan/platform_specific/mutex_fuchsia.h gwp_asan/platform_specific/guarded_pool_allocator_fuchsia.h; do test -f "yuzora-stubs/gwp_asan/$f" || { echo "::error::gwp_asan file missing after copy: yuzora-stubs/gwp_asan/$f"; exit 1; }; done
+          echo "run #350 gwp_asan sources copied: 22 files at yuzora-stubs/gwp_asan/."
           # Run #337 fix: the real android.hidl.base@1.0 HIDL interface (in
           # yuzora-stubs/Android.bp, below) needs its .hal sources next to the
           # root: hidl-gen resolves android.hidl.base@1.0::IBase via
@@ -5415,6 +5439,10 @@ jobs:
           # step) must exist at build time - libhidl-gen-hash compiles +
           # links against them (SHA256() one-shot + SHA256_DIGEST_LENGTH).
           for f in include/openssl/sha.h src/sha256.c; do test -f "yuzora-stubs/openssl/$f" || { echo "::error::pre-build guard: openssl file missing at build time: yuzora-stubs/openssl/$f"; exit 1; }; done
+          # Run #350 fix: the vendored gwp_asan sources (copied in the prune
+          # step) must exist at build time - bionic libc compiles + links
+          # against them (android_mallopt.cpp + gwp_asan_wrappers.cpp).
+          for f in gwp_asan/common.h gwp_asan/crash_handler.h gwp_asan/definitions.h gwp_asan/guarded_pool_allocator.h gwp_asan/mutex.h gwp_asan/options.h gwp_asan/options.inc gwp_asan/stack_trace_compressor.h gwp_asan/utilities.h gwp_asan/common.cpp gwp_asan/crash_handler.cpp gwp_asan/guarded_pool_allocator.cpp gwp_asan/stack_trace_compressor.cpp gwp_asan/platform_specific/common_posix.cpp gwp_asan/platform_specific/guarded_pool_allocator_posix.cpp gwp_asan/platform_specific/guarded_pool_allocator_posix.h gwp_asan/platform_specific/guarded_pool_allocator_tls.h gwp_asan/platform_specific/mutex_posix.cpp gwp_asan/platform_specific/mutex_posix.h gwp_asan/platform_specific/utilities_posix.cpp gwp_asan/platform_specific/mutex_fuchsia.h gwp_asan/platform_specific/guarded_pool_allocator_fuchsia.h; do test -f "yuzora-stubs/gwp_asan/$f" || { echo "::error::pre-build guard: gwp_asan file missing at build time: yuzora-stubs/gwp_asan/$f"; exit 1; }; done
           for stub in libsepol libpcre2 libselinux compatibility_matrix_schema apex-lowest-min-sdk-version use_libaidlvintf_gtest_helper_static neuralnetworks_utils_defaults keymint_use_latest_hal_aidl_ndk_shared avf_build_flags_cc libvintf_static_user_defaults android.hardware.power-ndk_shared android.hardware.power-ndk_export_shared android.hardware.power-ndk_static android.hardware.graphics.common-ndk_shared android.hardware.graphics.common-ndk_static android.hardware.graphics.composer3-ndk_shared android.hardware.graphics.composer3-ndk_static android.hardware.graphics.allocator-ndk_shared cts_defaults android.os.hintmanager_aidl-ndk skia_renderengine_deps libskia_renderengine framework-module-defaults framework-system-server-module-defaults art.module.public.api.stubs art.module.public.api.stubs.module_lib art.module.intra.core.api.stubs art-module-intra-core-api-stubs-system-modules-lib art.module.api.annotations.for.system.modules core-lambda-stubs-for-system-modules libprotobuf-java-full libprotobuf-java-lite libprotobuf-java-nano bouncycastle-unbundled bouncycastle-bcpkix-unbundled conscrypt-unbundled apksig doclava jsilver commons-cli-1.2 unsupportedappusage android.test.base android.test.mock org.apache.http.legacy hwbinder.stubs android.hidl.manager-V1.0-java core-all-system-modules libwinpthread libconscrypt_openjdk_jni; do
             grep -q "$stub" yuzora-stubs/Android.bp \
               || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
