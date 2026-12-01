@@ -2448,6 +2448,32 @@ jobs:
             || { echo "::error::hidl base .hal missing after creation: yuzora-stubs/base/1.0/IBase.hal"; exit 1; }
           test -f yuzora-stubs/base/1.0/types.hal \
             || { echo "::error::hidl base .hal missing after creation: yuzora-stubs/base/1.0/types.hal"; exit 1; }
+          # Run #356 fix: the frozen-interface hashes for the vendored
+          # android.hidl.base@1.0 (run #355 died: hidl-gen refuses a frozen
+          # health@2.0 depending on UNFROZEN base@1.0). hidl-gen
+          # (Coordinator::checkHash) reads <package-root>/current.txt —
+          # i.e. yuzora-stubs/current.txt for -randroid.hidl:yuzora-stubs
+          # — and freezes an interface only if its SHA-256 (of the raw
+          # .hal bytes) is listed. Hashes are the byte-exact AOSP r32
+          # platform/system/libhidl/transport/current.txt entries for
+          # base@1.0 (IBase is the b/67503915 clarification entry),
+          # verified against sha256sum of the vendored .hal files.
+          cat > yuzora-stubs/current.txt <<'EOF'
+          # Run #356 fix: frozen-interface hashes for android.hidl.base@1.0.
+          # hidl-gen (system/tools/hidl/Coordinator.cpp checkHash) reads
+          # <package-root>/current.txt — i.e. yuzora-stubs/current.txt for the
+          # -randroid.hidl:yuzora-stubs root — and treats an interface as frozen
+          # only if its SHA-256 (of the raw .hal bytes) is listed here.
+          # Hashes below are the byte-exact AOSP android-15.0.0_r32
+          # platform/system/libhidl/transport/current.txt entries for base@1.0
+          # (the IBase hash is the "# Clarification for b/67503915" entry),
+          # verified against sha256sum of the vendored yuzora-stubs/base/1.0/*.hal
+          # files (IBase.hal ec7fd79e..., types.hal 500ec34f...).
+          ec7fd79ed02dfa85bc499426adae3ebe23ef0524f3cd6957139324b83b18ca4c android.hidl.base@1.0::IBase
+          500ec34f1b0826a93c4abe45b23c4d85565d8041acaf3cf9fb23c09702967567 android.hidl.base@1.0::types
+          EOF
+          test -f yuzora-stubs/current.txt \
+            || { echo "::error::hidl base current.txt missing after creation: yuzora-stubs/current.txt"; exit 1; }
 
           # Dummy source for the android.os.hintmanager_aidl-ndk stub above and the
           # libskia_renderengine stub (runs #51/#52/#53 fix): a cc_library_static
@@ -5447,6 +5473,11 @@ jobs:
             || { echo "::error::pre-build guard: hidl base .hal missing at build time: yuzora-stubs/base/1.0/IBase.hal"; exit 1; }
           test -f yuzora-stubs/base/1.0/types.hal \
             || { echo "::error::pre-build guard: hidl base .hal missing at build time: yuzora-stubs/base/1.0/types.hal"; exit 1; }
+          # Run #356 fix: the hidl base frozen-hash file (created in the
+          # prune step) must exist at build time — hidl-gen reads it for
+          # every frozen health target that depends on base@1.0.
+          test -f yuzora-stubs/current.txt \
+            || { echo "::error::pre-build guard: hidl base current.txt missing at build time: yuzora-stubs/current.txt"; exit 1; }
           # Run #342 fix: the vendored hwbinder headers (copied in the prune
           # step) must exist at build time — libhidl-gen compiles against them.
           for h in Binder BpHwBinder Debug HidlSupport IBinder IInterface IPCThreadState Parcel ProcessState Static; do
