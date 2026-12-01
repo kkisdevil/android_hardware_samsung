@@ -4797,6 +4797,20 @@ cc_library {
     name: "libminui",
     srcs: ["empty.c"],
     host_supported: true,
+    // Run #371 fix: export_include_dirs ["include"] — run #370 died at
+    // build-step line 7677 (ONLY genuine error): system/core/healthd/
+    // healthd_draw.h:21:10 fatal error: 'minui/minui.h' file not found
+    // (libhealthd_charger_ui / healthd_mode_charger.o). Upstream
+    // (bootable/recovery/minui/Android.bp, r32) libminui is a real
+    // cc_library with export_include_dirs ["include"]; the stub
+    // mirrors that with the vendored header at
+    // yuzora-stubs/include/minui/minui.h (byte-exact AOSP r32, blob
+    // 6a71ad3f...). bootable/recovery stays UNSYNCED (never sync it).
+    // No shared_libs / export_shared_lib_headers change: minui.h
+    // needs only NDK STL/C headers + <android-base/macros.h> +
+    // <android-base/unique_fd.h> (system/libbase is synced and
+    // already a shared_libs dep of libhealthd_charger_ui).
+    export_include_dirs: ["include"],
     target: { windows: { enabled: true } },
     visibility: [
         "//visibility:public",
