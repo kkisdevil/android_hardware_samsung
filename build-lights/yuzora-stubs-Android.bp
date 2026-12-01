@@ -4795,7 +4795,28 @@ cc_library {
 }
 cc_library {
     name: "libminui",
-    srcs: ["empty.c"],
+    // Run #375 fix: srcs gain yuzora_minui_shims.cpp — run #374 died
+    // at the final health-service link (99% 1415/1424) on 20 x
+    // `ld.lld: error: undefined symbol` (gr_* + ev_*), lld stopping
+    // at its 20-error limit. Call-site enumeration over the r32
+    // healthd sources (the ONLY minui consumers) gives the full set:
+    // 17 gr_* + 7 ev_* + 2 res_* = 26 symbols. The definitions live
+    // in the real minui .cpp sources (bootable/recovery/minui,
+    // UNSYNCED — never sync it); vendoring the real sources would
+    // drag in the DRM/FBDEV backends + libpng, so these are
+    // YuZora-written minimal no-op shims with the honest "no
+    // graphics/input backend" answers (gr_init() returns -1 so
+    // HealthdDraw::Create() returns nullptr and charger mode runs
+    // headless; ev_init() returns -1 so OnInit() skips epoll
+    // registration; res_create_*() return -1 so OnInit() logs and
+    // continues). The shim does NOT include <minui/minui.h> (it
+    // pulls in <android-base/...>, which has no windows variant,
+    // and this stub builds one); it forward-declares
+    // GRSurface/GRFont/GRRotation/input_event and uses <functional>
+    // + <cstdint> only, with exactly the same types, so the
+    // definitions mangle identically.
+    srcs: ["empty.c", "yuzora_minui_shims.cpp"],
+    cflags: ["-fno-builtin"],
     host_supported: true,
     // Run #371 fix: export_include_dirs ["include"] — run #370 died at
     // build-step line 7677 (ONLY genuine error): system/core/healthd/
