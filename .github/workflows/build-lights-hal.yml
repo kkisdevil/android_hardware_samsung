@@ -2151,6 +2151,29 @@ jobs:
           cp .repo/manifests/build-lights/yuzora-stubs-Android.bp yuzora-stubs/Android.bp
           test -f yuzora-stubs/Android.bp \
             || { echo "::error::stub file missing after copy: yuzora-stubs/Android.bp"; exit 1; }
+          # Run #342 fix: the libhwbinder_headers stub (runs #122/#123/#124,
+          # name-only cc_library_headers) exports NO include dir, so run #341
+          # died at build-step line 1555 on the ONLY genuine error:
+          # system/tools/hidl/Interface.cpp:39:10 fatal error:
+          # 'hwbinder/IBinder.h' file not found (libhidl-gen host compile).
+          # The stub now mirrors upstream (system/libhwbinder/Android.bp,
+          # r32 ~line 67: export_include_dirs ["include"]) and the real
+          # headers live as static files in the fork at
+          # build-lights/yuzora-stubs/include/hwbinder/*.h (byte-exact AOSP
+          # android-15.0.0_r32, Apache-2.0; all 10 headers, blob SHAs
+          # verified). system/libhwbinder stays UNSYNCED (never sync it —
+          # same rule as system/libhidl). The headers CANNOT be a heredoc
+          # here: the workflow file is ~480 KB vs GitHub's 500 KB limit
+          # (the #187 lesson). Their <utils/*.h> includes resolve via
+          # -Isystem/core/include (symlink chain in the synced tree).
+          test -d .repo/manifests/build-lights/yuzora-stubs/include \
+            || { echo "::error::hwbinder headers missing in manifest repo: build-lights/yuzora-stubs/include — upload the 10 headers first"; exit 1; }
+          cp -r .repo/manifests/build-lights/yuzora-stubs/include yuzora-stubs/include
+          for h in Binder BpHwBinder Debug HidlSupport IBinder IInterface IPCThreadState Parcel ProcessState Static; do
+            test -f "yuzora-stubs/include/hwbinder/$h.h" \
+              || { echo "::error::hwbinder header missing after copy: yuzora-stubs/include/hwbinder/$h.h"; exit 1; }
+          done
+          echo "run #342 hwbinder headers copied: 10 headers at yuzora-stubs/include/hwbinder/."
           # Run #337 fix: the real android.hidl.base@1.0 HIDL interface (in
           # yuzora-stubs/Android.bp, below) needs its .hal sources next to the
           # root: hidl-gen resolves android.hidl.base@1.0::IBase via
@@ -5346,6 +5369,12 @@ jobs:
             || { echo "::error::pre-build guard: hidl base .hal missing at build time: yuzora-stubs/base/1.0/IBase.hal"; exit 1; }
           test -f yuzora-stubs/base/1.0/types.hal \
             || { echo "::error::pre-build guard: hidl base .hal missing at build time: yuzora-stubs/base/1.0/types.hal"; exit 1; }
+          # Run #342 fix: the vendored hwbinder headers (copied in the prune
+          # step) must exist at build time — libhidl-gen compiles against them.
+          for h in Binder BpHwBinder Debug HidlSupport IBinder IInterface IPCThreadState Parcel ProcessState Static; do
+            test -f "yuzora-stubs/include/hwbinder/$h.h" \
+              || { echo "::error::pre-build guard: hwbinder header missing at build time: yuzora-stubs/include/hwbinder/$h.h"; exit 1; }
+          done
           for stub in libsepol libpcre2 libselinux compatibility_matrix_schema apex-lowest-min-sdk-version use_libaidlvintf_gtest_helper_static neuralnetworks_utils_defaults keymint_use_latest_hal_aidl_ndk_shared avf_build_flags_cc libvintf_static_user_defaults android.hardware.power-ndk_shared android.hardware.power-ndk_export_shared android.hardware.power-ndk_static android.hardware.graphics.common-ndk_shared android.hardware.graphics.common-ndk_static android.hardware.graphics.composer3-ndk_shared android.hardware.graphics.composer3-ndk_static android.hardware.graphics.allocator-ndk_shared cts_defaults android.os.hintmanager_aidl-ndk skia_renderengine_deps libskia_renderengine framework-module-defaults framework-system-server-module-defaults art.module.public.api.stubs art.module.public.api.stubs.module_lib art.module.intra.core.api.stubs art-module-intra-core-api-stubs-system-modules-lib art.module.api.annotations.for.system.modules core-lambda-stubs-for-system-modules libprotobuf-java-full libprotobuf-java-lite libprotobuf-java-nano bouncycastle-unbundled bouncycastle-bcpkix-unbundled conscrypt-unbundled apksig doclava jsilver commons-cli-1.2 unsupportedappusage android.test.base android.test.mock org.apache.http.legacy hwbinder.stubs android.hidl.manager-V1.0-java core-all-system-modules libwinpthread libconscrypt_openjdk_jni; do
             grep -q "$stub" yuzora-stubs/Android.bp \
               || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
