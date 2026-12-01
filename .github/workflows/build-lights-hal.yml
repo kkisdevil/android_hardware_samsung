@@ -626,6 +626,19 @@ jobs:
               *) rm -rf "$d" ;;
             esac
           done
+          # Run #397 fix: the loop above removes subdirs only — the
+          # top-level Android.bp + source files survive and still define
+          # the example impl (libsensorsexampleimpl, export_include_dirs
+          # ["include"]) + example service + apex. Run #396 died at Soong
+          # bootstrap (100% 114/114, 43s) on EXACTLY one genuine error:
+          #   error: hardware/interfaces/sensors/aidl/default/Android.bp:27:1:
+          #   module "libsensorsexampleimpl": module source path
+          #   "hardware/interfaces/sensors/aidl/default/include" does not
+          #   exist — the loop had deleted include/ (a subdir, not
+          #   multihal/). Only multihal/ is kept, so remove every other
+          #   top-level entry under default/ (Android.bp, *.cpp, *.rc,
+          #   *.xml, apex_manifest.json, file_contexts).
+          find hardware/interfaces/sensors/aidl/default -mindepth 1 -maxdepth 1 ! -name multihal -exec rm -rf {} +
           rm -rf hardware/interfaces/sensors/2.0/multihal hardware/interfaces/sensors/2.1/multihal
           rm -rf hardware/interfaces/sensors/common/default/2.X/multihal/tests
           # Run #378 fix: the sensors/1.0/default @1.0-impl block (the
@@ -1610,7 +1623,7 @@ jobs:
             echo "::error::prune failed — hardware/interfaces/sensors/aidl leftovers (only default + android + aidl_api may remain)"
             exit 1
           fi
-          if [ -n "$(find hardware/interfaces/sensors/aidl/default -mindepth 1 -maxdepth 1 -type d ! -name multihal)" ]; then
+          if [ -n "$(find hardware/interfaces/sensors/aidl/default -mindepth 1 -maxdepth 1 ! -name multihal)" ]; then
             echo "::error::prune failed — hardware/interfaces/sensors/aidl/default leftovers (only multihal may remain)"
             exit 1
           fi
@@ -4472,8 +4485,8 @@ jobs:
           fi
           test -d hardware/interfaces/sensors/aidl/android || { echo "::error::pre-build guard: stub source missing at build time: hardware/interfaces/sensors/aidl/android"; exit 1; }
           test -d hardware/interfaces/sensors/aidl/aidl_api || { echo "::error::pre-build guard: stub source missing at build time: hardware/interfaces/sensors/aidl/aidl_api"; exit 1; }
-          if [ -n "$(find hardware/interfaces/sensors/aidl/default -mindepth 1 -maxdepth 1 -type d ! -name multihal)" ]; then
-            echo "::error::pre-build guard: hardware/interfaces/sensors/aidl/default subdir present at build time (only multihal may remain)"
+          if [ -n "$(find hardware/interfaces/sensors/aidl/default -mindepth 1 -maxdepth 1 ! -name multihal)" ]; then
+            echo "::error::pre-build guard: hardware/interfaces/sensors/aidl/default leftovers present at build time (only multihal may remain)"
             exit 1
           fi
           if [ -n "$(find hardware/interfaces/sensors/1.0 -mindepth 1 -maxdepth 1 -type d ! -name default)" ]; then
