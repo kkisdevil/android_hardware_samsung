@@ -4057,8 +4057,17 @@ cc_library_static {
 }
 cc_library_static {
     name: "libarm-optimized-routines-math",
-    srcs: ["empty.c"],
+    srcs: ["empty.c", "yuzora_aor_math_shims.c"],
     stl: "none",
+    // Run #366 fix: run #365 died at the libm.so link on 13
+    // version-script LIBC symbols (cosf exp exp2 exp2f expf log
+    // log2 log2f logf pow powf sincosf sinf) - bionic/libm takes
+    // this stub whole_static_libs but the real AOR math lib is
+    // not synced, so the stub defines only yuzora_stub_empty.
+    // The shims are minimal self-contained C functions (same
+    // class as the run #363 string shims). No includes, so no
+    // header_libs.
+    cflags: ["-fno-builtin"],
     system_shared_libs: [],
     host_supported: true,
     apex_available: [
