@@ -614,14 +614,26 @@ java_library {
 // lib links (hidl_interface.go commonJavaProperties: Libs ["hwbinder.stubs"]).
 // Upstream it is a java_library_static in frameworks/base (StubLibraries.bp,
 // sdk_version core_current, from the HwBinder/HwBlob/HwParcel sources) —
-// frameworks/base is unsynced, so it is stubbed in the runs #75/#77 form.
+// frameworks/base is unsynced, so it is stubbed here.
 // It is needed because the real base interface below generates real -java libs;
 // without this stub Soong fails with an undefined-module error for it.
+// Run #340 fix: sdk_version is core_current, NOT "none" (runs #75/#77 form).
+// #337 stubbed it "none" + system_modules "none", i.e. PRIVATE Java API —
+// and run #339 died at Soong bootstrap (build-step lines 1261-1262) because
+// the real android.hidl.base-V1.0-java / -java-shallow libs compile against
+// the CORE Java API and Soong forbids a core-API module depending on a
+// private-API module. core_current is the upstream value AND the form of
+// the other proven core_current java_library stub in this file (no
+// system_modules property). Direction is safe: a private-API module may
+// depend on a core-API module, so lowering the stub breaks no private
+// dependent; its only source is Empty.java, so it compiles against any set.
+// Do NOT make the generated -java libs private-API instead: hidl_interface
+// exposes no platform_apis for its java libs, and upstream base java libs
+// ARE core_current.
 java_library {
   name: "hwbinder.stubs",
   srcs: ["Empty.java"],
-  sdk_version: "none",
-  system_modules: "none",
+  sdk_version: "core_current",
   host_supported: true,
   target: { windows: { enabled: true } },
   visibility: [
