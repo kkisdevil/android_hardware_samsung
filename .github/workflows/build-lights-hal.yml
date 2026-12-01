@@ -984,6 +984,34 @@ jobs:
           # (same as #387/#388 — same layer, same two helpers).
           rm -rf system/libhidl/transport/allocator/1.0/vts
           rm -rf system/hardware/interfaces/net/netd/1.1/vts
+          # Run #391 fix: prune
+          # system/libfmq/tests/ +
+          # system/hardware/interfaces/wifi/keystore/1.0/default/test/ +
+          # system/hardware/interfaces/wifi/keystore/1.0/vts/ — run
+          # #391 died at Soong bootstrap on fmq_test_client
+          # (cc_test, in tests/) needing
+          # android.hardware.tests.msgq@1.0(-impl) (HIDL test
+          # interfaces, unsynced test trees — same modules as the
+          # #387 libfmq/benchmarks prune, next layer), and on
+          # WifiLegacyKeystoreIntegrationTest (cc_test, sole module
+          # in default/test/) + VtsHalWifiKeystoreV1_0TargetTest
+          # (cc_test, sole module in vts/functional/) needing
+          # VtsHalHidlTestUtils + VtsHalHidlTargetTestBase +
+          # libkeymint_support (VTS test helpers, unsynced test
+          # trees). Each dir holds ONLY test code (verified live:
+          # LineageOS lineage-22.2 for libfmq/tests — five
+          # test-only modules: fmq_test, fmq_rust_test_client,
+          # fmq_test_client, libfmq_rust_test, fmq_unit_tests +
+          # test-only aidl/; AOSP r32 for wifi/keystore —
+          # default/test/ holds ONLY the one test, vts/ holds
+          # ONLY functional/ + OWNERS). Test-only dirs; libfmq
+          # itself, the wifi keystore 1.0 HIDL interface and the
+          # libwifikeystorehal in 1.0/default/ STAY. Do NOT stub
+          # the helpers (same as #387/#388/#390 — same layer, same
+          # helpers).
+          rm -rf system/libfmq/tests
+          rm -rf system/hardware/interfaces/wifi/keystore/1.0/default/test
+          rm -rf system/hardware/interfaces/wifi/keystore/1.0/vts
           # Run #339 fix — prune the health 2.0 + 2.1 VTS functional tests
           # (run #338 died at Soong bootstrap, 52s into the build step, on
           # exactly these five errors and nothing else — the raw-log search
@@ -1573,7 +1601,7 @@ jobs:
             echo "::error::prune failed — hardware/interfaces/health/2.1/vts present"
             exit 1
           fi
-          for v in hardware/interfaces/sensors/1.0/vts hardware/interfaces/sensors/2.0/vts hardware/interfaces/sensors/2.1/vts hardware/interfaces/sensors/aidl/vts hardware/interfaces/sensors/common/vts hardware/interfaces/usb/aidl/vts hardware/interfaces/memtrack/aidl/vts hardware/interfaces/biometrics/fingerprint/aidl/vts hardware/interfaces/security/keymint/aidl/vts hardware/interfaces/security/secureclock/aidl/vts system/libhwbinder/vts system/hardware/interfaces/net/netd/aidl/vts system/hardware/interfaces/net/netd/1.0/vts system/hardware/interfaces/net/netd/1.1/vts system/libhidl/transport/allocator/1.0/vts; do
+          for v in hardware/interfaces/sensors/1.0/vts hardware/interfaces/sensors/2.0/vts hardware/interfaces/sensors/2.1/vts hardware/interfaces/sensors/aidl/vts hardware/interfaces/sensors/common/vts hardware/interfaces/usb/aidl/vts hardware/interfaces/memtrack/aidl/vts hardware/interfaces/biometrics/fingerprint/aidl/vts hardware/interfaces/security/keymint/aidl/vts hardware/interfaces/security/secureclock/aidl/vts system/libhwbinder/vts system/hardware/interfaces/net/netd/aidl/vts system/hardware/interfaces/net/netd/1.0/vts system/hardware/interfaces/net/netd/1.1/vts system/libhidl/transport/allocator/1.0/vts system/hardware/interfaces/wifi/keystore/1.0/vts; do
             if [ -d "$v" ]; then
               echo "::error::prune failed — $v present"
               exit 1
@@ -1601,6 +1629,14 @@ jobs:
           fi
           if [ -d system/libfmq/benchmarks ]; then
             echo "::error::prune failed — system/libfmq/benchmarks present"
+            exit 1
+          fi
+          if [ -d system/libfmq/tests ]; then
+            echo "::error::prune failed — system/libfmq/tests present"
+            exit 1
+          fi
+          if [ -d system/hardware/interfaces/wifi/keystore/1.0/default/test ]; then
+            echo "::error::prune failed — system/hardware/interfaces/wifi/keystore/1.0/default/test present"
             exit 1
           fi
           if [ -d libnativehelper/tests ]; then
@@ -3832,6 +3868,7 @@ jobs:
           echo "run #388: pruned system/hardware/interfaces/net/netd/1.0/vts (VtsHalNetNetdV1_0TargetTest needs VtsHalHidlTestUtils via VtsHalTargetTestDefaults; test-only dir, netd 1.0 HIDL interface itself stays)."
           echo "run #389: android.security.legacykeystore-ndk cc_library stub created (libwifikeystorehal in synced system/hardware/interfaces/wifi/keystore/1.0/default needs it in shared_libs; the aidl_interface lives in unsynced system/security/keystore2, unstable + ndk backend, no vendor_available mirrored)."
           echo "run #390: pruned system/libhidl/transport/allocator/1.0/vts (VtsHidlAllocatorV1_0TargetTest needs VtsHalHidlTestUtils) + system/hardware/interfaces/net/netd/1.1/vts (VtsHalNetNetdV1_1TargetTest needs VtsHalHidlTestUtils + libnetd_test_tun_interface); test-only dirs, kept HALs untouched."
+          echo "run #391: pruned system/libfmq/tests (fmq_test_client needs android.hardware.tests.msgq@1.0 + @1.0-impl — same modules as #387 benchmarks) + system/hardware/interfaces/wifi/keystore/1.0/default/test (WifiLegacyKeystoreIntegrationTest needs VtsHalHidlTestUtils + VtsHalHidlTargetTestBase + libkeymint_support) + system/hardware/interfaces/wifi/keystore/1.0/vts (VtsHalWifiKeystoreV1_0TargetTest needs the same three helpers); test-only dirs, libfmq + keystore 1.0/default HAL untouched."
           echo "runs #48/#49/#50 stubs created: power/graphics -ndk_shared + -ndk_static + -ndk_export_shared, cts_defaults, android.os.hintmanager_aidl-ndk (+ empty.c)."
           echo "runs #51/#52/#53 stubs created: skia_renderengine_deps + libskia_renderengine (+ empty.c)."
           echo "run #58 stubs created: framework-module-defaults + framework-system-server-module-defaults (empty java_defaults)."
