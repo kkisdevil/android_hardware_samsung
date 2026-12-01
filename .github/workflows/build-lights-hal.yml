@@ -3684,7 +3684,7 @@ jobs:
           # (not a bare-name grep): "ext" and "framework" are substrings
           # of other stub names (framework-module-defaults, framework-res)
           # and of comment text, so a bare grep would pass spuriously.
-          for stub in android_stubs_current android_test_stubs_current android_system_stubs_current sysprop-library-stub-platform ext framework androidx.test.runner androidx.test.core framework-res org.lineageos.platform-res libz libgrpc++ libusb libusb_platform libjsoncpp libcrypto libprotobuf-cpp-lite libprotobuf-cpp-full libjemalloc5_je_prefixed libhardware_headers gwp_asan_headers dex2oatd libcxx; do
+          for stub in android_stubs_current android_test_stubs_current android_system_stubs_current sysprop-library-stub-platform sysprop-library-stub-vendor ext framework androidx.test.runner androidx.test.core framework-res org.lineageos.platform-res libz libgrpc++ libusb libusb_platform libjsoncpp libcrypto libprotobuf-cpp-lite libprotobuf-cpp-full libjemalloc5_je_prefixed libhardware_headers gwp_asan_headers dex2oatd libcxx; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
           echo "runs #96/#97/#98 stubs created: android_stubs_current + android_test_stubs_current + android_system_stubs_current + sysprop-library-stub-platform + ext + framework + androidx.test.runner + androidx.test.core java_library stubs; framework-res + org.lineageos.platform-res android_app stubs (+ AndroidManifest.xml + AndroidManifest-lineage.xml); libgrpc++ + libusb + libusb_platform + libcrypto cc_library_shared stubs; libz plain cc_library stub (runs #119/#120/#121 fix: was cc_library_shared); libjsoncpp plain cc_library stub (runs #105/#106/#107 fix: was cc_library_shared); libprotobuf-cpp-lite + libprotobuf-cpp-full cc_library stubs (runs #99/#100/#101 fix: was cc_library_static) + libjemalloc5_je_prefixed cc_library_static stub; libhardware_headers + gwp_asan_headers cc_library_headers stubs; dex2oatd cc_binary stub; libcxx rust_library stub (+ lib.rs); boot-image-profile.txt."
@@ -4492,6 +4492,7 @@ jobs:
           echo "run #381 stubs created: keystore2_use_latest_aidl_ndk_shared + keystore2_use_latest_aidl_ndk_static cc_defaults stubs. Run #383: keymint_use_latest_hal_aidl_ndk_static cc_defaults stub + android.hardware.security.keymint-latest-defaults aidl_interface_defaults stub removed (real keymint/aidl is kept now)."
           echo "run #382 kept: hardware/interfaces/keymaster/aidl (fingerprint aidl imports keymaster-V3/V4; HIDL 3.0/4.0/4.1 pruned)."
           echo "run #383 kept: hardware/interfaces/security/keymint/aidl + security/secureclock/aidl (keystore2 imports keymint-V1/V3; keymint imports secureclock-V1; keymint/aidl/default + both vts/ pruned; 3 keymint stubs removed)."
+          echo "run #384: sysprop-library-stub-vendor java_library stub created (SamsungProps sysprop_library, property_owner Vendor, needs the vendor stub; upstream sdk_version core_current + soc_specific, mirrors the #284 platform stub)."
           echo "runs #48/#49/#50 stubs created: power/graphics -ndk_shared + -ndk_static + -ndk_export_shared, cts_defaults, android.os.hintmanager_aidl-ndk (+ empty.c)."
           echo "runs #51/#52/#53 stubs created: skia_renderengine_deps + libskia_renderengine (+ empty.c)."
           echo "run #58 stubs created: framework-module-defaults + framework-system-server-module-defaults (empty java_defaults)."
@@ -5474,7 +5475,7 @@ jobs:
           # Runs #96/#97/#98 fix: the new stubs + dummy sources must be
           # present at build time (same `name: "..."` grep form as the
           # prune-step check - see the comment there).
-          for stub in android_stubs_current android_test_stubs_current android_system_stubs_current sysprop-library-stub-platform ext framework androidx.test.runner androidx.test.core framework-res org.lineageos.platform-res libz libgrpc++ libusb libusb_platform libjsoncpp libcrypto libprotobuf-cpp-lite libprotobuf-cpp-full libjemalloc5_je_prefixed libhardware_headers gwp_asan_headers dex2oatd libcxx; do
+          for stub in android_stubs_current android_test_stubs_current android_system_stubs_current sysprop-library-stub-platform sysprop-library-stub-vendor ext framework androidx.test.runner androidx.test.core framework-res org.lineageos.platform-res libz libgrpc++ libusb libusb_platform libjsoncpp libcrypto libprotobuf-cpp-lite libprotobuf-cpp-full libjemalloc5_je_prefixed libhardware_headers gwp_asan_headers dex2oatd libcxx; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
           done
           # Runs #99/#100/#101 fix: the new stubs must be present at
