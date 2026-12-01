@@ -1679,6 +1679,17 @@ cc_library_headers {
 }
 cc_library_headers {
     name: "gwp_asan_headers",
+    // Run #350 fix: REAL headers from vendored AOSP
+    // android15-qpr2-release sources - run #349 died on the ONLY
+    // genuine errors: 'gwp_asan/options.h' + 'gwp_asan/crash_handler.h'
+    // file not found (android_mallopt.o + gwp_asan_wrappers.o,
+    // 994/1413). The runs #96/#97/#98 stub was name-only (no
+    // export_include_dirs, no sources). Headers live as static files
+    // in the fork at build-lights/yuzora-stubs/gwp_asan/ (byte-exact
+    // AOSP, 22 files, blob SHAs verified) and are copied into
+    // yuzora-stubs/gwp_asan/ by the prune step. external/gwp_asan
+    // stays UNSYNCED (never sync it).
+    export_include_dirs: ["gwp_asan"],
     host_supported: true,
     apex_available: [
         "//apex_available:platform",
@@ -4324,7 +4335,34 @@ cc_library {
 // llvmlibc / -string / -mem / libjemalloc5 caveat.
 cc_library_static {
     name: "gwp_asan",
-    srcs: ["empty.c"],
+    // Run #350 fix: REAL library from vendored AOSP
+    // android15-qpr2-release sources - run #349 died on the ONLY
+    // genuine errors: 'gwp_asan/options.h' + 'gwp_asan/crash_handler.h'
+    // file not found, and a headers-only fix is NOT enough:
+    // gwp_asan_wrappers.cpp instantiates GuardedPoolAllocator + calls
+    // __gwp_asan_error_is_mine, and libc takes gwp_asan in
+    // whole_static_libs (both variants) - the runs #155 stub was
+    // name-only (empty.c, no symbols) and would fail the libc link.
+    // Upstream (external/gwp_asan/Android.bp) this is a
+    // cc_library_static with these 8 srcs + header_libs
+    // gwp_asan_headers (inlined here - no cc_defaults, to avoid a
+    // colliding name). stl none + system_shared_libs [] kept (the
+    // #155 checks grep for them). Sources live as static files in the
+    // fork at build-lights/yuzora-stubs/gwp_asan/ (byte-exact AOSP,
+    // 22 files, blob SHAs verified) and are copied into
+    // yuzora-stubs/gwp_asan/ by the prune step. external/gwp_asan
+    // stays UNSYNCED (never sync it).
+    srcs: [
+        "gwp_asan/gwp_asan/common.cpp",
+        "gwp_asan/gwp_asan/crash_handler.cpp",
+        "gwp_asan/gwp_asan/guarded_pool_allocator.cpp",
+        "gwp_asan/gwp_asan/platform_specific/common_posix.cpp",
+        "gwp_asan/gwp_asan/platform_specific/guarded_pool_allocator_posix.cpp",
+        "gwp_asan/gwp_asan/platform_specific/mutex_posix.cpp",
+        "gwp_asan/gwp_asan/platform_specific/utilities_posix.cpp",
+        "gwp_asan/gwp_asan/stack_trace_compressor.cpp",
+    ],
+    header_libs: ["gwp_asan_headers"],
     stl: "none",
     system_shared_libs: [],
     host_supported: true,
@@ -4824,7 +4862,28 @@ cc_library_headers {
 }
 cc_library_static {
     name: "gwp_asan_crash_handler",
-    srcs: ["empty.c"],
+    // Run #350 fix: REAL library from vendored AOSP
+    // android15-qpr2-release sources - same round as S2: the runs
+    // #168/#169/#170 stub was name-only (empty.c, no symbols), and
+    // the crash-handler API (InstallCrashHandler /
+    // __gwp_asan_error_is_mine) is defined in these sources.
+    // Upstream (external/gwp_asan/Android.bp) this is a
+    // cc_library_static with these 5 srcs + header_libs
+    // gwp_asan_headers (inlined here - no cc_defaults). `name:`
+    // stays the line right after `cc_library_static {` - the
+    // #168/#169/#170 guards grep -A1 for exactly that. Sources live
+    // as static files in the fork at build-lights/yuzora-stubs/
+    // gwp_asan/ (byte-exact AOSP, 22 files, blob SHAs verified) and
+    // are copied into yuzora-stubs/gwp_asan/ by the prune step.
+    // external/gwp_asan stays UNSYNCED (never sync it).
+    srcs: [
+        "gwp_asan/gwp_asan/common.cpp",
+        "gwp_asan/gwp_asan/crash_handler.cpp",
+        "gwp_asan/gwp_asan/platform_specific/common_posix.cpp",
+        "gwp_asan/gwp_asan/platform_specific/utilities_posix.cpp",
+        "gwp_asan/gwp_asan/stack_trace_compressor.cpp",
+    ],
+    header_libs: ["gwp_asan_headers"],
     host_supported: true,
     apex_available: [
         "//apex_available:platform",
