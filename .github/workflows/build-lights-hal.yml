@@ -2074,6 +2074,28 @@ jobs:
             exit 1
           fi
           echo "run #338 dropped: filterPowerSupplyEventsTest from hardware/interfaces/health/utils/libhealthloop/Android.bp (libbpf/libbpf_headers undefined)."
+          # Run #354 fix — add our stubs package to the libc_headers
+          # visibility list in the synced bionic/libc/Android.bp (run
+          # #353 died at the first REAL gwp_asan compile: 'assert.h' +
+          # 'pthread.h' not found — the #350 fix inlined upstream's
+          # gwp_asan_no_libs_defaults but dropped its target.bionic.
+          # header_libs ["libc_headers"]; the fix adds that header dep
+          # to both real libs, and Soong enforces visibility on it
+          # (build/soong/android/visibility.go: "depends on %s which is
+          # not visible to this module — You may need to add %q to its
+          # visibility"). libc_headers is visible only to //bionic +
+          # //external/gwp_asan + a few listed packages — NOT to our
+          # //yuzora-stubs package — so the dep would fail at Soong
+          # bootstrap without this edit. The anchor line
+          # "//external/gwp_asan" occurs exactly once in the file.
+          # Upstream's own entry is for the real external/gwp_asan
+          # package; ours is the vendored copy in //yuzora-stubs.
+          sed -i 's|        "//external/gwp_asan",|        "//external/gwp_asan",\n        "//yuzora-stubs",|' bionic/libc/Android.bp
+          if ! grep -q '"//yuzora-stubs",' bionic/libc/Android.bp; then
+            echo "::error::prune failed — //yuzora-stubs not added to libc_headers visibility in bionic/libc/Android.bp"
+            exit 1
+          fi
+          echo "run #354 added: //yuzora-stubs to libc_headers visibility in bionic/libc/Android.bp."
           # Runs #75/#76/#77 fix — empty-jar SDK shims for the AppInRebootlessApex test app (see
           # the comment block at the top of this step). prebuilts/sdk is NOT synced, so sdk_version
           # "29" + the core-lambda-stubs.jar source fail Soong's existence checks at parse time.
@@ -5694,6 +5716,13 @@ jobs:
           # guard checks).
           if grep -q "filterPowerSupplyEventsTest" hardware/interfaces/health/utils/libhealthloop/Android.bp; then
             echo "::error::pre-build guard: filterPowerSupplyEventsTest present at build time"
+            exit 1
+          fi
+          # Run #354 fix: the //yuzora-stubs visibility entry in
+          # bionic/libc/Android.bp must still be present at build time
+          # (mirror of the prune-step sed above).
+          if ! grep -q '"//yuzora-stubs",' bionic/libc/Android.bp; then
+            echo "::error::pre-build guard: //yuzora-stubs missing from libc_headers visibility in bionic/libc/Android.bp"
             exit 1
           fi
           # Runs #87/#88/#89 fix: the new SDK shims (empty jars + empty
