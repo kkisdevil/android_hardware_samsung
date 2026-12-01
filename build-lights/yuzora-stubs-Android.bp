@@ -2115,6 +2115,21 @@ cc_library {
     name: "libhidlbase",
     srcs: ["empty.c"],
     host_supported: true,
+    // Run #368 fix: export_include_dirs ["include"] — run #367 died at
+    // build-step lines 2616/2625 (ONLY genuine error): generated
+    // hardware/interfaces/health/1.0/.../types.h:4:10 fatal error:
+    // 'hidl/HidlSupport.h' file not found (translate-ndk +
+    // BatteryMonitor compiles). Upstream (system/libhidl/Android.bp,
+    // r32) libhidlbase is a real cc_library with export_include_dirs
+    // ["base/include", "transport/include"]; the stub mirrors that
+    // with the vendored headers at yuzora-stubs/include/hidl/*.h
+    // (all 5 headers of base/include/hidl/, byte-exact AOSP r32,
+    // blob SHAs verified). system/libhidl stays UNSYNCED (never
+    // sync it). No shared_libs / export_shared_lib_headers change:
+    // <cutils/native_handle.h> already resolves via
+    // -Isystem/core/libcutils/include_outside_system and <utils/*.h>
+    // via -Isystem/core/libutils/include.
+    export_include_dirs: ["include"],
     target: { windows: { enabled: true } },
     visibility: [
         "//visibility:public",
