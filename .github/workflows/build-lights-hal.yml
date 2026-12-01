@@ -581,6 +581,30 @@ jobs:
           # 2.1 multihal/ + vts/ and sensors/common/default/2.X/multihal/
           # tests/ are pruned too.
           # sensors/common keeps convert + default + utils only.
+          # Run #395 fix: sensors/aidl keeps android/ + aidl_api/
+          # too. Run #395 died at Soong bootstrap (ninja generation,
+          # 100% 114/114) on EXACTLY one genuine error, nothing else:
+          #   error: hardware/interfaces/sensors/aidl/Android.bp:14:9:
+          #   module "android.hardware.sensors_interface": srcs: No
+          #   sources provided + API version 1/2 paths .../aidl_api/
+          #   android.hardware.sensors/{1,2} do not exist (+ a panic
+          #   in GenerateBuildActions as a consequence, not a second
+          #   error). The #394 fix HELD (zero hwservicemanager errors
+          # in #395's log — the only two mentions are the guard echo
+          # + its check; Soong reached 100% generation again, so this
+          # layer was MASKED by the hwservicemanager srcs error, same
+          # class as the #383/#394 lessons). Root cause: the aidl/*/
+          # sub-loop below kept ONLY default/ and rm -rf'd android/
+          # (the .aidl srcs the aidl_interface globs:
+          # android/hardware/sensors/*.aidl) and aidl_api/ (the frozen
+          # v1/v2 dumps versions_with_info [1, 2] requires; verified
+          # live at LineageOS lineage-22.2 — both dirs exist upstream,
+          # ISensors.aidl + Event.aidl + the v1/v2 dumps all fetch
+          # 200). Same lesson as the #383 keymint/secureclock fix,
+          # which keeps aidl_api + android. convert/ stays pruned:
+          # its module android.hardware.sensors-V1-convert is STUBBED
+          # (runs #138/#139/#140) — keeping the dir would collide with
+          # the stub. multihal/ (the AOSP service binary) stays pruned.
           for d in hardware/interfaces/sensors/*/; do
             case "$d" in
               hardware/interfaces/sensors/aidl/|hardware/interfaces/sensors/1.0/|hardware/interfaces/sensors/2.0/|hardware/interfaces/sensors/2.1/|hardware/interfaces/sensors/common/) ;;
@@ -589,10 +613,13 @@ jobs:
           done
           for d in hardware/interfaces/sensors/aidl/*/; do
             case "$d" in
-              hardware/interfaces/sensors/aidl/default/) ;;
+              hardware/interfaces/sensors/aidl/default/|hardware/interfaces/sensors/aidl/android/|hardware/interfaces/sensors/aidl/aidl_api/) ;;
               *) rm -rf "$d" ;;
             esac
           done
+          test -d hardware/interfaces/sensors/aidl/android || { echo "::error::prune failed — sensors/aidl/android lost (aidl_interface srcs)"; exit 1; }
+          test -d hardware/interfaces/sensors/aidl/aidl_api || { echo "::error::prune failed — sensors/aidl/aidl_api lost (frozen v1/v2 dumps)"; exit 1; }
+          test -f hardware/interfaces/sensors/aidl/android/hardware/sensors/ISensors.aidl || { echo "::error::prune failed — sensors ISensors.aidl lost"; exit 1; }
           for d in hardware/interfaces/sensors/aidl/default/*/; do
             case "$d" in
               hardware/interfaces/sensors/aidl/default/multihal/) ;;
@@ -1579,8 +1606,8 @@ jobs:
             echo "::error::prune failed — hardware/interfaces/sensors leftovers (only aidl + 1.0 + 2.0 + 2.1 + common may remain)"
             exit 1
           fi
-          if [ -n "$(find hardware/interfaces/sensors/aidl -mindepth 1 -maxdepth 1 -type d ! -name default)" ]; then
-            echo "::error::prune failed — hardware/interfaces/sensors/aidl leftovers (only default may remain)"
+          if [ -n "$(find hardware/interfaces/sensors/aidl -mindepth 1 -maxdepth 1 -type d ! -name default ! -name android ! -name aidl_api)" ]; then
+            echo "::error::prune failed — hardware/interfaces/sensors/aidl leftovers (only default + android + aidl_api may remain)"
             exit 1
           fi
           if [ -n "$(find hardware/interfaces/sensors/aidl/default -mindepth 1 -maxdepth 1 -type d ! -name multihal)" ]; then
@@ -4438,10 +4465,13 @@ jobs:
             echo "::error::pre-build guard: hardware/interfaces/sensors subdir present at build time (only aidl + 1.0 + 2.0 + 2.1 + common may remain)"
             exit 1
           fi
-          if [ -n "$(find hardware/interfaces/sensors/aidl -mindepth 1 -maxdepth 1 -type d ! -name default)" ]; then
-            echo "::error::pre-build guard: hardware/interfaces/sensors/aidl subdir present at build time (only default may remain)"
+          # Run #395 fix: sensors/aidl keeps android/ + aidl_api/ (see prune step).
+          if [ -n "$(find hardware/interfaces/sensors/aidl -mindepth 1 -maxdepth 1 -type d ! -name default ! -name android ! -name aidl_api)" ]; then
+            echo "::error::pre-build guard: hardware/interfaces/sensors/aidl subdir present at build time (only default + android + aidl_api may remain)"
             exit 1
           fi
+          test -d hardware/interfaces/sensors/aidl/android || { echo "::error::pre-build guard: stub source missing at build time: hardware/interfaces/sensors/aidl/android"; exit 1; }
+          test -d hardware/interfaces/sensors/aidl/aidl_api || { echo "::error::pre-build guard: stub source missing at build time: hardware/interfaces/sensors/aidl/aidl_api"; exit 1; }
           if [ -n "$(find hardware/interfaces/sensors/aidl/default -mindepth 1 -maxdepth 1 -type d ! -name multihal)" ]; then
             echo "::error::pre-build guard: hardware/interfaces/sensors/aidl/default subdir present at build time (only multihal may remain)"
             exit 1
