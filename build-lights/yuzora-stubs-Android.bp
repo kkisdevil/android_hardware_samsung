@@ -3412,6 +3412,60 @@ cc_library_headers {
         "//visibility:public",
     ],
 }
+// Run #385 fix: libaudioclient_headers — cc_library_headers
+// in frameworks/av/media/libaudioclient/Android.bp
+// (LineageOS lineage-22.2, verified live): vendor_available,
+// min_sdk_version "29", apex_available platform +
+// com.android.media, host_supported, export_include_dirs
+// ["include"]. Run #385 fails at Soong bootstrap:
+// hardware/libhardware_legacy/audio/Android.bp:15
+// (libaudiohw_legacy, synced from AOSP android-15.0.0_r32)
+// depends on undefined module "libaudioclient_headers".
+// frameworks/av is NOT synced (39-project manifest), so
+// stub it here. Empty cc_library_headers stub (same form
+// as the libhardware_headers / libaudio_system_headers
+// stubs in this file); vendor_available + min_sdk_version
+// mirror upstream so the vendor requirer can use it.
+// Deliberately omitted, like every stub in this file:
+// apex_available (com.android.media APEX is not in this
+// tree), export_include_dirs (the headers live in the
+// unsynced frameworks/av), and the upstream header_libs /
+// static_libs chains (would pull in more undefined
+// modules).
+cc_library_headers {
+    name: "libaudioclient_headers",
+    vendor_available: true,
+    min_sdk_version: "29",
+    host_supported: true,
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
+// Run #385 fix: libmedia_helper — cc_library in
+// frameworks/av/media/libmediahelper/Android.bp
+// (LineageOS lineage-22.2, verified live): vendor_available,
+// min_sdk_version "29", double_loadable, host_supported,
+// shared_libs libutils + liblog. Same requirer, same
+// failure: libaudiohw_legacy depends on undefined module
+// "libmedia_helper". frameworks/av is NOT synced, so stub
+// it here. Empty cc_library stub (srcs empty.c, same form
+// as the libpcre2 / libselinux stubs); vendor_available +
+// min_sdk_version + double_loadable mirror upstream.
+// apex_available and the upstream shared_libs / header_libs
+// chains omitted for the same reasons as above.
+cc_library {
+    name: "libmedia_helper",
+    srcs: ["empty.c"],
+    vendor_available: true,
+    min_sdk_version: "29",
+    double_loadable: true,
+    host_supported: true,
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
 cc_library {
     name: "android.permission.flags-aconfig-cc",
     srcs: ["empty.c"],
