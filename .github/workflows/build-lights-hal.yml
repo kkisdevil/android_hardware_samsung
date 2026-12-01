@@ -2273,6 +2273,10 @@ jobs:
           grep -Fq 'const char *__scudo_get_ring_buffer_addr(void) {' yuzora-stubs/yuzora_scudo_shims.c || { echo "::error::scudo shim missing after copy: __scudo_get_ring_buffer_addr"; exit 1; }
           sed -n '/name: "libscudo"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq 'yuzora_scudo_shims.c' || { echo "::error::stub libscudo missing shims src in yuzora-stubs/Android.bp"; exit 1; }
           sed -n '/name: "libscudo"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq '"-fno-builtin"' || { echo "::error::stub libscudo missing -fno-builtin cflags in yuzora-stubs/Android.bp"; exit 1; }
+          # Run #362 fix: run #361 died on 'errno.h' file not found
+          # compiling the scudo shims - the stub needs the bionic
+          # include path (target.bionic header_libs libc_headers).
+          sed -n '/name: "libscudo"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq 'header_libs: ["libc_headers"]' || { echo "::error::stub libscudo missing header_libs libc_headers in yuzora-stubs/Android.bp"; exit 1; }
           echo "run #359 scudo shims copied: yuzora_scudo_shims.c at yuzora-stubs/."
           # Run #337 fix: the real android.hidl.base@1.0 HIDL interface (in
           # yuzora-stubs/Android.bp, below) needs its .hal sources next to the
@@ -5627,6 +5631,8 @@ jobs:
           grep -Fq 'const char *__scudo_get_ring_buffer_addr(void) {' yuzora-stubs/yuzora_scudo_shims.c || { echo "::error::pre-build guard: scudo shim missing at build time: __scudo_get_ring_buffer_addr"; exit 1; }
           sed -n '/name: "libscudo"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq 'yuzora_scudo_shims.c' || { echo "::error::pre-build guard: stub libscudo missing shims src"; exit 1; }
           sed -n '/name: "libscudo"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq '"-fno-builtin"' || { echo "::error::pre-build guard: stub libscudo missing -fno-builtin cflags"; exit 1; }
+          # Run #362 fix: same header_libs pin as the prune step.
+          sed -n '/name: "libscudo"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq 'header_libs: ["libc_headers"]' || { echo "::error::pre-build guard: stub libscudo missing header_libs libc_headers"; exit 1; }
           for stub in libsepol libpcre2 libselinux compatibility_matrix_schema apex-lowest-min-sdk-version use_libaidlvintf_gtest_helper_static neuralnetworks_utils_defaults keymint_use_latest_hal_aidl_ndk_shared avf_build_flags_cc libvintf_static_user_defaults android.hardware.power-ndk_shared android.hardware.power-ndk_export_shared android.hardware.power-ndk_static android.hardware.graphics.common-ndk_shared android.hardware.graphics.common-ndk_static android.hardware.graphics.composer3-ndk_shared android.hardware.graphics.composer3-ndk_static android.hardware.graphics.allocator-ndk_shared cts_defaults android.os.hintmanager_aidl-ndk skia_renderengine_deps libskia_renderengine framework-module-defaults framework-system-server-module-defaults art.module.public.api.stubs art.module.public.api.stubs.module_lib art.module.intra.core.api.stubs art-module-intra-core-api-stubs-system-modules-lib art.module.api.annotations.for.system.modules core-lambda-stubs-for-system-modules libprotobuf-java-full libprotobuf-java-lite libprotobuf-java-nano bouncycastle-unbundled bouncycastle-bcpkix-unbundled conscrypt-unbundled apksig doclava jsilver commons-cli-1.2 unsupportedappusage android.test.base android.test.mock org.apache.http.legacy hwbinder.stubs android.hidl.manager-V1.0-java core-all-system-modules libwinpthread libconscrypt_openjdk_jni; do
             grep -q "$stub" yuzora-stubs/Android.bp \
               || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
