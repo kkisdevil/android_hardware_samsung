@@ -1,8 +1,15 @@
-# Build the forked Samsung lights + vibrator + health HALs (minimal manifest).
+# Build the forked Samsung lights + vibrator + health + usb + sensors +
+# memtrack + powershare + touch + fingerprint HALs (minimal manifest).
 #
 # Builds android.hardware.light-service.samsung +
 # android.hardware.vibrator-service.samsung +
-# android.hardware.health-service.samsung from
+# android.hardware.health-service.samsung +
+# android.hardware.usb-service.samsung +
+# android.hardware.sensors-service.samsung-multihal (+ sensors.samsung) +
+# android.hardware.memtrack-service.samsung-mali +
+# vendor.lineage.powershare-service.samsung +
+# vendor.lineage.touch-service.samsung +
+# android.hardware.biometrics.fingerprint-service.samsung from
 # kkisdevil/android_hardware_samsung (lineage-22.2, no-op NOTIFICATIONS
 # light commit e7968ab) using the minimal repo manifest in
 # build-lights/manifest.xml. A full LineageOS sync (~100 GB) does not fit
@@ -14,7 +21,11 @@
 # failure, missing output binary, or a binary that does not contain the
 # fork's handleNotificationsNoOp symbol (lights) / Vibrator::perform
 # symbol (vibrator) / ChargerCallbackImpl::ChargerEnableSuspend symbol
-# (health). It never sets
+# (health) / Usb::enableUsbData (usb) / HalProxySamsung::getSensorsList
+# (sensors) / Sensor::activate (sensors.samsung) / Memtrack::getMemory
+# (memtrack) / PowerShare::isEnabled (powershare) /
+# TouchscreenGesture::getSupportedGestures (touch) /
+# Fingerprint::createSession (fingerprint). It never sets
 # ALLOW_MISSING_DEPENDENCIES — a missing dep must fail the run, not be
 # silently skipped.
 #
@@ -31,6 +42,12 @@ on:
       - 'aidl/light/**'
       - 'aidl/vibrator/**'
       - 'aidl/health/**'
+      - 'aidl/usb/**'
+      - 'aidl/sensors/**'
+      - 'aidl/memtrack/**'
+      - 'aidl/powershare/**'
+      - 'aidl/touch/**'
+      - 'aidl/fingerprint/**'
       - 'build-lights/**'
 
 jobs:
@@ -153,7 +170,9 @@ jobs:
             system/apex prebuilts/rust external/rust/android-crates-io \
             hardware/google/pixel hardware/google/interfaces \
             kernel/configs system/sepolicy external/spdx-tools \
-            hardware/samsung ; do
+            hardware/samsung system/libhidl system/libhwbinder system/libfmq \
+            hardware/libhardware_legacy system/hardware/interfaces \
+            hardware/lineage/interfaces ; do
             if [ ! -d "$p" ]; then
               echo "::error::missing synced project: $p"
               MISSING="$MISSING $p"
@@ -163,7 +182,7 @@ jobs:
             echo "::error::sync incomplete — missing:$MISSING"
             exit 1
           fi
-          echo "All 33 manifest projects present."
+          echo "All 39 manifest projects present."
           # The two files the whole build hinges on:
           test -f build/make/core/config.mk || { echo "::error::build/make/core/config.mk missing"; exit 1; }
           grep -q "define soong_config_set" build/make/core/config.mk \
@@ -316,6 +335,23 @@ jobs:
               exit 1
             fi
           done
+          # Run #378 fix: the six new HALs must actually be in the synced
+          # fork code — one grep per service over the symbol the Verify
+          # step will nm-check in the unstripped binary.
+          grep -q "Usb::enableUsbData" hardware/samsung/aidl/usb/Usb.cpp \
+            || { echo "::error::Usb::enableUsbData NOT in synced Usb.cpp"; exit 1; }
+          grep -q "HalProxySamsung::getSensorsList" hardware/samsung/aidl/sensors/HalProxySamsung.cpp \
+            || { echo "::error::HalProxySamsung::getSensorsList NOT in synced HalProxySamsung.cpp"; exit 1; }
+          grep -q "Sensor::activate" hardware/samsung/sensors/Sensor.cpp \
+            || { echo "::error::Sensor::activate NOT in synced sensors/Sensor.cpp"; exit 1; }
+          grep -q "Memtrack::getMemory" hardware/samsung/aidl/memtrack/Memtrack.cpp \
+            || { echo "::error::Memtrack::getMemory NOT in synced Memtrack.cpp"; exit 1; }
+          grep -q "PowerShare::isEnabled" hardware/samsung/aidl/powershare/PowerShare.cpp \
+            || { echo "::error::PowerShare::isEnabled NOT in synced PowerShare.cpp"; exit 1; }
+          grep -q "TouchscreenGesture::getSupportedGestures" hardware/samsung/aidl/touch/TouchscreenGesture.cpp \
+            || { echo "::error::TouchscreenGesture::getSupportedGestures NOT in synced TouchscreenGesture.cpp"; exit 1; }
+          grep -q "Fingerprint::createSession" hardware/samsung/aidl/fingerprint/Fingerprint.cpp \
+            || { echo "::error::Fingerprint::createSession NOT in synced Fingerprint.cpp"; exit 1; }
           echo "Fork code + header verification passed."
 
       - name: Stub vendor/lineage envsetup.sh
@@ -566,6 +602,38 @@ jobs:
           #   referencing pruned interface modules. They all go. Kept from
           #   the fork: aidl/light + aidl/vibrator + aidl/health, the root Android.bp (+ mkbootimg.mk etc.)
           #   and build-lights/ (no .bp files in it — inert for Soong).
+          #
+          # Run #378 (all-HALs round, user order 2026-12-01 ~19:35 IST):
+          # the same closure logic, extended to six more HALs in one go —
+          # usb, sensors (+ the Samsung sub-HAL in hardware/samsung/sensors/,
+          # which the multihal service dlopens at runtime), memtrack,
+          # powershare, touch, fingerprint. Each new HAL keeps exactly its
+          # aidl dir in the fork + its hardware/interfaces/* dir(s); the
+          # rest of each tree is pruned as before. DEFERRED, not wired:
+          # aidl/usb/gadget (soong_config samsungUsbGadgetVars +
+          # libpixelusb-aidl — no precedent for a soong_config value in
+          # this workflow) and aidl/codec2 (soong_config SamsungCodec2Vars
+          # + blob component store); aidl/camera is OUT this round (HIDL
+          # provider stack — the HIDL->AIDL wrapper is a later round).
+          # The sensors closure forces SIX new manifest projects (33->39):
+          # system/libhidl (real libhidlbase — the service calls its
+          # symbols; a stub would link but leave HIDL transport dead),
+          # system/libhwbinder (libhwbinder-impl-internal + real
+          # libhwbinder_headers), system/libfmq (libfmq-base for
+          # libhidlbase), hardware/libhardware_legacy (real
+          # libhardware_legacy + real libpower + the wake-lock functions
+          # HalProxy.cpp/Sensors.h really call), system/hardware/interfaces
+          # (android.system.suspend-V1-ndk + system_suspend_defaults),
+          # hardware/lineage/interfaces (vendor.lineage.powershare/touch
+          # -V1-ndk). The six new projects are kept WHOLE in the prune
+          # (no deletion loops); if an un-pruned test/helper dir inside
+          # one of them references an unsynced module, the run will name
+          # it. Residual risks: libfmq's rust modules (libfmq_bindgen
+          # needs common.fmq-V1-rust + common-V2-rust + liblog_rust +
+          # libzerocopy — unverified) and the sensors hals.conf (the
+          # multihal service dlopens sub-HALs via /vendor/etc/sensors/
+          # hals.conf, which comes from the device tree — a runtime
+          # concern, not a build blocker).
           # The stubs below (apex-lowest-min-sdk-version + the five empty
           # cc_defaults) stay: libutils still needs the apex stub, and the
           # VTS/NN/keymint/AVF/libvintf stubs cost nothing now that their
@@ -1136,8 +1204,9 @@ jobs:
           # hardware/interfaces: keep ONLY light/aidl + vibrator/aidl (the
           # two HALs' AIDL interfaces) + health/aidl + health/1.0 + health/2.0
           # + health/2.1 + health/utils (the health HAL: AIDL interface +
-          # HIDL headers + HealthLoop) + compatibility_matrices (the vintf
-          # plugin, run #27).
+          # HIDL headers + HealthLoop) + sensors/ + usb/ + memtrack/ +
+          # biometrics/ (run #378: the six new HALs' interfaces) +
+          # compatibility_matrices (the vintf plugin, run #27).
           # + common/aidl + input/common/aidl (the two AIDL dirs whose
           # modules two synced aidl_interface modules import — runs
           # #65/#66/#67 fix, see the comment block above).
@@ -1146,7 +1215,7 @@ jobs:
           # loop below touches directories only, never files.
           for d in hardware/interfaces/*/; do
             case "$d" in
-              hardware/interfaces/light/|hardware/interfaces/compatibility_matrices/|hardware/interfaces/common/|hardware/interfaces/input/|hardware/interfaces/vibrator/|hardware/interfaces/health/) ;;
+              hardware/interfaces/light/|hardware/interfaces/compatibility_matrices/|hardware/interfaces/common/|hardware/interfaces/input/|hardware/interfaces/vibrator/|hardware/interfaces/health/|hardware/interfaces/sensors/|hardware/interfaces/usb/|hardware/interfaces/memtrack/|hardware/interfaces/biometrics/) ;;
               *) rm -rf "$d" ;;
             esac
           done
@@ -1197,13 +1266,116 @@ jobs:
               *) rm -rf "$d" ;;
             esac
           done
+          # hardware/interfaces/sensors: keep aidl + 1.0 + 2.0 + 2.1 + common
+          # (run #378 — the samsung multihal service links sensors-V3-ndk
+          # + sensors@2.0/@2.1/@1.0 + @1.0-convert + @2.X-shared-utils +
+          # @2.X-multihal + @aidl-multihal, which only exist as real
+          # modules when these dirs are kept; sensors/aidl/multihal/
+          # (the AOSP multihal service binary) and the non-multihal
+          # contents of sensors/aidl/default/ (the example impl
+          # libsensorsexampleimpl + example service + apex — the apex
+          # references com.android.hardware.key /
+          # com.android.hardware.certificate, unresolved in this tree)
+          # are pruned. sensors/aidl/default/multihal/ is KEPT: it
+          # defines the android.hardware.sensors@aidl-multihal static lib
+          # the fork service links (deps all in-closure: libfmq,
+          # libpower, sensors-V3-ndk, @2.X-shared-utils, @1.0-convert,
+          # @2.X-multihal, libaidlcommonsupport stub). sensors/2.0 +
+          # 2.1 multihal/ + vts/ and sensors/common/default/2.X/multihal/
+          # tests/ are pruned too.
+          # sensors/common keeps convert + default + utils only.
+          for d in hardware/interfaces/sensors/*/; do
+            case "$d" in
+              hardware/interfaces/sensors/aidl/|hardware/interfaces/sensors/1.0/|hardware/interfaces/sensors/2.0/|hardware/interfaces/sensors/2.1/|hardware/interfaces/sensors/common/) ;;
+              *) rm -rf "$d" ;;
+            esac
+          done
+          for d in hardware/interfaces/sensors/aidl/*/; do
+            case "$d" in
+              hardware/interfaces/sensors/aidl/default/) ;;
+              *) rm -rf "$d" ;;
+            esac
+          done
+          for d in hardware/interfaces/sensors/aidl/default/*/; do
+            case "$d" in
+              hardware/interfaces/sensors/aidl/default/multihal/) ;;
+              *) rm -rf "$d" ;;
+            esac
+          done
+          rm -rf hardware/interfaces/sensors/2.0/multihal hardware/interfaces/sensors/2.1/multihal
+          rm -rf hardware/interfaces/sensors/common/default/2.X/multihal/tests
+          # Run #378 fix: the sensors/1.0/default @1.0-impl block (the
+          # ONLY cc_library_shared in that file — same #338 sed form)
+          # references "multihal", a module defined NOWHERE in this tree
+          # (nor in AOSP r32's identical file — it is device-provided;
+          # our tree has no device tree defining it). Only @1.0-convert
+          # is linked, so the @1.0-impl block goes; @1.0-service stays
+          # (its deps are all in-closure: libhidlbase real now, libdl,
+          # sensors@1.0 real now). Parsed-not-built, like the mock services.
+          sed -i '/^cc_library_shared {/,/^}/d' hardware/interfaces/sensors/1.0/default/Android.bp
+          grep -q 'name: "android.hardware.sensors@1.0-impl"' hardware/interfaces/sensors/1.0/default/Android.bp && { echo "::error::prune failed — sensors @1.0-impl block still present"; exit 1; }
+          grep -q 'name: "android.hardware.sensors@1.0-convert"' hardware/interfaces/sensors/1.0/default/Android.bp || { echo "::error::prune failed — sensors @1.0-convert lost with the @1.0-impl deletion"; exit 1; }
+          # hardware/interfaces/usb: keep ONLY aidl (run #378 — the
+          # samsung usb service links usb-V3-ndk, which only exists as
+          # a real module when usb/aidl is kept). usb/1.0-1.3 + gadget/
+          # are pruned: the HIDL usb modules stay stubbed, and the aidl
+          # gadget service is DEFERRED (soong_config samsungUsbGadgetVars
+          # + libpixelusb-aidl); the fork's aidl/usb/gadget/ subdir is
+          # pruned by the aidl sub-loop below, so its .bp can never error
+          # on the unset soong_config namespace. Its usb.gadget-V1-ndk
+          # stub STAYS.
+          for d in hardware/interfaces/usb/*/; do
+            case "$d" in
+              hardware/interfaces/usb/aidl/) ;;
+              *) rm -rf "$d" ;;
+            esac
+          done
+          # hardware/interfaces/memtrack: keep ONLY aidl (run #378 — the
+          # samsung memtrack service links memtrack-V1-ndk). memtrack/1.0
+          # is pruned: the HIDL memtrack module stays stubbed.
+          for d in hardware/interfaces/memtrack/*/; do
+            case "$d" in
+              hardware/interfaces/memtrack/aidl/) ;;
+              *) rm -rf "$d" ;;
+            esac
+          done
+          # hardware/interfaces/biometrics: keep fingerprint/aidl +
+          # common/aidl + common/util (run #378 — the samsung fingerprint
+          # service links fingerprint-V4-ndk + biometrics.common-V4-ndk
+          # + biometrics.common.util). fingerprint/2.1-2.3, face/,
+          # common/config, common/thread are pruned; fingerprint/aidl/
+          # default/ is pruned whole (its fingerprint-service.lib references
+          # VirtualProps + virtualhal-ndk + common.thread + common.config
+          # + keymaster-V4-ndk — none of which the fork service needs).
+          for d in hardware/interfaces/biometrics/*/; do
+            case "$d" in
+              hardware/interfaces/biometrics/fingerprint/|hardware/interfaces/biometrics/common/) ;;
+              *) rm -rf "$d" ;;
+            esac
+          done
+          for d in hardware/interfaces/biometrics/fingerprint/*/; do
+            case "$d" in
+              hardware/interfaces/biometrics/fingerprint/aidl/) ;;
+              *) rm -rf "$d" ;;
+            esac
+          done
+          rm -rf hardware/interfaces/biometrics/fingerprint/aidl/default
+          for d in hardware/interfaces/biometrics/common/*/; do
+            case "$d" in
+              hardware/interfaces/biometrics/common/aidl/|hardware/interfaces/biometrics/common/util/) ;;
+              *) rm -rf "$d" ;;
+            esac
+          done
           # hardware/interfaces/common + input: keep ONLY the two AIDL dirs
           # that define the imported modules (runs #65/#66/#67 fix — see the
-          # comment block above). common/fmq + common/support and
-          # input/classifier + input/processor + input/common/1.0 are pruned.
+          # comment block above) + common/fmq (run #378: common/fmq/aidl
+          # defines the real android.hardware.common.fmq-V1-ndk, a
+          # libhidlbase dep; common/fmq/ holds only aidl/, so it is kept
+          # whole). common/support and input/classifier +
+          # input/processor + input/common/1.0 are pruned.
           for d in hardware/interfaces/common/*/; do
             case "$d" in
-              hardware/interfaces/common/aidl/) ;;
+              hardware/interfaces/common/aidl/|hardware/interfaces/common/fmq/) ;;
               *) rm -rf "$d" ;;
             esac
           done
@@ -1224,18 +1396,44 @@ jobs:
           for d in hardware/google/interfaces/*/ hardware/google/pixel/*/; do
             rm -rf "$d"
           done
-          # hardware/samsung: keep aidl/light + aidl/vibrator + aidl/health. build-lights/ stays
-          # (no .bp files in it — inert for Soong); everything else goes,
-          # including the previously pruned doze/dap/codec2 (no-op if gone).
+          # hardware/samsung: keep aidl/light + aidl/vibrator + aidl/health + aidl/usb +
+          # aidl/sensors + aidl/memtrack + aidl/powershare + aidl/touch + aidl/fingerprint
+          # (run #378) + hardware/samsung/sensors/ (the sensors.samsung sub-HAL lib).
+          # build-lights/ stays (no .bp files in it — inert for Soong); everything else
+          # goes, including the previously pruned doze/dap/codec2 (no-op if gone).
+          # aidl/camera + aidl/codec2 stay pruned (not in the keep list): camera is
+          # OUT this round, codec2 is DEFERRED.
           for d in hardware/samsung/*/; do
             case "$d" in
-              hardware/samsung/aidl/|hardware/samsung/build-lights/) ;;
+              hardware/samsung/aidl/|hardware/samsung/build-lights/|hardware/samsung/sensors/) ;;
               *) rm -rf "$d" ;;
             esac
           done
           for d in hardware/samsung/aidl/*/; do
             case "$d" in
-              hardware/samsung/aidl/light/|hardware/samsung/aidl/vibrator/|hardware/samsung/aidl/health/) ;;
+              hardware/samsung/aidl/light/|hardware/samsung/aidl/vibrator/|hardware/samsung/aidl/health/|hardware/samsung/aidl/usb/|hardware/samsung/aidl/sensors/|hardware/samsung/aidl/memtrack/|hardware/samsung/aidl/powershare/|hardware/samsung/aidl/touch/|hardware/samsung/aidl/fingerprint/) ;;
+              *) rm -rf "$d" ;;
+            esac
+          done
+          # hardware/samsung/aidl/usb: prune gadget/ whole (run #378 — the
+          # gadget service needs soong_config samsungUsbGadgetVars, which
+          # this workflow never sets; its .bp would error on the unset
+          # namespace if parsed).
+          rm -rf hardware/samsung/aidl/usb/gadget
+          # hardware/lineage/interfaces (run #378, new project): keep ONLY
+          # powershare/aidl + touch/aidl — the two aidl_interfaces the
+          # fork's powershare/touch services link. Every other lineage
+          # interface in the repo is pruned (each holds only an aidl/
+          # subdir; no defaults/ subdir exists for either kept one).
+          for d in hardware/lineage/interfaces/*/; do
+            case "$d" in
+              hardware/lineage/interfaces/powershare/|hardware/lineage/interfaces/touch/) ;;
+              *) rm -rf "$d" ;;
+            esac
+          done
+          for d in hardware/lineage/interfaces/powershare/*/ hardware/lineage/interfaces/touch/*/; do
+            case "$d" in
+              hardware/lineage/interfaces/powershare/aidl/|hardware/lineage/interfaces/touch/aidl/) ;;
               *) rm -rf "$d" ;;
             esac
           done
@@ -1359,6 +1557,10 @@ jobs:
           # (same form as the light/vibrator vts prunes above); the health
           # aidl dir itself STAYS.
           rm -rf hardware/interfaces/health/aidl/vts
+          # Run #378 fix: prune ALL vts/ of the newly kept interfaces
+          # (lesson b — a kept interface dir resurrects its test targets).
+          rm -rf hardware/interfaces/sensors/1.0/vts hardware/interfaces/sensors/2.0/vts hardware/interfaces/sensors/2.1/vts hardware/interfaces/sensors/aidl/vts hardware/interfaces/sensors/common/vts
+          rm -rf hardware/interfaces/usb/aidl/vts hardware/interfaces/memtrack/aidl/vts hardware/interfaces/biometrics/fingerprint/aidl/vts
           # Run #339 fix — prune the health 2.0 + 2.1 VTS functional tests
           # (run #338 died at Soong bootstrap, 52s into the build step, on
           # exactly these five errors and nothing else — the raw-log search
@@ -1722,6 +1924,15 @@ jobs:
             hardware/interfaces/health hardware/interfaces/health/aidl/Android.bp \
             hardware/interfaces/health/1.0/Android.bp hardware/interfaces/health/2.0/Android.bp \
             hardware/interfaces/health/2.1/Android.bp hardware/interfaces/health/utils/libhealthloop/Android.bp \
+            hardware/interfaces/sensors hardware/interfaces/sensors/aidl/Android.bp \
+            hardware/interfaces/sensors/1.0/Android.bp hardware/interfaces/sensors/2.0/Android.bp \
+            hardware/interfaces/sensors/2.1/Android.bp hardware/interfaces/sensors/common/Android.bp \
+            hardware/interfaces/usb hardware/interfaces/usb/aidl/Android.bp \
+            hardware/interfaces/memtrack hardware/interfaces/memtrack/aidl/Android.bp \
+            hardware/interfaces/biometrics hardware/interfaces/biometrics/fingerprint/aidl/Android.bp \
+            hardware/interfaces/biometrics/common/aidl/Android.bp hardware/interfaces/biometrics/common/util/Android.bp \
+            hardware/interfaces/common/fmq hardware/interfaces/common/fmq/aidl/Android.bp \
+            hardware/lineage/interfaces/powershare/aidl/Android.bp hardware/lineage/interfaces/touch/aidl/Android.bp \
             hardware/interfaces/compatibility_matrices \
             hardware/interfaces/compatibility_matrices/build/Android.bp \
             hardware/interfaces/common/aidl/Android.bp \
@@ -1731,20 +1942,27 @@ jobs:
             hardware/google/pixel/Android.bp \
             hardware/samsung/aidl/light/Android.bp \
             hardware/samsung/aidl/vibrator/Android.bp \
-            hardware/samsung/aidl/health/Android.bp; do
+            hardware/samsung/aidl/health/Android.bp \
+            hardware/samsung/aidl/usb/Android.bp \
+            hardware/samsung/aidl/sensors/Android.bp \
+            hardware/samsung/aidl/memtrack/Android.bp \
+            hardware/samsung/aidl/powershare/Android.bp \
+            hardware/samsung/aidl/touch/Android.bp \
+            hardware/samsung/aidl/fingerprint/Android.bp \
+            hardware/samsung/sensors/Android.bp; do
             if [ ! -e "$d" ]; then
               echo "::error::prune removed a needed path: $d"
               exit 1
             fi
           done
           # No other subdir may survive in any of the four trees.
-          LEFTOVER="$(find hardware/interfaces -mindepth 1 -maxdepth 1 -type d ! -name light ! -name compatibility_matrices ! -name common ! -name input ! -name vibrator ! -name health)"
+          LEFTOVER="$(find hardware/interfaces -mindepth 1 -maxdepth 1 -type d ! -name light ! -name compatibility_matrices ! -name common ! -name input ! -name vibrator ! -name health ! -name sensors ! -name usb ! -name memtrack ! -name biometrics)"
           if [ -n "$LEFTOVER" ]; then
             echo "::error::prune failed — hardware/interfaces leftovers:$LEFTOVER"
             exit 1
           fi
-          if [ -n "$(find hardware/interfaces/common -mindepth 1 -maxdepth 1 -type d ! -name aidl)" ]; then
-            echo "::error::prune failed — hardware/interfaces/common leftovers (only aidl may remain)"
+          if [ -n "$(find hardware/interfaces/common -mindepth 1 -maxdepth 1 -type d ! -name aidl ! -name fmq)" ]; then
+            echo "::error::prune failed — hardware/interfaces/common leftovers (only aidl + fmq may remain)"
             exit 1
           fi
           if [ -n "$(find hardware/interfaces/input -mindepth 1 -maxdepth 1 -type d ! -name common)" ]; then
@@ -1771,17 +1989,69 @@ jobs:
             echo "::error::prune failed — hardware/interfaces/health/utils leftovers (only libhealth2impl + libhealthloop + libhealthshim may remain)"
             exit 1
           fi
+          if [ -n "$(find hardware/interfaces/sensors -mindepth 1 -maxdepth 1 -type d ! -name aidl ! -name 1.0 ! -name 2.0 ! -name 2.1 ! -name common)" ]; then
+            echo "::error::prune failed — hardware/interfaces/sensors leftovers (only aidl + 1.0 + 2.0 + 2.1 + common may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/sensors/aidl -mindepth 1 -maxdepth 1 -type d ! -name default)" ]; then
+            echo "::error::prune failed — hardware/interfaces/sensors/aidl leftovers (only default may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/sensors/aidl/default -mindepth 1 -maxdepth 1 -type d ! -name multihal)" ]; then
+            echo "::error::prune failed — hardware/interfaces/sensors/aidl/default leftovers (only multihal may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/sensors/1.0 -mindepth 1 -maxdepth 1 -type d ! -name default)" ]; then
+            echo "::error::prune failed — hardware/interfaces/sensors/1.0 leftovers (only default may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/sensors/2.0 -mindepth 1 -maxdepth 1 -type d ! -name default)" ]; then
+            echo "::error::prune failed — hardware/interfaces/sensors/2.0 leftovers (only default may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/sensors/2.1 -mindepth 1 -maxdepth 1 -type d ! -name default)" ]; then
+            echo "::error::prune failed — hardware/interfaces/sensors/2.1 leftovers (only default may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/sensors/common -mindepth 1 -maxdepth 1 -type d ! -name convert ! -name default ! -name utils)" ]; then
+            echo "::error::prune failed — hardware/interfaces/sensors/common leftovers (only convert + default + utils may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/usb -mindepth 1 -maxdepth 1 -type d ! -name aidl)" ]; then
+            echo "::error::prune failed — hardware/interfaces/usb leftovers (only aidl may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/memtrack -mindepth 1 -maxdepth 1 -type d ! -name aidl)" ]; then
+            echo "::error::prune failed — hardware/interfaces/memtrack leftovers (only aidl may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/biometrics -mindepth 1 -maxdepth 1 -type d ! -name fingerprint ! -name common)" ]; then
+            echo "::error::prune failed — hardware/interfaces/biometrics leftovers (only fingerprint + common may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/biometrics/fingerprint -mindepth 1 -maxdepth 1 -type d ! -name aidl)" ]; then
+            echo "::error::prune failed — hardware/interfaces/biometrics/fingerprint leftovers (only aidl may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/biometrics/common -mindepth 1 -maxdepth 1 -type d ! -name aidl ! -name util)" ]; then
+            echo "::error::prune failed — hardware/interfaces/biometrics/common leftovers (only aidl + util may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/lineage/interfaces -mindepth 1 -maxdepth 1 -type d ! -name powershare ! -name touch)" ]; then
+            echo "::error::prune failed — hardware/lineage/interfaces leftovers (only powershare + touch may remain)"
+            exit 1
+          fi
           LEFTOVER="$(find hardware/google/interfaces hardware/google/pixel -mindepth 1 -maxdepth 1 -type d)"
           if [ -n "$LEFTOVER" ]; then
             echo "::error::prune failed — hardware/google leftovers:$LEFTOVER"
             exit 1
           fi
-          LEFTOVER="$(find hardware/samsung -mindepth 1 -maxdepth 1 -type d ! -name aidl ! -name build-lights)"
+          LEFTOVER="$(find hardware/samsung -mindepth 1 -maxdepth 1 -type d ! -name aidl ! -name build-lights ! -name sensors)"
           if [ -n "$LEFTOVER" ]; then
             echo "::error::prune failed — hardware/samsung leftovers:$LEFTOVER"
             exit 1
           fi
-          LEFTOVER="$(find hardware/samsung/aidl -mindepth 1 -maxdepth 1 -type d ! -name light ! -name vibrator ! -name health)"
+          LEFTOVER="$(find hardware/samsung/aidl -mindepth 1 -maxdepth 1 -type d ! -name light ! -name vibrator ! -name health ! -name usb ! -name sensors ! -name memtrack ! -name powershare ! -name touch ! -name fingerprint)"
           if [ -n "$LEFTOVER" ]; then
             echo "::error::prune failed — hardware/samsung/aidl leftovers:$LEFTOVER"
             exit 1
@@ -1854,6 +2124,12 @@ jobs:
             echo "::error::prune failed — hardware/interfaces/health/2.1/vts present"
             exit 1
           fi
+          for v in hardware/interfaces/sensors/1.0/vts hardware/interfaces/sensors/2.0/vts hardware/interfaces/sensors/2.1/vts hardware/interfaces/sensors/aidl/vts hardware/interfaces/sensors/common/vts hardware/interfaces/usb/aidl/vts hardware/interfaces/memtrack/aidl/vts hardware/interfaces/biometrics/fingerprint/aidl/vts; do
+            if [ -d "$v" ]; then
+              echo "::error::prune failed — $v present"
+              exit 1
+            fi
+          done
           if [ -d system/core/trusty/keymint ]; then
             echo "::error::prune failed — system/core/trusty/keymint present"
             exit 1
@@ -2196,6 +2472,12 @@ jobs:
               || { echo "::error::hwbinder header missing after copy: yuzora-stubs/include/hwbinder/$h.h"; exit 1; }
           done
           echo "run #342 hwbinder headers copied: 10 headers at yuzora-stubs/include/hwbinder/."
+          # Run #378 note: system/libhwbinder is NOW SYNCED (manifest
+          # 33->39, sensors closure) and the real libhwbinder_headers
+          # replaces the stub (removed below in #378); the vendored
+          # headers stay as byte-identical duplicates of the real synced
+          # headers — harmless, leave them + their pins.
+
           # Run #368 fix: the libhidlbase stub exports NO include dir,
           # so run #367 died at build-step lines 2616/2625 on the ONLY
           # genuine error (TWO targets, same root cause): generated
@@ -2216,6 +2498,12 @@ jobs:
               || { echo "::error::hidl header missing after copy: yuzora-stubs/include/hidl/$h.h"; exit 1; }
           done
           echo "run #368 hidl headers copied: 5 headers at yuzora-stubs/include/hidl/."
+          # Run #378 note: system/libhidl is NOW SYNCED (manifest
+          # 33->39, sensors closure) and the real libhidlbase replaces
+          # the stub (removed below in #378); the vendored hidl/ headers
+          # stay as byte-identical duplicates of the real synced headers
+          # — harmless, leave them + their pins.
+
           # Run #370 fix: run #369 died at build-step lines 2623/2634
           # on the ONLY genuine error (TWO targets, same root
           # cause): yuzora-stubs/include/hidl/MQDescriptor.h:23:10
@@ -2243,6 +2531,11 @@ jobs:
           test -f "yuzora-stubs/include/fmq/MQDescriptorBase.h" \
             || { echo "::error::fmq header missing after copy: yuzora-stubs/include/fmq/MQDescriptorBase.h"; exit 1; }
           echo "run #370 fmq header copied: 1 header at yuzora-stubs/include/fmq/."
+          # Run #378 note: system/libfmq is NOW SYNCED (manifest
+          # 33->39, sensors closure); the vendored MQDescriptorBase.h
+          # stays as a byte-identical duplicate of the real synced
+          # header — harmless, leave it + its pin.
+
           # Run #371 fix: run #370 died at build-step line 7677 on the
           # ONLY genuine error (ONE target): system/core/healthd/
           # healthd_draw.h:21:10 fatal error: 'minui/minui.h' file
@@ -2487,228 +2780,6 @@ jobs:
           sed -n '/name: "libarm-optimized-routines-math"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq 'yuzora_aor_math_shims.c' || { echo "::error::stub libarm-optimized-routines-math missing shims src in yuzora-stubs/Android.bp"; exit 1; }
           sed -n '/name: "libarm-optimized-routines-math"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq '"-fno-builtin"' || { echo "::error::stub libarm-optimized-routines-math missing -fno-builtin cflags in yuzora-stubs/Android.bp"; exit 1; }
           echo "run #366 AOR math shims copied: yuzora_aor_math_shims.c at yuzora-stubs/."
-          # Run #337 fix: the real android.hidl.base@1.0 HIDL interface (in
-          # yuzora-stubs/Android.bp, below) needs its .hal sources next to the
-          # root: hidl-gen resolves android.hidl.base@1.0::IBase via
-          # -randroid.hidl:yuzora-stubs, i.e. yuzora-stubs/base/1.0/IBase.hal.
-          # The .hal files are byte-exact copies of AOSP android-15.0.0_r32
-          # platform/system/libhidl/transport/base/1.0/{IBase,types}.hal
-          # (Apache-2.0; gitiles blob SHAs 22007f0f / 727c65a6); system/libhidl
-          # itself stays unsynced (never sync it). Created here, not in the
-          # fork, so the workflow + stubs uploads stay the only two commits
-          # and the stubs push auto-triggers the run (no doomed run).
-          mkdir -p yuzora-stubs/base/1.0
-          cat > yuzora-stubs/base/1.0/IBase.hal <<'EOF'
-          /*
-           * Copyright (C) 2016 The Android Open Source Project
-           *
-           * Licensed under the Apache License, Version 2.0 (the "License");
-           * you may not use this file except in compliance with the License.
-           * You may obtain a copy of the License at
-           *
-           *      http://www.apache.org/licenses/LICENSE-2.0
-           *
-           * Unless required by applicable law or agreed to in writing, software
-           * distributed under the License is distributed on an "AS IS" BASIS,
-           * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-           * See the License for the specific language governing permissions and
-           * limitations under the License.
-           */
-
-          package android.hidl.base@1.0;
-
-          /*
-           * The ancestor for all interfaces.
-           *
-           * All HAL files will have this interface implicitly imported. If an interface
-           * does not explicitly extend from another interface, it will implicitly extend
-           * from IBase. (This is like java.lang.Object in Java.)
-           *
-           * Methods defined here are shared by all interfaces (this is like
-           * java.lang.Object.notify(), for example.) However, the behavior of these
-           * functions cannot be overridden (with the exception of the "debug" method).
-           */
-          interface IBase {
-
-              /*
-               * Provides way to determine if interface is running without requesting
-               * any functionality.
-               */
-              ping();
-
-              /*
-               * Provides run-time type information for this object.
-               * For example, for the following interface definition:
-               *     package android.hardware.foo@1.0;
-               *     interface IParent {};
-               *     interface IChild extends IParent {};
-               * Calling interfaceChain on an IChild object must yield the following:
-               *     ["android.hardware.foo@1.0::IChild",
-               *      "android.hardware.foo@1.0::IParent"
-               *      "android.hidl.base@1.0::IBase"]
-               *
-               * @return descriptors a vector of descriptors of the run-time type of the
-               *         object.
-               */
-              interfaceChain() generates (vec<string> descriptors);
-
-              /*
-               * Provides run-time type information for this object.
-               * For example, for the following interface definition:
-               *     package android.hardware.foo@1.0;
-               *     interface IParent {};
-               *     interface IChild extends IParent {};
-               * Calling interfaceDescriptor on an IChild object must yield
-               *     "android.hardware.foo@1.0::IChild"
-               *
-               * @return descriptor a descriptor of the run-time type of the
-               *         object (the first element of the vector returned by
-               *         interfaceChain())
-               */
-              interfaceDescriptor() generates (string descriptor);
-
-              /*
-               * This method notifies the interface that one or more system properties
-               * have changed. The default implementation calls
-               * (C++)  report_sysprop_change() in libcutils or
-               * (Java) android.os.SystemProperties.reportSyspropChanged,
-               * which in turn calls a set of registered callbacks (eg to update trace
-               * tags).
-               */
-              oneway notifySyspropsChanged();
-
-              /*
-               * Registers a death recipient, to be called when the process hosting this
-               * interface dies.
-               *
-               * @param recipient a hidl_death_recipient callback object
-               * @param cookie a cookie that must be returned with the callback
-               * @return success whether the death recipient was registered successfully.
-               */
-              linkToDeath(death_recipient recipient, uint64_t cookie) generates (bool success);
-
-              /*
-               * Unregisters the registered death recipient. If this service was registered
-               * multiple times with the same exact death recipient, this unlinks the most
-               * recently registered one.
-               *
-               * @param recipient a previously registered hidl_death_recipient callback
-               * @return success whether the death recipient was unregistered successfully.
-               */
-              unlinkToDeath(death_recipient recipient) generates (bool success);
-
-              /*
-               * This method trigger the interface to enable/disable instrumentation based
-               * on system property hal.instrumentation.enable.
-               */
-              oneway setHALInstrumentation();
-
-              /*
-               * Get debug information on references on this interface.
-               * @return info debugging information. See comments of DebugInfo.
-               */
-              getDebugInfo() generates (DebugInfo info);
-
-              /*
-               * Emit diagnostic information to the given file.
-               *
-               * Optionally overriden.
-               *
-               * @param fd      File descriptor to dump data to.
-               *                Must only be used for the duration of this call.
-               * @param options Arguments for debugging.
-               *                Must support empty for default debug information.
-               */
-              debug(handle fd, vec<string> options);
-
-              /*
-               * Returns hashes of the source HAL files that define the interfaces of the
-               * runtime type information on the object.
-               * For example, for the following interface definition:
-               *     package android.hardware.foo@1.0;
-               *     interface IParent {};
-               *     interface IChild extends IParent {};
-               * Calling interfaceChain on an IChild object must yield the following:
-               *     [(hash of IChild.hal),
-               *      (hash of IParent.hal)
-               *      (hash of IBase.hal)].
-               *
-               * SHA-256 is used as the hashing algorithm. Each hash has 32 bytes
-               * according to SHA-256 standard.
-               *
-               * @return hashchain a vector of SHA-1 digests
-               */
-              getHashChain() generates (vec<uint8_t[32]> hashchain);
-          };
-          EOF
-          cat > yuzora-stubs/base/1.0/types.hal <<'EOF'
-          /*
-           * Copyright (C) 2016 The Android Open Source Project
-           *
-           * Licensed under the Apache License, Version 2.0 (the "License");
-           * you may not use this file except in compliance with the License.
-           * You may obtain a copy of the License at
-           *
-           *      http://www.apache.org/licenses/LICENSE-2.0
-           *
-           * Unless required by applicable law or agreed to in writing, software
-           * distributed under the License is distributed on an "AS IS" BASIS,
-           * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-           * See the License for the specific language governing permissions and
-           * limitations under the License.
-           */
-
-          package android.hidl.base@1.0;
-
-          /*
-           * The returned object for getDebugInfo.
-           * pid: pid of current process. -1 if not available.
-           * ptr: address of this object
-           * arch: 64bit or 32bit
-           */
-          struct DebugInfo {
-
-              enum Architecture : int32_t {
-                  UNKNOWN = 0,
-                  IS_64BIT,
-                  IS_32BIT,
-              };
-
-              int32_t pid;
-              uint64_t ptr;
-              Architecture arch;
-          };
-          EOF
-          test -f yuzora-stubs/base/1.0/IBase.hal \
-            || { echo "::error::hidl base .hal missing after creation: yuzora-stubs/base/1.0/IBase.hal"; exit 1; }
-          test -f yuzora-stubs/base/1.0/types.hal \
-            || { echo "::error::hidl base .hal missing after creation: yuzora-stubs/base/1.0/types.hal"; exit 1; }
-          # Run #356 fix: the frozen-interface hashes for the vendored
-          # android.hidl.base@1.0 (run #355 died: hidl-gen refuses a frozen
-          # health@2.0 depending on UNFROZEN base@1.0). hidl-gen
-          # (Coordinator::checkHash) reads <package-root>/current.txt —
-          # i.e. yuzora-stubs/current.txt for -randroid.hidl:yuzora-stubs
-          # — and freezes an interface only if its SHA-256 (of the raw
-          # .hal bytes) is listed. Hashes are the byte-exact AOSP r32
-          # platform/system/libhidl/transport/current.txt entries for
-          # base@1.0 (IBase is the b/67503915 clarification entry),
-          # verified against sha256sum of the vendored .hal files.
-          cat > yuzora-stubs/current.txt <<'EOF'
-          # Run #356 fix: frozen-interface hashes for android.hidl.base@1.0.
-          # hidl-gen (system/tools/hidl/Coordinator.cpp checkHash) reads
-          # <package-root>/current.txt — i.e. yuzora-stubs/current.txt for the
-          # -randroid.hidl:yuzora-stubs root — and treats an interface as frozen
-          # only if its SHA-256 (of the raw .hal bytes) is listed here.
-          # Hashes below are the byte-exact AOSP android-15.0.0_r32
-          # platform/system/libhidl/transport/current.txt entries for base@1.0
-          # (the IBase hash is the "# Clarification for b/67503915" entry),
-          # verified against sha256sum of the vendored yuzora-stubs/base/1.0/*.hal
-          # files (IBase.hal ec7fd79e..., types.hal 500ec34f...).
-          ec7fd79ed02dfa85bc499426adae3ebe23ef0524f3cd6957139324b83b18ca4c android.hidl.base@1.0::IBase
-          500ec34f1b0826a93c4abe45b23c4d85565d8041acaf3cf9fb23c09702967567 android.hidl.base@1.0::types
-          EOF
-          test -f yuzora-stubs/current.txt \
-            || { echo "::error::hidl base current.txt missing after creation: yuzora-stubs/current.txt"; exit 1; }
 
           # Dummy source for the android.os.hintmanager_aidl-ndk stub above and the
           # libskia_renderengine stub (runs #51/#52/#53 fix): a cc_library_static
@@ -3507,10 +3578,10 @@ jobs:
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
           echo "runs #102/#103/#104 stubs created: sdk_public_34_system_modules + sdk_module-lib_34_system_modules java_system_modules stubs."
-          # Runs #105/#106/#107 fix: verify all 19 new stubs are present
+          # Runs #105/#106/#107 fix: verify all 18 new stubs are present
           # in yuzora-stubs/Android.bp (same `name: "..."` grep form as
           # the #96/#99/#102 loops above) + the two type fixes below.
-          for stub in androidx.test.rules testng frameworks-base-testutils libstagefright_headers libstagefright_foundation_headers pyfakefs asuite_cc_client watchdog libssl libtinyxml2 libgtest_isolated libprocinfo libjsonpbverify libjsonpbparse libcrypto_static libgoogle-benchmark android.hardware.graphics.common-V6-ndk android.hardware.graphics.mapper@4.0 libhidlbase; do
+          for stub in androidx.test.rules testng frameworks-base-testutils libstagefright_headers libstagefright_foundation_headers pyfakefs asuite_cc_client watchdog libssl libtinyxml2 libgtest_isolated libprocinfo libjsonpbverify libjsonpbparse libcrypto_static libgoogle-benchmark android.hardware.graphics.common-V6-ndk android.hardware.graphics.mapper@4.0; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
           # libjsoncpp must be a plain cc_library now (runs #105/#106/#107
@@ -3554,7 +3625,7 @@ jobs:
           # step before the build ran. Scope the grep to the whole
           # defaults block (name: line to its closing brace) instead.
           sed -n '/name: "android.hardware.graphics.common-ndk_shared"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq '"android.hardware.graphics.common-V6-ndk"' || { echo "::error::common-ndk_shared defaults missing V6-ndk shared_libs"; exit 1; }
-          echo "runs #105/#106/#107 stubs created: androidx.test.rules + testng + frameworks-base-testutils java_library stubs; libstagefright_headers + libstagefright_foundation_headers cc_library_headers stubs; pyfakefs + asuite_cc_client python_library stubs + watchdog python_library_host stub (+ empty.py); libssl + libtinyxml2 + libgtest_isolated + libprocinfo + libjsonpbverify + libjsonpbparse + libhidlbase cc_library stubs; libcrypto_static + libgoogle-benchmark cc_library_static stubs; android.hardware.graphics.common-V6-ndk + android.hardware.graphics.mapper@4.0 cc_library_shared stubs; libjsoncpp changed cc_library_shared -> cc_library; android.hardware.graphics.common-ndk_shared defaults gains shared_libs V6-ndk."
+          echo "runs #105/#106/#107 stubs created: androidx.test.rules + testng + frameworks-base-testutils java_library stubs; libstagefright_headers + libstagefright_foundation_headers cc_library_headers stubs; pyfakefs + asuite_cc_client python_library stubs + watchdog python_library_host stub (+ empty.py); libssl + libtinyxml2 + libgtest_isolated + libprocinfo + libjsonpbverify + libjsonpbparse cc_library stubs; libcrypto_static + libgoogle-benchmark cc_library_static stubs; android.hardware.graphics.common-V6-ndk + android.hardware.graphics.mapper@4.0 cc_library_shared stubs; libjsoncpp changed cc_library_shared -> cc_library; android.hardware.graphics.common-ndk_shared defaults gains shared_libs V6-ndk."
           # Runs #111/#112/#113 fix: verify all 5 new stubs are present
           # in yuzora-stubs/Android.bp (same `name: "..."` grep form as
           # the #96/#99/#102/#105 loops above).
@@ -3576,13 +3647,13 @@ jobs:
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
           echo "runs #119/#120/#121 stubs created: libupdate_engine_headers + libtextclassifier_hash_headers cc_library_headers stubs; libbrotli + libgtest_isolated_main + libtextclassifier_hash_static + libavb cc_library_static stubs; liblz4 + libzstd + server_configurable_flags cc_library stubs; cxx-bridge-header genrule stub; libflags_rust rust_library stub (+ lib.rs); libz changed cc_library_shared -> cc_library."
-          # Runs #122/#123/#124 fix: verify all 9 new stubs are present
+          # Runs #122/#123/#124 fix: verify all 8 new stubs are present
           # in yuzora-stubs/Android.bp (same `name: "..."` grep form as
           # the #96/#99/#102/#105/#111/#116/#119 loops above).
-          for stub in libext4_utils libgflags libavb_host_sysdeps libchrome libhwbinder_headers libperfetto_c android.os.flags-aconfig-cc-host libziparchive liburing; do
+          for stub in libext4_utils libgflags libavb_host_sysdeps libchrome libperfetto_c android.os.flags-aconfig-cc-host libziparchive liburing; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
-          echo "runs #122/#123/#124 stubs created: libext4_utils + libgflags + libchrome + libziparchive + android.os.flags-aconfig-cc-host cc_library stubs; libavb_host_sysdeps cc_library_host_static stub; libhwbinder_headers cc_library_headers stub; libperfetto_c cc_library_shared stub; liburing cc_library_static stub; libcrypto changed cc_library_shared -> cc_library; libselinux changed cc_library_static -> cc_library."
+          echo "runs #122/#123/#124 stubs created: libext4_utils + libgflags + libchrome + libziparchive + android.os.flags-aconfig-cc-host cc_library stubs; libavb_host_sysdeps cc_library_host_static stub; libperfetto_c cc_library_shared stub; liburing cc_library_static stub; libcrypto changed cc_library_shared -> cc_library; libselinux changed cc_library_static -> cc_library."
           # Runs #125/#126/#127 fix: verify all 8 new stubs are present
           # in yuzora-stubs/Android.bp (same `name: "..."` grep form as
           # the #96/#99/#102/#105/#111/#116/#119/#122 loops above).
@@ -3611,13 +3682,13 @@ jobs:
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
           echo "runs #135/#136/#137 stubs created: flatbuffer_headers + libaudio_system_headers cc_library_headers stubs; android.permission.flags-aconfig-cc + android.companion.virtual.virtualdevice_aidl-cpp + libssl_fuzz_unsafe + libcrypto_fuzz_unsafe cc_library stubs; libhardware cc_library_shared stub. No type changes this round."
-          # Runs #138/#139/#140 fix: verify all 9 new stubs are present
+          # Runs #138/#139/#140 fix: verify all 8 new stubs are present
           # in yuzora-stubs/Android.bp (same `name: "..."` grep form as
           # the #96/#99/#102/#105/#111/#116/#119/#122/#125/#128/#131/#135 loops above).
-          for stub in android.hardware.sensors-V1-convert android.frameworks.sensorservice-V1-ndk android.hardware.sensors-V3-ndk libeigen tensorflow_headers libtflite_static libkernelconfigs android.companion.virtualdevice.flags-aconfig-cc libPlatformProperties; do
+          for stub in android.hardware.sensors-V1-convert android.frameworks.sensorservice-V1-ndk libeigen tensorflow_headers libtflite_static libkernelconfigs android.companion.virtualdevice.flags-aconfig-cc libPlatformProperties; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
-          echo "runs #138/#139/#140 stubs created: android.hardware.sensors-V1-convert + android.frameworks.sensorservice-V1-ndk + android.hardware.sensors-V3-ndk cc_library stubs; libeigen + tensorflow_headers cc_library_headers stubs; libtflite_static + libkernelconfigs cc_library_static stubs; android.companion.virtualdevice.flags-aconfig-cc + libPlatformProperties cc_library stubs. No type changes this round."
+          echo "runs #138/#139/#140 stubs created: android.hardware.sensors-V1-convert + android.frameworks.sensorservice-V1-ndk cc_library stubs; libeigen + tensorflow_headers cc_library_headers stubs; libtflite_static + libkernelconfigs cc_library_static stubs; android.companion.virtualdevice.flags-aconfig-cc + libPlatformProperties cc_library stubs. No type changes this round."
           # Runs #141/#142/#143 fix: verify all 9 new stubs are present
           # in yuzora-stubs/Android.bp (same `name: "..."` grep form as
           # the #96/#99/#102/#105/#111/#116/#119/#122/#125/#128/#131/#135/#138 loops above).
@@ -3816,15 +3887,15 @@ jobs:
             { grep -A1 'cc_library {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::stub $stub is not a plain cc_library"; exit 1; }
           done
           echo "run #186 stubs created: libprotoutil + libkeymaster4 + android.hardware.keymaster@4.0 plain cc_library stubs; system/core/trusty/keymaster pruned whole."
-          # Runs #192/#193/#194 fix: verify the 38 new stubs are
+          # Runs #192/#193/#194 fix: verify the 35 new stubs are
           # present in yuzora-stubs/Android.bp (same `name: "..."`
           # grep form as the #96/#99/#102/#105/#111/#116/#119/#122/
           # #125/#128/#131/#135/#138/#141/#147/#152/#155/#156/#165/
           # #168/#171/#174/#177/#180/#186 loops above).
-          for stub in android.hardware.tests.inheritance@1.0 binderthreadstateutilstest@1.0 libfec_rs libsquashfs_utils android.frameworks.stats@1.0 android.frameworks.stats-V2-ndk android.hardware.configstore-utils android.hardware.configstore@1.0 android.hardware.configstore@1.1 android.hardware.usb.gadget@1.0 android.hardware.usb.gadget-V1-ndk android.hardware.graphics.allocator@3.0 android.hardware.graphics.allocator@4.0 android.hardware.graphics.common@1.2 android.hardware.graphics.mapper@2.0 android.hardware.graphics.mapper@2.1 android.hardware.graphics.mapper@3.0 android.hardware.power@1.0 android.hardware.power@1.1 android.hardware.power@1.2 android.hardware.power@1.3 android.hardware.vibrator@1.0 android.hardware.vibrator@1.1 android.hardware.vibrator@1.2 android.hardware.vibrator@1.3 android.hardware.memtrack@1.0 android.hardware.memtrack-V1-ndk libhardware_legacy libgatekeeper lib_android_keymaster_keymint_utils android.hardware.gatekeeper-V1-ndk android.hardware.gatekeeper@1.0 android.security.authorization-ndk libimapper_stablec libimapper_providerutils libavb_user libscrypt_static libaidlcommonsupport; do
+          for stub in android.hardware.tests.inheritance@1.0 binderthreadstateutilstest@1.0 libfec_rs libsquashfs_utils android.frameworks.stats@1.0 android.frameworks.stats-V2-ndk android.hardware.configstore-utils android.hardware.configstore@1.0 android.hardware.configstore@1.1 android.hardware.usb.gadget@1.0 android.hardware.graphics.allocator@3.0 android.hardware.graphics.allocator@4.0 android.hardware.graphics.common@1.2 android.hardware.graphics.mapper@2.0 android.hardware.graphics.mapper@2.1 android.hardware.graphics.mapper@3.0 android.hardware.power@1.0 android.hardware.power@1.1 android.hardware.power@1.2 android.hardware.power@1.3 android.hardware.vibrator@1.0 android.hardware.vibrator@1.1 android.hardware.vibrator@1.2 android.hardware.vibrator@1.3 android.hardware.memtrack@1.0 libgatekeeper lib_android_keymaster_keymint_utils android.hardware.gatekeeper-V1-ndk android.hardware.gatekeeper@1.0 android.security.authorization-ndk libimapper_stablec libimapper_providerutils libavb_user libscrypt_static libaidlcommonsupport; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
-          # Runs #192/#193/#194 fix: the 33 plain cc_library stubs
+          # Runs #192/#193/#194 fix: the 30 plain cc_library stubs
           # must be plain cc_library (same grep -A1 form as the
           # libjsoncpp / libz / libcrypto / libselinux / libpcre2 /
           # #165 / #168 / #171 / #174 / #177 / #180 / #186 checks): a
@@ -3832,7 +3903,7 @@ jobs:
           # the static_libs consumers need, and a cc_library_static
           # stub cannot provide the shared variant the shared_libs
           # consumers need.
-          for stub in android.hardware.tests.inheritance@1.0 binderthreadstateutilstest@1.0 libfec_rs libsquashfs_utils android.frameworks.stats@1.0 android.frameworks.stats-V2-ndk android.hardware.configstore-utils android.hardware.configstore@1.0 android.hardware.configstore@1.1 android.hardware.usb.gadget@1.0 android.hardware.usb.gadget-V1-ndk android.hardware.graphics.allocator@3.0 android.hardware.graphics.allocator@4.0 android.hardware.graphics.common@1.2 android.hardware.graphics.mapper@2.0 android.hardware.graphics.mapper@2.1 android.hardware.graphics.mapper@3.0 android.hardware.power@1.0 android.hardware.power@1.1 android.hardware.power@1.2 android.hardware.power@1.3 android.hardware.vibrator@1.0 android.hardware.vibrator@1.1 android.hardware.vibrator@1.2 android.hardware.vibrator@1.3 android.hardware.memtrack@1.0 android.hardware.memtrack-V1-ndk libhardware_legacy libgatekeeper lib_android_keymaster_keymint_utils android.hardware.gatekeeper-V1-ndk android.hardware.gatekeeper@1.0 android.security.authorization-ndk; do
+          for stub in android.hardware.tests.inheritance@1.0 binderthreadstateutilstest@1.0 libfec_rs libsquashfs_utils android.frameworks.stats@1.0 android.frameworks.stats-V2-ndk android.hardware.configstore-utils android.hardware.configstore@1.0 android.hardware.configstore@1.1 android.hardware.usb.gadget@1.0 android.hardware.graphics.allocator@3.0 android.hardware.graphics.allocator@4.0 android.hardware.graphics.common@1.2 android.hardware.graphics.mapper@2.0 android.hardware.graphics.mapper@2.1 android.hardware.graphics.mapper@3.0 android.hardware.power@1.0 android.hardware.power@1.1 android.hardware.power@1.2 android.hardware.power@1.3 android.hardware.vibrator@1.0 android.hardware.vibrator@1.1 android.hardware.vibrator@1.2 android.hardware.vibrator@1.3 android.hardware.memtrack@1.0 libgatekeeper lib_android_keymaster_keymint_utils android.hardware.gatekeeper-V1-ndk android.hardware.gatekeeper@1.0 android.security.authorization-ndk; do
             { grep -A1 'cc_library {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::stub $stub is not a plain cc_library"; exit 1; }
           done
           # Runs #192/#193/#194 fix: the two headers stubs must be
@@ -3851,16 +3922,16 @@ jobs:
           for stub in libavb_user libscrypt_static libaidlcommonsupport; do
             { grep -A1 'cc_library_static {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::stub $stub is not a cc_library_static"; exit 1; }
           done
-          echo "runs #192/#193/#194 stubs created: 33 plain cc_library + libimapper_stablec + libimapper_providerutils cc_library_headers + libavb_user + libscrypt_static + libaidlcommonsupport cc_library_static stubs. No prunes this round."
-          # Runs #195/#196/#197/#198 fix: verify the 8 new stubs are
+          echo "runs #192/#193/#194 stubs created: 30 plain cc_library + libimapper_stablec + libimapper_providerutils cc_library_headers + libavb_user + libscrypt_static + libaidlcommonsupport cc_library_static stubs. No prunes this round."
+          # Runs #195/#196/#197/#198 fix: verify the 6 new stubs are
           # present in yuzora-stubs/Android.bp (same `name: "..."`
           # grep form as the #96/#99/#102/#105/#111/#116/#119/#122/
           # #125/#128/#131/#135/#138/#141/#147/#152/#155/#156/#165/
           # #168/#171/#174/#177/#180/#186/#192 loops above).
-          for stub in android.hardware.sensors@1.0-convert android.frameworks.sensorservice@1.0 android.hardware.sensors@1.0 android.hardware.dumpstate@1.0 android.hardware.dumpstate@1.1 android.hardware.dumpstate-V1-ndk android.tracing.flags_c_lib device_policy_aconfig_flags_c_lib; do
+          for stub in android.frameworks.sensorservice@1.0 android.hardware.dumpstate@1.0 android.hardware.dumpstate@1.1 android.hardware.dumpstate-V1-ndk android.tracing.flags_c_lib device_policy_aconfig_flags_c_lib; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
-          # Runs #195/#196/#197/#198 fix: the 8 plain cc_library stubs
+          # Runs #195/#196/#197/#198 fix: the 6 plain cc_library stubs
           # must be plain cc_library (same grep -A1 form as the
           # libjsoncpp / libz / libcrypto / libselinux / libpcre2 /
           # #165 / #168 / #171 / #174 / #177 / #180 / #186 / #192
@@ -3868,19 +3939,19 @@ jobs:
           # variant the static_libs consumers need, and a
           # cc_library_static stub cannot provide the shared variant
           # the shared_libs consumers need.
-          for stub in android.hardware.sensors@1.0-convert android.frameworks.sensorservice@1.0 android.hardware.sensors@1.0 android.hardware.dumpstate@1.0 android.hardware.dumpstate@1.1 android.hardware.dumpstate-V1-ndk android.tracing.flags_c_lib device_policy_aconfig_flags_c_lib; do
+          for stub in android.frameworks.sensorservice@1.0 android.hardware.dumpstate@1.0 android.hardware.dumpstate@1.1 android.hardware.dumpstate-V1-ndk android.tracing.flags_c_lib device_policy_aconfig_flags_c_lib; do
             { grep -A1 'cc_library {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::stub $stub is not a plain cc_library"; exit 1; }
           done
-          echo "runs #195/#196/#197/#198 stubs created: 8 plain cc_library stubs (8 total); 3 dirs pruned (sensorservice/tests + light/aidl/vts + trusty/keymint)."
-          # Runs #199/#200/#201/#202 fix: verify the 7 new stubs are
+          echo "runs #195/#196/#197/#198 stubs created: 6 plain cc_library stubs (6 total); 3 dirs pruned (sensorservice/tests + light/aidl/vts + trusty/keymint)."
+          # Runs #199/#200/#201/#202 fix: verify the 2 new stubs are
           # present in yuzora-stubs/Android.bp (same `name: "..."`
           # grep form as the #96/#99/#102/#105/#111/#116/#119/#122/
           # #125/#128/#131/#135/#138/#141/#147/#152/#155/#156/#165/
           # #168/#171/#174/#177/#180/#186/#192/#195 loops above).
-          for stub in libtestUtil libfmq android.hardware.sensors@2.0 android.hardware.sensors@2.1 android.hardware.common.fmq-V1-ndk android.hardware.sensors@2.X-shared-utils framework-cppstream-protos; do
+          for stub in libtestUtil framework-cppstream-protos; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
-          # Runs #199/#200/#201/#202 fix: the 5 plain cc_library stubs
+          # Runs #199/#200/#201/#202 fix: the 1 plain cc_library stub
           # must be plain cc_library (same grep -A1 form as the
           # libjsoncpp / libz / libcrypto / libselinux / libpcre2 /
           # #165 / #168 / #171 / #174 / #177 / #180 / #186 / #192 /
@@ -3888,15 +3959,8 @@ jobs:
           # static variant the static_libs consumers need, and a
           # cc_library_static stub cannot provide the shared variant
           # the shared_libs consumers need.
-          for stub in libtestUtil libfmq android.hardware.sensors@2.0 android.hardware.sensors@2.1 android.hardware.common.fmq-V1-ndk; do
+          for stub in libtestUtil; do
             { grep -A1 'cc_library {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::stub $stub is not a plain cc_library"; exit 1; }
-          done
-          # Runs #199/#200/#201/#202 fix: the headers stub must be
-          # cc_library_headers (same grep -A1 form as the #194 /
-          # #156 checks): libsensorservice consumes it via
-          # header_libs, which needs the headers variant.
-          for stub in android.hardware.sensors@2.X-shared-utils; do
-            { grep -A1 'cc_library_headers {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::stub $stub is not a cc_library_headers"; exit 1; }
           done
           # Runs #199/#200/#201/#202 fix: the protos stub must be a
           # genrule (same grep -A1 form): Soong requires a
@@ -3906,7 +3970,7 @@ jobs:
           for stub in framework-cppstream-protos; do
             { grep -A1 'genrule {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::stub $stub is not a genrule"; exit 1; }
           done
-          echo "runs #199/#200/#201/#202 stubs created: 5 plain cc_library + android.hardware.sensors@2.X-shared-utils cc_library_headers + framework-cppstream-protos genrule stubs (7 total). No prunes this round."
+          echo "runs #199/#200/#201/#202 stubs created: 1 plain cc_library + framework-cppstream-protos genrule stubs (2 total). No prunes this round."
           # Runs #203/#204/#205/#206 fix: verify the 6 new stubs are
           # present in yuzora-stubs/Android.bp (same `name: "..."`
           # grep form as the #96/#99/#102/#105/#111/#116/#119/#122/
@@ -4286,11 +4350,11 @@ jobs:
 
           echo "run #186 fix: libprotoutil + libkeymaster4 + android.hardware.keymaster@4.0 stubs created; system/core/trusty/keymaster pruned whole."
 
-          echo "runs #192/#193/#194 fix: 33 plain cc_library + 2 cc_library_headers + 3 cc_library_static stubs created (38 total). No prunes this round."
+          echo "runs #192/#193/#194 fix: 30 plain cc_library + 2 cc_library_headers + 3 cc_library_static stubs created (35 total). No prunes this round."
 
-          echo "runs #195/#196/#197/#198 fix: 8 plain cc_library stubs created (8 total); frameworks/native/services/sensorservice/tests + hardware/interfaces/light/aidl/vts + system/core/trusty/keymint pruned whole."
+          echo "runs #195/#196/#197/#198 fix: 6 plain cc_library stubs created (6 total); frameworks/native/services/sensorservice/tests + hardware/interfaces/light/aidl/vts + system/core/trusty/keymint pruned whole."
 
-          echo "runs #199/#200/#201/#202 fix: 5 plain cc_library + 1 cc_library_headers + 1 genrule stubs created (7 total). No prunes this round."
+          echo "runs #199/#200/#201/#202 fix: 1 plain cc_library + 1 genrule stubs created (2 total). No prunes this round."
 
           echo "runs #203/#204/#205/#206 fix: 5 plain cc_library + 1 rust_library stubs created (6 total). No prunes this round."
 
@@ -4665,6 +4729,15 @@ jobs:
             hardware/interfaces/health hardware/interfaces/health/aidl/Android.bp \
             hardware/interfaces/health/1.0/Android.bp hardware/interfaces/health/2.0/Android.bp \
             hardware/interfaces/health/2.1/Android.bp hardware/interfaces/health/utils/libhealthloop/Android.bp \
+            hardware/interfaces/sensors hardware/interfaces/sensors/aidl/Android.bp \
+            hardware/interfaces/sensors/1.0/Android.bp hardware/interfaces/sensors/2.0/Android.bp \
+            hardware/interfaces/sensors/2.1/Android.bp hardware/interfaces/sensors/common/Android.bp \
+            hardware/interfaces/usb hardware/interfaces/usb/aidl/Android.bp \
+            hardware/interfaces/memtrack hardware/interfaces/memtrack/aidl/Android.bp \
+            hardware/interfaces/biometrics hardware/interfaces/biometrics/fingerprint/aidl/Android.bp \
+            hardware/interfaces/biometrics/common/aidl/Android.bp hardware/interfaces/biometrics/common/util/Android.bp \
+            hardware/interfaces/common/fmq hardware/interfaces/common/fmq/aidl/Android.bp \
+            hardware/lineage/interfaces/powershare/aidl/Android.bp hardware/lineage/interfaces/touch/aidl/Android.bp \
             hardware/interfaces/compatibility_matrices \
             hardware/interfaces/compatibility_matrices/build/Android.bp \
             hardware/interfaces/common/aidl/Android.bp \
@@ -4674,18 +4747,25 @@ jobs:
             hardware/google/pixel/Android.bp \
             hardware/samsung/aidl/light/Android.bp \
             hardware/samsung/aidl/vibrator/Android.bp \
-            hardware/samsung/aidl/health/Android.bp; do
+            hardware/samsung/aidl/health/Android.bp \
+            hardware/samsung/aidl/usb/Android.bp \
+            hardware/samsung/aidl/sensors/Android.bp \
+            hardware/samsung/aidl/memtrack/Android.bp \
+            hardware/samsung/aidl/powershare/Android.bp \
+            hardware/samsung/aidl/touch/Android.bp \
+            hardware/samsung/aidl/fingerprint/Android.bp \
+            hardware/samsung/sensors/Android.bp; do
             if [ ! -e "$d" ]; then
               echo "::error::pre-build guard: kept path missing at build time: $d"
               exit 1
             fi
           done
-          if [ -n "$(find hardware/interfaces -mindepth 1 -maxdepth 1 -type d ! -name light ! -name compatibility_matrices ! -name common ! -name input ! -name vibrator ! -name health)" ]; then
-            echo "::error::pre-build guard: hardware/interfaces subdir present at build time (only light + vibrator + health + compatibility_matrices + common + input may remain)"
+          if [ -n "$(find hardware/interfaces -mindepth 1 -maxdepth 1 -type d ! -name light ! -name compatibility_matrices ! -name common ! -name input ! -name vibrator ! -name health ! -name sensors ! -name usb ! -name memtrack ! -name biometrics)" ]; then
+            echo "::error::pre-build guard: hardware/interfaces subdir present at build time (only light + vibrator + health + sensors + usb + memtrack + biometrics + compatibility_matrices + common + input may remain)"
             exit 1
           fi
-          if [ -n "$(find hardware/interfaces/common -mindepth 1 -maxdepth 1 -type d ! -name aidl)" ]; then
-            echo "::error::pre-build guard: hardware/interfaces/common subdir present at build time (only aidl may remain)"
+          if [ -n "$(find hardware/interfaces/common -mindepth 1 -maxdepth 1 -type d ! -name aidl ! -name fmq)" ]; then
+            echo "::error::pre-build guard: hardware/interfaces/common subdir present at build time (only aidl + fmq may remain)"
             exit 1
           fi
           if [ -n "$(find hardware/interfaces/input -mindepth 1 -maxdepth 1 -type d ! -name common)" ]; then
@@ -4712,16 +4792,68 @@ jobs:
             echo "::error::pre-build guard: hardware/interfaces/health/utils subdir present at build time (only libhealth2impl + libhealthloop + libhealthshim may remain)"
             exit 1
           fi
+          if [ -n "$(find hardware/interfaces/sensors -mindepth 1 -maxdepth 1 -type d ! -name aidl ! -name 1.0 ! -name 2.0 ! -name 2.1 ! -name common)" ]; then
+            echo "::error::pre-build guard: hardware/interfaces/sensors subdir present at build time (only aidl + 1.0 + 2.0 + 2.1 + common may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/sensors/aidl -mindepth 1 -maxdepth 1 -type d ! -name default)" ]; then
+            echo "::error::pre-build guard: hardware/interfaces/sensors/aidl subdir present at build time (only default may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/sensors/aidl/default -mindepth 1 -maxdepth 1 -type d ! -name multihal)" ]; then
+            echo "::error::pre-build guard: hardware/interfaces/sensors/aidl/default subdir present at build time (only multihal may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/sensors/1.0 -mindepth 1 -maxdepth 1 -type d ! -name default)" ]; then
+            echo "::error::pre-build guard: hardware/interfaces/sensors/1.0 subdir present at build time (only default may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/sensors/2.0 -mindepth 1 -maxdepth 1 -type d ! -name default)" ]; then
+            echo "::error::pre-build guard: hardware/interfaces/sensors/2.0 subdir present at build time (only default may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/sensors/2.1 -mindepth 1 -maxdepth 1 -type d ! -name default)" ]; then
+            echo "::error::pre-build guard: hardware/interfaces/sensors/2.1 subdir present at build time (only default may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/sensors/common -mindepth 1 -maxdepth 1 -type d ! -name convert ! -name default ! -name utils)" ]; then
+            echo "::error::pre-build guard: hardware/interfaces/sensors/common subdir present at build time (only convert + default + utils may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/usb -mindepth 1 -maxdepth 1 -type d ! -name aidl)" ]; then
+            echo "::error::pre-build guard: hardware/interfaces/usb subdir present at build time (only aidl may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/memtrack -mindepth 1 -maxdepth 1 -type d ! -name aidl)" ]; then
+            echo "::error::pre-build guard: hardware/interfaces/memtrack subdir present at build time (only aidl may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/biometrics -mindepth 1 -maxdepth 1 -type d ! -name fingerprint ! -name common)" ]; then
+            echo "::error::pre-build guard: hardware/interfaces/biometrics subdir present at build time (only fingerprint + common may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/biometrics/fingerprint -mindepth 1 -maxdepth 1 -type d ! -name aidl)" ]; then
+            echo "::error::pre-build guard: hardware/interfaces/biometrics/fingerprint subdir present at build time (only aidl may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/interfaces/biometrics/common -mindepth 1 -maxdepth 1 -type d ! -name aidl ! -name util)" ]; then
+            echo "::error::pre-build guard: hardware/interfaces/biometrics/common subdir present at build time (only aidl + util may remain)"
+            exit 1
+          fi
+          if [ -n "$(find hardware/lineage/interfaces -mindepth 1 -maxdepth 1 -type d ! -name powershare ! -name touch)" ]; then
+            echo "::error::pre-build guard: hardware/lineage/interfaces subdir present at build time (only powershare + touch may remain)"
+            exit 1
+          fi
           if [ -n "$(find hardware/google/interfaces hardware/google/pixel -mindepth 1 -maxdepth 1 -type d)" ]; then
             echo "::error::pre-build guard: hardware/google subdir present at build time"
             exit 1
           fi
-          if [ -n "$(find hardware/samsung -mindepth 1 -maxdepth 1 -type d ! -name aidl ! -name build-lights)" ]; then
-            echo "::error::pre-build guard: hardware/samsung subdir present at build time (only aidl + build-lights may remain)"
+          if [ -n "$(find hardware/samsung -mindepth 1 -maxdepth 1 -type d ! -name aidl ! -name build-lights ! -name sensors)" ]; then
+            echo "::error::pre-build guard: hardware/samsung subdir present at build time (only aidl + build-lights + sensors may remain)"
             exit 1
           fi
-          if [ -n "$(find hardware/samsung/aidl -mindepth 1 -maxdepth 1 -type d ! -name light ! -name vibrator ! -name health)" ]; then
-            echo "::error::pre-build guard: hardware/samsung/aidl subdir present at build time (only light + vibrator + health may remain)"
+          if [ -n "$(find hardware/samsung/aidl -mindepth 1 -maxdepth 1 -type d ! -name light ! -name vibrator ! -name health ! -name usb ! -name sensors ! -name memtrack ! -name powershare ! -name touch ! -name fingerprint)" ]; then
+            echo "::error::pre-build guard: hardware/samsung/aidl subdir present at build time (only light + vibrator + health + usb + sensors + memtrack + powershare + touch + fingerprint may remain)"
             exit 1
           fi
           if [ -n "$(find kernel/configs -type d -name vts)" ]; then
@@ -4820,17 +4952,6 @@ jobs:
             || { echo "::error::pre-build guard: stub symbol not weak at build time: yuzora-stubs/empty.c"; exit 1; }
           test -f yuzora-stubs/Empty.java \
             || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/Empty.java"; exit 1; }
-          # Run #337 fix: the hidl base .hal sources (created in the prune step)
-          # must exist at build time — hidl-gen reads them for every health target.
-          test -f yuzora-stubs/base/1.0/IBase.hal \
-            || { echo "::error::pre-build guard: hidl base .hal missing at build time: yuzora-stubs/base/1.0/IBase.hal"; exit 1; }
-          test -f yuzora-stubs/base/1.0/types.hal \
-            || { echo "::error::pre-build guard: hidl base .hal missing at build time: yuzora-stubs/base/1.0/types.hal"; exit 1; }
-          # Run #356 fix: the hidl base frozen-hash file (created in the
-          # prune step) must exist at build time — hidl-gen reads it for
-          # every frozen health target that depends on base@1.0.
-          test -f yuzora-stubs/current.txt \
-            || { echo "::error::pre-build guard: hidl base current.txt missing at build time: yuzora-stubs/current.txt"; exit 1; }
           # Run #342 fix: the vendored hwbinder headers (copied in the prune
           # step) must exist at build time — libhidl-gen compiles against them.
           for h in Binder BpHwBinder Debug HidlSupport IBinder IInterface IPCThreadState Parcel ProcessState Static; do
@@ -5215,7 +5336,7 @@ jobs:
           done
           # Runs #105/#106/#107 fix: the new stubs must be present at
           # build time (same `name: "..."` grep form as above).
-          for stub in androidx.test.rules testng frameworks-base-testutils libstagefright_headers libstagefright_foundation_headers pyfakefs asuite_cc_client watchdog libssl libtinyxml2 libgtest_isolated libprocinfo libjsonpbverify libjsonpbparse libcrypto_static libgoogle-benchmark android.hardware.graphics.common-V6-ndk android.hardware.graphics.mapper@4.0 libhidlbase; do
+          for stub in androidx.test.rules testng frameworks-base-testutils libstagefright_headers libstagefright_foundation_headers pyfakefs asuite_cc_client watchdog libssl libtinyxml2 libgtest_isolated libprocinfo libjsonpbverify libjsonpbparse libcrypto_static libgoogle-benchmark android.hardware.graphics.common-V6-ndk android.hardware.graphics.mapper@4.0; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
           done
           # Runs #111/#112/#113 fix: the new stubs must be present at
@@ -5235,7 +5356,7 @@ jobs:
           done
           # Runs #122/#123/#124 fix: the new stubs must be present at
           # build time (same `name: "..."` grep form as above).
-          for stub in libext4_utils libgflags libavb_host_sysdeps libchrome libhwbinder_headers libperfetto_c android.os.flags-aconfig-cc-host libziparchive liburing; do
+          for stub in libext4_utils libgflags libavb_host_sysdeps libchrome libperfetto_c android.os.flags-aconfig-cc-host libziparchive liburing; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
           done
           # Runs #125/#126/#127 fix: the new stubs must be present at
@@ -5260,7 +5381,7 @@ jobs:
           done
           # Runs #138/#139/#140 fix: the new stubs must be present at
           # build time (same `name: "..."` grep form as above).
-          for stub in android.hardware.sensors-V1-convert android.frameworks.sensorservice-V1-ndk android.hardware.sensors-V3-ndk libeigen tensorflow_headers libtflite_static libkernelconfigs android.companion.virtualdevice.flags-aconfig-cc libPlatformProperties; do
+          for stub in android.hardware.sensors-V1-convert android.frameworks.sensorservice-V1-ndk libeigen tensorflow_headers libtflite_static libkernelconfigs android.companion.virtualdevice.flags-aconfig-cc libPlatformProperties; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
           done
           # Runs #141/#142/#143 fix: the new stubs must be present at
@@ -5411,13 +5532,13 @@ jobs:
           done
           # Runs #192/#193/#194 fix: the new stubs must be present
           # at build time (same `name: "..."` grep form as above).
-          for stub in android.hardware.tests.inheritance@1.0 binderthreadstateutilstest@1.0 libfec_rs libsquashfs_utils android.frameworks.stats@1.0 android.frameworks.stats-V2-ndk android.hardware.configstore-utils android.hardware.configstore@1.0 android.hardware.configstore@1.1 android.hardware.usb.gadget@1.0 android.hardware.usb.gadget-V1-ndk android.hardware.graphics.allocator@3.0 android.hardware.graphics.allocator@4.0 android.hardware.graphics.common@1.2 android.hardware.graphics.mapper@2.0 android.hardware.graphics.mapper@2.1 android.hardware.graphics.mapper@3.0 android.hardware.power@1.0 android.hardware.power@1.1 android.hardware.power@1.2 android.hardware.power@1.3 android.hardware.vibrator@1.0 android.hardware.vibrator@1.1 android.hardware.vibrator@1.2 android.hardware.vibrator@1.3 android.hardware.memtrack@1.0 android.hardware.memtrack-V1-ndk libhardware_legacy libgatekeeper lib_android_keymaster_keymint_utils android.hardware.gatekeeper-V1-ndk android.hardware.gatekeeper@1.0 android.security.authorization-ndk libimapper_stablec libimapper_providerutils libavb_user libscrypt_static libaidlcommonsupport; do
+          for stub in android.hardware.tests.inheritance@1.0 binderthreadstateutilstest@1.0 libfec_rs libsquashfs_utils android.frameworks.stats@1.0 android.frameworks.stats-V2-ndk android.hardware.configstore-utils android.hardware.configstore@1.0 android.hardware.configstore@1.1 android.hardware.usb.gadget@1.0 android.hardware.graphics.allocator@3.0 android.hardware.graphics.allocator@4.0 android.hardware.graphics.common@1.2 android.hardware.graphics.mapper@2.0 android.hardware.graphics.mapper@2.1 android.hardware.graphics.mapper@3.0 android.hardware.power@1.0 android.hardware.power@1.1 android.hardware.power@1.2 android.hardware.power@1.3 android.hardware.vibrator@1.0 android.hardware.vibrator@1.1 android.hardware.vibrator@1.2 android.hardware.vibrator@1.3 android.hardware.memtrack@1.0 libgatekeeper lib_android_keymaster_keymint_utils android.hardware.gatekeeper-V1-ndk android.hardware.gatekeeper@1.0 android.security.authorization-ndk libimapper_stablec libimapper_providerutils libavb_user libscrypt_static libaidlcommonsupport; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
           done
-          # Runs #192/#193/#194 fix: the 33 plain cc_library stubs
+          # Runs #192/#193/#194 fix: the 30 plain cc_library stubs
           # must be plain cc_library at build time (same check as
           # the prune step above).
-          for stub in android.hardware.tests.inheritance@1.0 binderthreadstateutilstest@1.0 libfec_rs libsquashfs_utils android.frameworks.stats@1.0 android.frameworks.stats-V2-ndk android.hardware.configstore-utils android.hardware.configstore@1.0 android.hardware.configstore@1.1 android.hardware.usb.gadget@1.0 android.hardware.usb.gadget-V1-ndk android.hardware.graphics.allocator@3.0 android.hardware.graphics.allocator@4.0 android.hardware.graphics.common@1.2 android.hardware.graphics.mapper@2.0 android.hardware.graphics.mapper@2.1 android.hardware.graphics.mapper@3.0 android.hardware.power@1.0 android.hardware.power@1.1 android.hardware.power@1.2 android.hardware.power@1.3 android.hardware.vibrator@1.0 android.hardware.vibrator@1.1 android.hardware.vibrator@1.2 android.hardware.vibrator@1.3 android.hardware.memtrack@1.0 android.hardware.memtrack-V1-ndk libhardware_legacy libgatekeeper lib_android_keymaster_keymint_utils android.hardware.gatekeeper-V1-ndk android.hardware.gatekeeper@1.0 android.security.authorization-ndk; do
+          for stub in android.hardware.tests.inheritance@1.0 binderthreadstateutilstest@1.0 libfec_rs libsquashfs_utils android.frameworks.stats@1.0 android.frameworks.stats-V2-ndk android.hardware.configstore-utils android.hardware.configstore@1.0 android.hardware.configstore@1.1 android.hardware.usb.gadget@1.0 android.hardware.graphics.allocator@3.0 android.hardware.graphics.allocator@4.0 android.hardware.graphics.common@1.2 android.hardware.graphics.mapper@2.0 android.hardware.graphics.mapper@2.1 android.hardware.graphics.mapper@3.0 android.hardware.power@1.0 android.hardware.power@1.1 android.hardware.power@1.2 android.hardware.power@1.3 android.hardware.vibrator@1.0 android.hardware.vibrator@1.1 android.hardware.vibrator@1.2 android.hardware.vibrator@1.3 android.hardware.memtrack@1.0 libgatekeeper lib_android_keymaster_keymint_utils android.hardware.gatekeeper-V1-ndk android.hardware.gatekeeper@1.0 android.security.authorization-ndk; do
             { grep -A1 'cc_library {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::pre-build guard: stub $stub is not a plain cc_library"; exit 1; }
           done
           # Runs #192/#193/#194 fix: the two headers stubs must be
@@ -5434,31 +5555,25 @@ jobs:
           done
           # Runs #195/#196/#197/#198 fix: the new stubs must be present
           # at build time (same `name: "..."` grep form as above).
-          for stub in android.hardware.sensors@1.0-convert android.frameworks.sensorservice@1.0 android.hardware.sensors@1.0 android.hardware.dumpstate@1.0 android.hardware.dumpstate@1.1 android.hardware.dumpstate-V1-ndk android.tracing.flags_c_lib device_policy_aconfig_flags_c_lib; do
+          for stub in android.frameworks.sensorservice@1.0 android.hardware.dumpstate@1.0 android.hardware.dumpstate@1.1 android.hardware.dumpstate-V1-ndk android.tracing.flags_c_lib device_policy_aconfig_flags_c_lib; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
           done
-          # Runs #195/#196/#197/#198 fix: the 8 plain cc_library stubs
+          # Runs #195/#196/#197/#198 fix: the 6 plain cc_library stubs
           # must be plain cc_library at build time (same check as the
           # prune step above).
-          for stub in android.hardware.sensors@1.0-convert android.frameworks.sensorservice@1.0 android.hardware.sensors@1.0 android.hardware.dumpstate@1.0 android.hardware.dumpstate@1.1 android.hardware.dumpstate-V1-ndk android.tracing.flags_c_lib device_policy_aconfig_flags_c_lib; do
+          for stub in android.frameworks.sensorservice@1.0 android.hardware.dumpstate@1.0 android.hardware.dumpstate@1.1 android.hardware.dumpstate-V1-ndk android.tracing.flags_c_lib device_policy_aconfig_flags_c_lib; do
             { grep -A1 'cc_library {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::pre-build guard: stub $stub is not a plain cc_library"; exit 1; }
           done
           # Runs #199/#200/#201/#202 fix: the new stubs must be present
           # at build time (same `name: "..."` grep form as above).
-          for stub in libtestUtil libfmq android.hardware.sensors@2.0 android.hardware.sensors@2.1 android.hardware.common.fmq-V1-ndk android.hardware.sensors@2.X-shared-utils framework-cppstream-protos; do
+          for stub in libtestUtil framework-cppstream-protos; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
           done
-          # Runs #199/#200/#201/#202 fix: the 5 plain cc_library stubs
+          # Runs #199/#200/#201/#202 fix: the 1 plain cc_library stub
           # must be plain cc_library at build time (same check as the
           # prune step above).
-          for stub in libtestUtil libfmq android.hardware.sensors@2.0 android.hardware.sensors@2.1 android.hardware.common.fmq-V1-ndk; do
+          for stub in libtestUtil; do
             { grep -A1 'cc_library {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::pre-build guard: stub $stub is not a plain cc_library"; exit 1; }
-          done
-          # Runs #199/#200/#201/#202 fix: the headers stub must be
-          # cc_library_headers at build time (same check as the prune
-          # step above).
-          for stub in android.hardware.sensors@2.X-shared-utils; do
-            { grep -A1 'cc_library_headers {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::pre-build guard: stub $stub is not a cc_library_headers"; exit 1; }
           done
           # Runs #199/#200/#201/#202 fix: the protos stub must be a
           # genrule at build time (same check as the prune step above).
@@ -5834,8 +5949,10 @@ jobs:
           # (toolchain prebuilt — the one sanctioned exception to never-sync-source-
           # projects) + verify-sync list 33 -> 34. Do NOT stub header-abi-dumper: a
           # fake binary would emit invalid .sdump files. Do NOT sync system/libhidl.
+          # Run #378: system/libhidl IS now synced (manifest 33->39, sensors
+          # closure) — the sentence above is superseded; verify-sync is 39.
           export SKIP_ABI_CHECKS=true
-          m -j"$(nproc)" android.hardware.light-service.samsung android.hardware.vibrator-service.samsung android.hardware.health-service.samsung 2>&1 | tee build-lights.log
+          m -j"$(nproc)" android.hardware.light-service.samsung android.hardware.vibrator-service.samsung android.hardware.health-service.samsung android.hardware.usb-service.samsung android.hardware.sensors-service.samsung-multihal sensors.samsung android.hardware.memtrack-service.samsung-mali vendor.lineage.powershare-service.samsung vendor.lineage.touch-service.samsung android.hardware.biometrics.fingerprint-service.samsung 2>&1 | tee build-lights.log
           echo "=== disk after build ==="
           df -h
 
@@ -5923,6 +6040,137 @@ jobs:
             echo "::warning::unstripped health symbols binary not found at $HUNSTRIPPED — symbol check skipped (binary + arch checks still passed)"
           fi
           find out/target/product/yuzora_lights/system/vendor/etc -name "*health-service.samsung*" -print || true
+          # USB HAL (run #378): same checks as the lights/vibrator/health HALs.
+          UBIN="out/target/product/yuzora_lights/system/vendor/bin/hw/android.hardware.usb-service.samsung"
+          test -f "$UBIN" || { echo "::error::built usb binary missing: $UBIN"; exit 1; }
+          ls -l "$UBIN"
+          file "$UBIN"
+          readelf -h "$UBIN" | grep -qi "aarch64" \
+            || { echo "::error::built usb binary is not AArch64"; exit 1; }
+          UUNSTRIPPED="out/target/product/yuzora_lights/symbols/system/vendor/bin/hw/android.hardware.usb-service.samsung"
+          if [ -f "$UUNSTRIPPED" ]; then
+            if nm -C "$UUNSTRIPPED" 2>/dev/null | grep -q "Usb::enableUsbData"; then
+              echo "Fork code confirmed: Usb::enableUsbData present in unstripped usb binary."
+            else
+              echo "::error::Usb::enableUsbData NOT found in unstripped usb binary — the fork's usb code did not compile in"
+              exit 1
+            fi
+          else
+            echo "::warning::unstripped usb symbols binary not found at $UUNSTRIPPED — symbol check skipped (binary + arch checks still passed)"
+          fi
+          find out/target/product/yuzora_lights/system/vendor/etc -name "*usb-service.samsung*" -print || true
+          # Sensors HAL (run #378): same checks as the lights/vibrator/health HALs.
+          SBIN="out/target/product/yuzora_lights/system/vendor/bin/hw/android.hardware.sensors-service.samsung-multihal"
+          test -f "$SBIN" || { echo "::error::built sensors binary missing: $SBIN"; exit 1; }
+          ls -l "$SBIN"
+          file "$SBIN"
+          readelf -h "$SBIN" | grep -qi "aarch64" \
+            || { echo "::error::built sensors binary is not AArch64"; exit 1; }
+          SUNSTRIPPED="out/target/product/yuzora_lights/symbols/system/vendor/bin/hw/android.hardware.sensors-service.samsung-multihal"
+          if [ -f "$SUNSTRIPPED" ]; then
+            if nm -C "$SUNSTRIPPED" 2>/dev/null | grep -q "HalProxySamsung::getSensorsList"; then
+              echo "Fork code confirmed: HalProxySamsung::getSensorsList present in unstripped sensors binary."
+            else
+              echo "::error::HalProxySamsung::getSensorsList NOT found in unstripped sensors binary — the fork's sensors code did not compile in"
+              exit 1
+            fi
+          else
+            echo "::warning::unstripped sensors symbols binary not found at $SUNSTRIPPED — symbol check skipped (binary + arch checks still passed)"
+          fi
+          find out/target/product/yuzora_lights/system/vendor/etc -name "*sensors-service.samsung-multihal*" -print || true
+          # Sensors sub-HAL lib (run #378): the Samsung sub-HAL the
+          # multihal service dlopens at runtime. Its .so path varies by
+          # variant, so it is located with find (same form as the
+          # #375 minui check); skipped with a warning if absent.
+          SS_UNSTRIPPED=$(find out/soong/.intermediates/hardware/samsung/sensors -name "sensors.samsung.so" -path "*unstripped*" 2>/dev/null | head -1)
+          if [ -n "$SS_UNSTRIPPED" ]; then
+            if nm -C "$SS_UNSTRIPPED" 2>/dev/null | grep -q "Sensor::activate"; then
+              echo "Fork code confirmed: Sensor::activate present in unstripped sensors.samsung.so."
+            else
+              echo "::error::Sensor::activate NOT found in unstripped sensors.samsung.so — the Samsung sub-HAL did not compile in"
+              exit 1
+            fi
+          else
+            echo "::warning::unstripped sensors.samsung.so not found under out/soong/.intermediates/hardware/samsung/sensors — symbol check skipped"
+          fi
+          # Memtrack HAL (run #378): same checks as the lights/vibrator/health HALs.
+          MBIN="out/target/product/yuzora_lights/system/vendor/bin/hw/android.hardware.memtrack-service.samsung-mali"
+          test -f "$MBIN" || { echo "::error::built memtrack binary missing: $MBIN"; exit 1; }
+          ls -l "$MBIN"
+          file "$MBIN"
+          readelf -h "$MBIN" | grep -qi "aarch64" \
+            || { echo "::error::built memtrack binary is not AArch64"; exit 1; }
+          MUNSTRIPPED="out/target/product/yuzora_lights/symbols/system/vendor/bin/hw/android.hardware.memtrack-service.samsung-mali"
+          if [ -f "$MUNSTRIPPED" ]; then
+            if nm -C "$MUNSTRIPPED" 2>/dev/null | grep -q "Memtrack::getMemory"; then
+              echo "Fork code confirmed: Memtrack::getMemory present in unstripped memtrack binary."
+            else
+              echo "::error::Memtrack::getMemory NOT found in unstripped memtrack binary — the fork's memtrack code did not compile in"
+              exit 1
+            fi
+          else
+            echo "::warning::unstripped memtrack symbols binary not found at $MUNSTRIPPED — symbol check skipped (binary + arch checks still passed)"
+          fi
+          find out/target/product/yuzora_lights/system/vendor/etc -name "*memtrack*" -print || true
+          # Powershare HAL (run #378): same checks as the lights/vibrator/health HALs.
+          PBIN="out/target/product/yuzora_lights/system/vendor/bin/hw/vendor.lineage.powershare-service.samsung"
+          test -f "$PBIN" || { echo "::error::built powershare binary missing: $PBIN"; exit 1; }
+          ls -l "$PBIN"
+          file "$PBIN"
+          readelf -h "$PBIN" | grep -qi "aarch64" \
+            || { echo "::error::built powershare binary is not AArch64"; exit 1; }
+          PUNSTRIPPED="out/target/product/yuzora_lights/symbols/system/vendor/bin/hw/vendor.lineage.powershare-service.samsung"
+          if [ -f "$PUNSTRIPPED" ]; then
+            if nm -C "$PUNSTRIPPED" 2>/dev/null | grep -q "PowerShare::isEnabled"; then
+              echo "Fork code confirmed: PowerShare::isEnabled present in unstripped powershare binary."
+            else
+              echo "::error::PowerShare::isEnabled NOT found in unstripped powershare binary — the fork's powershare code did not compile in"
+              exit 1
+            fi
+          else
+            echo "::warning::unstripped powershare symbols binary not found at $PUNSTRIPPED — symbol check skipped (binary + arch checks still passed)"
+          fi
+          find out/target/product/yuzora_lights/system/vendor/etc -name "*powershare-service.samsung*" -print || true
+          # Touch HAL (run #378): same checks as the lights/vibrator/health HALs.
+          # Its .bp has no vintf_fragments and its dir has no .xml, so
+          # there is no VINTF fragment to find — binary + .rc only.
+          TBIN="out/target/product/yuzora_lights/system/vendor/bin/hw/vendor.lineage.touch-service.samsung"
+          test -f "$TBIN" || { echo "::error::built touch binary missing: $TBIN"; exit 1; }
+          ls -l "$TBIN"
+          file "$TBIN"
+          readelf -h "$TBIN" | grep -qi "aarch64" \
+            || { echo "::error::built touch binary is not AArch64"; exit 1; }
+          TUNSTRIPPED="out/target/product/yuzora_lights/symbols/system/vendor/bin/hw/vendor.lineage.touch-service.samsung"
+          if [ -f "$TUNSTRIPPED" ]; then
+            if nm -C "$TUNSTRIPPED" 2>/dev/null | grep -q "TouchscreenGesture::getSupportedGestures"; then
+              echo "Fork code confirmed: TouchscreenGesture::getSupportedGestures present in unstripped touch binary."
+            else
+              echo "::error::TouchscreenGesture::getSupportedGestures NOT found in unstripped touch binary — the fork's touch code did not compile in"
+              exit 1
+            fi
+          else
+            echo "::warning::unstripped touch symbols binary not found at $TUNSTRIPPED — symbol check skipped (binary + arch checks still passed)"
+          fi
+          find out/target/product/yuzora_lights/system/vendor/etc -name "*touch-service.samsung*" -print || true
+          # Fingerprint HAL (run #378): same checks as the lights/vibrator/health HALs.
+          FBIN="out/target/product/yuzora_lights/system/vendor/bin/hw/android.hardware.biometrics.fingerprint-service.samsung"
+          test -f "$FBIN" || { echo "::error::built fingerprint binary missing: $FBIN"; exit 1; }
+          ls -l "$FBIN"
+          file "$FBIN"
+          readelf -h "$FBIN" | grep -qi "aarch64" \
+            || { echo "::error::built fingerprint binary is not AArch64"; exit 1; }
+          FUNSTRIPPED="out/target/product/yuzora_lights/symbols/system/vendor/bin/hw/android.hardware.biometrics.fingerprint-service.samsung"
+          if [ -f "$FUNSTRIPPED" ]; then
+            if nm -C "$FUNSTRIPPED" 2>/dev/null | grep -q "Fingerprint::createSession"; then
+              echo "Fork code confirmed: Fingerprint::createSession present in unstripped fingerprint binary."
+            else
+              echo "::error::Fingerprint::createSession NOT found in unstripped fingerprint binary — the fork's fingerprint code did not compile in"
+              exit 1
+            fi
+          else
+            echo "::warning::unstripped fingerprint symbols binary not found at $FUNSTRIPPED — symbol check skipped (binary + arch checks still passed)"
+          fi
+          find out/target/product/yuzora_lights/system/vendor/etc -name "*fingerprint-service.samsung*" -print || true
           # Run #359 fix: proof the scudo shims are IN the built
           # libc.so - the unstripped copy keeps symbols (mirror the
           # lights/vibrator/health nm checks above; never `strings`
@@ -6036,6 +6284,30 @@ jobs:
             echo "health binary: $HBIN"
             echo "health size: $(stat -c%s "$HBIN") bytes"
             echo "health sha256: $(sha256sum "$HBIN" | cut -d' ' -f1)"
+            echo "usb module: android.hardware.usb-service.samsung"
+            echo "usb binary: $UBIN"
+            echo "usb size: $(stat -c%s "$UBIN") bytes"
+            echo "usb sha256: $(sha256sum "$UBIN" | cut -d' ' -f1)"
+            echo "sensors module: android.hardware.sensors-service.samsung-multihal"
+            echo "sensors binary: $SBIN"
+            echo "sensors size: $(stat -c%s "$SBIN") bytes"
+            echo "sensors sha256: $(sha256sum "$SBIN" | cut -d' ' -f1)"
+            echo "memtrack module: android.hardware.memtrack-service.samsung-mali"
+            echo "memtrack binary: $MBIN"
+            echo "memtrack size: $(stat -c%s "$MBIN") bytes"
+            echo "memtrack sha256: $(sha256sum "$MBIN" | cut -d' ' -f1)"
+            echo "powershare module: vendor.lineage.powershare-service.samsung"
+            echo "powershare binary: $PBIN"
+            echo "powershare size: $(stat -c%s "$PBIN") bytes"
+            echo "powershare sha256: $(sha256sum "$PBIN" | cut -d' ' -f1)"
+            echo "touch module: vendor.lineage.touch-service.samsung"
+            echo "touch binary: $TBIN"
+            echo "touch size: $(stat -c%s "$TBIN") bytes"
+            echo "touch sha256: $(sha256sum "$TBIN" | cut -d' ' -f1)"
+            echo "fingerprint module: android.hardware.biometrics.fingerprint-service.samsung"
+            echo "fingerprint binary: $FBIN"
+            echo "fingerprint size: $(stat -c%s "$FBIN") bytes"
+            echo "fingerprint sha256: $(sha256sum "$FBIN" | cut -d' ' -f1)"
           } > BUILD_INFO.txt
           cat BUILD_INFO.txt
 
@@ -6082,6 +6354,84 @@ jobs:
             lights-build/out/target/product/yuzora_lights/system/vendor/bin/hw/android.hardware.health-service.samsung
             lights-build/out/target/product/yuzora_lights/system/vendor/etc/init/android.hardware.health-service.samsung.rc
             lights-build/out/target/product/yuzora_lights/system/vendor/etc/vintf/manifest/android.hardware.health-service.samsung.xml
+            lights-build/build-lights.log
+            lights-build/BUILD_INFO.txt
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload usb HAL artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: usb-hal-m51
+          path: |
+            lights-build/out/target/product/yuzora_lights/system/vendor/bin/hw/android.hardware.usb-service.samsung
+            lights-build/out/target/product/yuzora_lights/system/vendor/etc/init/android.hardware.usb-service.samsung.rc
+            lights-build/out/target/product/yuzora_lights/system/vendor/etc/vintf/manifest/android.hardware.usb-service.samsung.xml
+            lights-build/build-lights.log
+            lights-build/BUILD_INFO.txt
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload sensors HAL artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sensors-hal-m51
+          path: |
+            lights-build/out/target/product/yuzora_lights/system/vendor/bin/hw/android.hardware.sensors-service.samsung-multihal
+            lights-build/out/target/product/yuzora_lights/system/vendor/etc/init/android.hardware.sensors-service.samsung-multihal.rc
+            lights-build/out/target/product/yuzora_lights/system/vendor/etc/vintf/manifest/android.hardware.sensors-samsung-multihal.xml
+            lights-build/out/target/product/yuzora_lights/system/vendor/lib*/sensors.samsung.so
+            lights-build/build-lights.log
+            lights-build/BUILD_INFO.txt
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload memtrack HAL artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: memtrack-hal-m51
+          path: |
+            lights-build/out/target/product/yuzora_lights/system/vendor/bin/hw/android.hardware.memtrack-service.samsung-mali
+            lights-build/out/target/product/yuzora_lights/system/vendor/etc/init/memtrack.rc
+            lights-build/out/target/product/yuzora_lights/system/vendor/etc/vintf/manifest/memtrack.xml
+            lights-build/build-lights.log
+            lights-build/BUILD_INFO.txt
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload powershare HAL artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: powershare-hal-m51
+          path: |
+            lights-build/out/target/product/yuzora_lights/system/vendor/bin/hw/vendor.lineage.powershare-service.samsung
+            lights-build/out/target/product/yuzora_lights/system/vendor/etc/init/vendor.lineage.powershare-service.samsung.rc
+            lights-build/out/target/product/yuzora_lights/system/vendor/etc/vintf/manifest/vendor.lineage.powershare-service.samsung.xml
+            lights-build/build-lights.log
+            lights-build/BUILD_INFO.txt
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload touch HAL artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: touch-hal-m51
+          path: |
+            lights-build/out/target/product/yuzora_lights/system/vendor/bin/hw/vendor.lineage.touch-service.samsung
+            lights-build/out/target/product/yuzora_lights/system/vendor/etc/init/vendor.lineage.touch-service.samsung.rc
+            lights-build/build-lights.log
+            lights-build/BUILD_INFO.txt
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload fingerprint HAL artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fingerprint-hal-m51
+          path: |
+            lights-build/out/target/product/yuzora_lights/system/vendor/bin/hw/android.hardware.biometrics.fingerprint-service.samsung
+            lights-build/out/target/product/yuzora_lights/system/vendor/etc/init/android.hardware.biometrics.fingerprint-service.samsung.rc
+            lights-build/out/target/product/yuzora_lights/system/vendor/etc/vintf/manifest/android.hardware.biometrics.fingerprint-service.samsung.xml
             lights-build/build-lights.log
             lights-build/BUILD_INFO.txt
           retention-days: 14
