@@ -4389,10 +4389,16 @@ cc_library_static {
         "//visibility:public",
     ],
 }
+// Run #359 fix: libscudo must define the 26 scudo_* /
+// __scudo_get_* symbols bionic's libc calls (USE_SCUDO) - see
+// build-lights/yuzora-stubs/yuzora_scudo_shims.c. -fno-builtin
+// so clang cannot rewrite the shim's copy/zero loops into
+// memcpy/memset calls (same as the run #358 llvmlibc stub).
 cc_library_static {
     name: "libscudo",
-    srcs: ["empty.c"],
+    srcs: ["empty.c", "yuzora_scudo_shims.c"],
     stl: "none",
+    cflags: ["-fno-builtin"],
     system_shared_libs: [],
     host_supported: true,
     apex_available: [
