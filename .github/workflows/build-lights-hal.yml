@@ -1077,6 +1077,74 @@ jobs:
           grep -Fq '"com.android.uwb"' hardware/libhardware_legacy/Android.bp && { echo "::error::prune failed — com.android.uwb still in libhardware_legacy/Android.bp"; exit 1; }
           grep -Fq '"//apex_available:platform"' hardware/libhardware_legacy/Android.bp || { echo "::error::prune failed — platform apex_available lost in libhardware_legacy/Android.bp"; exit 1; }
           grep -Fq 'name: "libpower"' hardware/libhardware_legacy/Android.bp || { echo "::error::prune failed — libpower module lost in libhardware_legacy/Android.bp"; exit 1; }
+          # Run #394 fix: create the real upstream
+          # system/hwservicemanager/hwservicemanager.xml — run #394 died
+          # at Soong bootstrap (ninja generation, 100% 114/114) on
+          # EXACTLY one genuine error, nothing else:
+          #   error: system/libhidl/vintfdata/Android.bp:39:1: module
+          #   "system_ext_manifest.xml" variant
+          #   "android_arm64_armv8-a": source path
+          #   "system/hwservicemanager/hwservicemanager.xml" does not exist
+          # The #393 fix HELD (zero libpower / com.android.uwb errors
+          # anywhere in the genuine block — the only matches are the
+          # echoed stub-presence loop lines; run #393's log had ZERO
+          # hwservicemanager mentions, so this layer was MASKED by the
+          # load-phase libpower error, same class as the #383 lesson:
+          # load-time errors mask generation-time errors). Soong's
+          # vintf_data module (build/soong/android/vintf_data.go, AOSP
+          # android-15.0.0_r32, fetched live) builds system_ext_manifest
+          # from system/libhidl/vintfdata/system_ext_manifest.default.xml
+          # (exists in the synced tree, 54 B empty framework shell) PLUS
+          # the product config's SystemExtManifestFiles(), which the AOSP
+          # base product (inherited via aosp_arm64.mk in
+          # yuzora_lights.mk) fills with
+          # system/hwservicemanager/hwservicemanager.xml. That project
+          # is NOT synced (no project in the 39-project manifest), so
+          # the file does not exist and Soong fails generation. The six
+          # vintf_data modules in system/libhidl/vintfdata/Android.bp
+          # (LineageOS lineage-22.2, fetched live:
+          # vendor_compatibility_matrix, system_manifest,
+          # product_manifest, system_ext_manifest, vendor_manifest,
+          # odm_manifest) are REAL manifest generators, not tests —
+          # do NOT prune the dir; the build targets are only the 10 HAL
+          # services, so the manifests are parsed-not-built, but their
+          # srcs must still resolve. Fix: create the file verbatim from
+          # upstream (AOSP android-15.0.0_r32, 592 B, sha256
+          # 3d1fe5e42e6679d396546b9ff61f4d4bfa35353b7bd9755591b366da486ce176;
+          # declares android.hidl.manager@1.2 + android.hidl.token@1.0,
+          # matching the synced libhidl's token@1.0-utils). LineageOS
+          # raw 404s for this file (their hwservicemanager repo does
+          # not carry it at lineage-22.2), so AOSP r32 is the source.
+          # Do NOT sync the system/hwservicemanager project (would pull
+          # the daemon + its deps), do NOT stub the vintf_data module,
+          # do NOT prune vintfdata/. Same form as the #298/#299 empty-dir
+          # creations for include_dirs source-path errors.
+          mkdir -p system/hwservicemanager
+          cat > system/hwservicemanager/hwservicemanager.xml <<'HWSM_EOF'
+          <manifest version="1.0" type="framework">
+              <hal max-level="8">
+                  <name>android.hidl.manager</name>
+                  <transport>hwbinder</transport>
+                  <version>1.2</version>
+                  <interface>
+                      <name>IServiceManager</name>
+                      <instance>default</instance>
+                  </interface>
+              </hal>
+              <hal max-level="8">
+                  <name>android.hidl.token</name>
+                  <transport>hwbinder</transport>
+                  <version>1.0</version>
+                  <interface>
+                      <name>ITokenManager</name>
+                      <instance>default</instance>
+                  </interface>
+              </hal>
+          </manifest>
+          HWSM_EOF
+          test -s system/hwservicemanager/hwservicemanager.xml || { echo "::error::prune failed — hwservicemanager.xml missing after creation"; exit 1; }
+          grep -Fq 'android.hidl.manager' system/hwservicemanager/hwservicemanager.xml || { echo "::error::prune failed — hwservicemanager.xml lost android.hidl.manager"; exit 1; }
+          grep -Fq 'android.hidl.token' system/hwservicemanager/hwservicemanager.xml || { echo "::error::prune failed — hwservicemanager.xml lost android.hidl.token"; exit 1; }
           # Run #339 fix — prune the health 2.0 + 2.1 VTS functional tests
           # (run #338 died at Soong bootstrap, 52s into the build step, on
           # exactly these five errors and nothing else — the raw-log search
@@ -3936,6 +4004,7 @@ jobs:
           echo "run #391: pruned system/libfmq/tests (fmq_test_client needs android.hardware.tests.msgq@1.0 + @1.0-impl — same modules as #387 benchmarks) + system/hardware/interfaces/wifi/keystore/1.0/default/test (WifiLegacyKeystoreIntegrationTest needs VtsHalHidlTestUtils + VtsHalHidlTargetTestBase + libkeymint_support) + system/hardware/interfaces/wifi/keystore/1.0/vts (VtsHalWifiKeystoreV1_0TargetTest needs the same three helpers); test-only dirs, libfmq + keystore 1.0/default HAL untouched."
           echo "run #392: stripped com.android.uwb + com.android.btservices from the ndk apex_available in system/hardware/interfaces/suspend/aidl/Android.bp (Soong: not valid module names); the suspend aidl itself stays — real libpower + the sensors multihal service link android.system.suspend-V1-ndk."
           echo "run #393: stripped com.android.uwb from the apex_available of real libpower in hardware/libhardware_legacy/Android.bp (Soong: not a valid module name); libpower itself stays — it links suspend-V1-ndk and libpower_test + block_suspend static-link it."
+          echo "run #394: created system/hwservicemanager/hwservicemanager.xml verbatim from upstream AOSP android-15.0.0_r32 (592 B; the system_ext_manifest.xml vintf_data module needs it as a SystemExtManifestFiles source and system/hwservicemanager is not synced); the six vintf_data modules in system/libhidl/vintfdata stay — they are real manifest generators, not tests."
           echo "runs #48/#49/#50 stubs created: power/graphics -ndk_shared + -ndk_static + -ndk_export_shared, cts_defaults, android.os.hintmanager_aidl-ndk (+ empty.c)."
           echo "runs #51/#52/#53 stubs created: skia_renderengine_deps + libskia_renderengine (+ empty.c)."
           echo "run #58 stubs created: framework-module-defaults + framework-system-server-module-defaults (empty java_defaults)."
@@ -4800,6 +4869,9 @@ jobs:
           # Run #305 fix: the external/skia/src/gpu dir (created
           # by the prune step for librenderengine's include_dirs) must exist at build time.
           test -d external/skia/src/gpu || { echo "::error::pre-build guard: stub source missing at build time: external/skia/src/gpu"; exit 1; }
+          # Run #394 fix: the system/hwservicemanager/hwservicemanager.xml file (created
+          # by the prune step for the system_ext_manifest.xml vintf_data srcs) must exist at build time.
+          test -s system/hwservicemanager/hwservicemanager.xml || { echo "::error::pre-build guard: stub source missing at build time: system/hwservicemanager/hwservicemanager.xml"; exit 1; }
           # Run #306 fix: the api-levels-annotations dir + placeholder
           # (created by the prune step for the api_versions_* droidstubs)
           # must exist at build time.
