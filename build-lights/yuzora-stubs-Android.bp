@@ -4035,8 +4035,16 @@ cc_library_static {
 }
 cc_library_static {
     name: "libarm-optimized-routines-string",
-    srcs: ["empty.c"],
+    srcs: ["empty.c", "yuzora_aor_string_shims.c"],
     stl: "none",
+    // Run #363 fix: run #362 died at the libc.so link on 20
+    // undefined hidden __mem*_aarch64 / __str*_aarch64 symbols
+    // (full union 27, all referenced by bionic's
+    // arch-arm64/dynamic_function_dispatch.cpp). The stub
+    // defines only yuzora_stub_empty; the shims are minimal
+    // self-contained byte-loop C functions (same class as the
+    // run #359 scudo shims). No includes, so no header_libs.
+    cflags: ["-fno-builtin"],
     system_shared_libs: [],
     host_supported: true,
     apex_available: [
