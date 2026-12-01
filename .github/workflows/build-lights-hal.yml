@@ -968,6 +968,22 @@ jobs:
           # the netd 1.0 HIDL interface itself STAYS. Do NOT stub
           # the helper.
           rm -rf system/hardware/interfaces/net/netd/1.0/vts
+          # Run #390 fix: prune
+          # system/libhidl/transport/allocator/1.0/vts/ +
+          # system/hardware/interfaces/net/netd/1.1/vts/ — run
+          # #390 died at Soong bootstrap on VtsHidlAllocatorV1_0TargetTest
+          # (cc_test, sole module; defaults VtsHalTargetTestDefaults)
+          # needing VtsHalHidlTestUtils, and on VtsHalNetNetdV1_1TargetTest
+          # (cc_test, sole module; defaults VtsHalNetNetdTestDefaults ->
+          # VtsHalTargetTestDefaults + static_libs libnetd_test_tun_interface)
+          # needing VtsHalHidlTestUtils + libnetd_test_tun_interface (VTS test
+          # helpers, unsynced test trees). Each vts/ dir holds ONLY functional/
+          # (verified live: LineageOS lineage-22.2 for libhidl, AOSP r32 for
+          # netd). Test-only dirs; the libhidl allocator 1.0 interface and the
+          # netd 1.1 HIDL interface themselves STAY. Do NOT stub the helpers
+          # (same as #387/#388 — same layer, same two helpers).
+          rm -rf system/libhidl/transport/allocator/1.0/vts
+          rm -rf system/hardware/interfaces/net/netd/1.1/vts
           # Run #339 fix — prune the health 2.0 + 2.1 VTS functional tests
           # (run #338 died at Soong bootstrap, 52s into the build step, on
           # exactly these five errors and nothing else — the raw-log search
@@ -1557,7 +1573,7 @@ jobs:
             echo "::error::prune failed — hardware/interfaces/health/2.1/vts present"
             exit 1
           fi
-          for v in hardware/interfaces/sensors/1.0/vts hardware/interfaces/sensors/2.0/vts hardware/interfaces/sensors/2.1/vts hardware/interfaces/sensors/aidl/vts hardware/interfaces/sensors/common/vts hardware/interfaces/usb/aidl/vts hardware/interfaces/memtrack/aidl/vts hardware/interfaces/biometrics/fingerprint/aidl/vts hardware/interfaces/security/keymint/aidl/vts hardware/interfaces/security/secureclock/aidl/vts system/libhwbinder/vts system/hardware/interfaces/net/netd/aidl/vts system/hardware/interfaces/net/netd/1.0/vts; do
+          for v in hardware/interfaces/sensors/1.0/vts hardware/interfaces/sensors/2.0/vts hardware/interfaces/sensors/2.1/vts hardware/interfaces/sensors/aidl/vts hardware/interfaces/sensors/common/vts hardware/interfaces/usb/aidl/vts hardware/interfaces/memtrack/aidl/vts hardware/interfaces/biometrics/fingerprint/aidl/vts hardware/interfaces/security/keymint/aidl/vts hardware/interfaces/security/secureclock/aidl/vts system/libhwbinder/vts system/hardware/interfaces/net/netd/aidl/vts system/hardware/interfaces/net/netd/1.0/vts system/hardware/interfaces/net/netd/1.1/vts system/libhidl/transport/allocator/1.0/vts; do
             if [ -d "$v" ]; then
               echo "::error::prune failed — $v present"
               exit 1
@@ -3815,6 +3831,7 @@ jobs:
           echo "run #387: pruned system/libfmq/benchmarks (mq_benchmark_client needs tests.msgq@1.0), system/core/usbd (usbd needs usb.gadget-V1-ndk), system/hardware/interfaces/net/netd/aidl/vts (VtsHalNetNetdV1TargetTest needs VtsHalHidlTestUtils + libnetd_test_tun_interface); all test/benchmark/unneeded dirs, kept HALs untouched."
           echo "run #388: pruned system/hardware/interfaces/net/netd/1.0/vts (VtsHalNetNetdV1_0TargetTest needs VtsHalHidlTestUtils via VtsHalTargetTestDefaults; test-only dir, netd 1.0 HIDL interface itself stays)."
           echo "run #389: android.security.legacykeystore-ndk cc_library stub created (libwifikeystorehal in synced system/hardware/interfaces/wifi/keystore/1.0/default needs it in shared_libs; the aidl_interface lives in unsynced system/security/keystore2, unstable + ndk backend, no vendor_available mirrored)."
+          echo "run #390: pruned system/libhidl/transport/allocator/1.0/vts (VtsHidlAllocatorV1_0TargetTest needs VtsHalHidlTestUtils) + system/hardware/interfaces/net/netd/1.1/vts (VtsHalNetNetdV1_1TargetTest needs VtsHalHidlTestUtils + libnetd_test_tun_interface); test-only dirs, kept HALs untouched."
           echo "runs #48/#49/#50 stubs created: power/graphics -ndk_shared + -ndk_static + -ndk_export_shared, cts_defaults, android.os.hintmanager_aidl-ndk (+ empty.c)."
           echo "runs #51/#52/#53 stubs created: skia_renderengine_deps + libskia_renderengine (+ empty.c)."
           echo "run #58 stubs created: framework-module-defaults + framework-system-server-module-defaults (empty java_defaults)."
