@@ -2008,6 +2008,41 @@ jobs:
             exit 1
           fi
           echo "runs #96/#97/#98 dropped: kernel_config_q_4.9 + kernel_config_s_4.14 from hardware/interfaces/compatibility_matrices/Android.bp; runs #99/#100/#101 dropped: kernel_config_p_4.4."
+          # Run #338 fix — drop the filterPowerSupplyEventsTest host-test
+          # module from the kept hardware/interfaces/health/utils/
+          # libhealthloop/Android.bp (run #337 died at Soong bootstrap,
+          # 26s into the build step, on exactly these two errors and
+          # nothing else — the raw-log search for "depends on undefined
+          # module" returned 2/2):
+          #   hardware/interfaces/health/utils/libhealthloop/Android.bp:71:1:
+          #   "filterPowerSupplyEventsTest" depends on undefined module
+          #   "libbpf" / "libbpf_headers".
+          # The test is a cc_test_host (host-only, nothing references it);
+          # it is the ONLY live libbpf / libbpf_headers referencer in the
+          # kept tree — libbpf is defined NOWHERE in the synced tree (see
+          # the libbpf-rs note above: the other two referencers were
+          # pruned as dirs). Do NOT stub libbpf: the test needs the real
+          # libbpf headers + library to compile, so a stub would only move
+          # the failure from Soong analysis to the test compile. The
+          # libhealthloop library itself stays (the samsung health service
+          # links it — health-default-Android.bp) and needs no libbpf: its
+          # header_libs use bpf_headers, which exists. The bpf { }
+          # filterPowerSupplyEvents.o modules + the filterPowerSupplyEvents.h
+          # genrule also stay (no libbpf dep; Soong accepts the bpf type).
+          # The manifest's "libhealthloop already pruned by the closure
+          # prune" note predates run #336: #336 kept health/utils, which
+          # resurrected this test module. Same sed range-delete form as
+          # the #75 dexpreopt + #96 kernel_config drops.
+          sed -i '/^cc_test_host {/,/^}/d' hardware/interfaces/health/utils/libhealthloop/Android.bp
+          if grep -q "filterPowerSupplyEventsTest" hardware/interfaces/health/utils/libhealthloop/Android.bp; then
+            echo "::error::prune failed — filterPowerSupplyEventsTest still present in hardware/interfaces/health/utils/libhealthloop/Android.bp"
+            exit 1
+          fi
+          if ! grep -q 'name: "libhealthloop"' hardware/interfaces/health/utils/libhealthloop/Android.bp; then
+            echo "::error::prune failed — libhealthloop library module gone from hardware/interfaces/health/utils/libhealthloop/Android.bp"
+            exit 1
+          fi
+          echo "run #338 dropped: filterPowerSupplyEventsTest from hardware/interfaces/health/utils/libhealthloop/Android.bp (libbpf/libbpf_headers undefined)."
           # Runs #75/#76/#77 fix — empty-jar SDK shims for the AppInRebootlessApex test app (see
           # the comment block at the top of this step). prebuilts/sdk is NOT synced, so sdk_version
           # "29" + the core-lambda-stubs.jar source fail Soong's existence checks at parse time.
@@ -5515,6 +5550,14 @@ jobs:
           fi
           if grep -q 'kernel_config_s_4\.14' hardware/interfaces/compatibility_matrices/Android.bp; then
             echo "::error::pre-build guard: kernel_config_s_4.14 present at build time"
+            exit 1
+          fi
+          # Run #338 fix: the dropped filterPowerSupplyEventsTest module
+          # must still be gone at build time (mirror of the prune-step
+          # drop above — same grep form as the dexpreopt / kernel_config
+          # guard checks).
+          if grep -q "filterPowerSupplyEventsTest" hardware/interfaces/health/utils/libhealthloop/Android.bp; then
+            echo "::error::pre-build guard: filterPowerSupplyEventsTest present at build time"
             exit 1
           fi
           # Runs #87/#88/#89 fix: the new SDK shims (empty jars + empty
