@@ -3501,7 +3501,7 @@ jobs:
             echo "core-module-lib-stubs-for-system-modules stub created (not defined in synced build/soong)."
           fi
 
-          for stub in libsepol libpcre2 libselinux compatibility_matrix_schema apex-lowest-min-sdk-version use_libaidlvintf_gtest_helper_static neuralnetworks_utils_defaults keymint_use_latest_hal_aidl_ndk_shared avf_build_flags_cc libvintf_static_user_defaults android.hardware.power-ndk_shared android.hardware.power-ndk_export_shared android.hardware.power-ndk_static android.hardware.graphics.common-ndk_shared android.hardware.graphics.common-ndk_static android.hardware.graphics.composer3-ndk_shared android.hardware.graphics.composer3-ndk_static android.hardware.graphics.allocator-ndk_shared cts_defaults android.os.hintmanager_aidl-ndk skia_renderengine_deps libskia_renderengine framework-module-defaults framework-system-server-module-defaults art.module.public.api.stubs art.module.public.api.stubs.module_lib art.module.intra.core.api.stubs art-module-intra-core-api-stubs-system-modules-lib art.module.api.annotations.for.system.modules core-lambda-stubs-for-system-modules libprotobuf-java-full libprotobuf-java-lite libprotobuf-java-nano bouncycastle-unbundled bouncycastle-bcpkix-unbundled conscrypt-unbundled apksig doclava jsilver commons-cli-1.2 unsupportedappusage android.test.base android.test.mock org.apache.http.legacy hwbinder.stubs android.hidl.manager-V1.0-java core-all-system-modules libwinpthread libconscrypt_openjdk_jni; do
+          for stub in libsepol libpcre2 libselinux compatibility_matrix_schema apex-lowest-min-sdk-version use_libaidlvintf_gtest_helper_static neuralnetworks_utils_defaults keymint_use_latest_hal_aidl_ndk_shared avf_build_flags_cc libvintf_static_user_defaults android.hardware.power-ndk_shared android.hardware.power-ndk_export_shared android.hardware.power-ndk_static android.hardware.graphics.common-ndk_shared android.hardware.graphics.common-ndk_static android.hardware.graphics.composer3-ndk_shared android.hardware.graphics.composer3-ndk_static android.hardware.graphics.allocator-ndk_shared cts_defaults android.os.hintmanager_aidl-ndk skia_renderengine_deps libskia_renderengine framework-module-defaults framework-system-server-module-defaults art.module.public.api.stubs art.module.public.api.stubs.module_lib art.module.intra.core.api.stubs art-module-intra-core-api-stubs-system-modules-lib art.module.api.annotations.for.system.modules core-lambda-stubs-for-system-modules libprotobuf-java-full libprotobuf-java-lite libprotobuf-java-nano bouncycastle-unbundled bouncycastle-bcpkix-unbundled conscrypt-unbundled apksig doclava jsilver commons-cli-1.2 unsupportedappusage android.test.base android.test.mock org.apache.http.legacy hwbinder.stubs core-all-system-modules libwinpthread libconscrypt_openjdk_jni; do
             grep -q "$stub" yuzora-stubs/Android.bp \
               || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
@@ -3793,27 +3793,27 @@ jobs:
           # type): header_libs consumers need a headers module.
           { grep -A1 'cc_library_headers {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "scudo_headers"' || { echo "::error::stub scudo_headers is not a cc_library_headers"; exit 1; }
           echo "runs #168/#169/#170 stubs created: libmemory_trace + gwp_asan_crash_handler cc_library_static stubs; libmemunreachable + libevent plain cc_library stubs; scudo_headers cc_library_headers stub. No prunes, no type changes this round."
-          # Runs #171/#172/#173 fix: verify the nine new stubs are present
+          # Runs #171/#172/#173 fix: verify the eight new stubs are present
           # in yuzora-stubs/Android.bp (same `name: "..."` grep form as
           # the #96/#99/#102/#105/#111/#116/#119/#122/#125/#128/#131/#135/#138/#141/#147/#152/#155/#156/#165/#168 loops above).
-          for stub in android.hidl.token@1.0-utils android.hardware.graphics.bufferqueue@1.0 android.hardware.graphics.bufferqueue@2.0 update_metadata-protos libnative_bridge_support_accessor_headers libnative_bridge_guest_state_accessor libip_checksum libteeui_hal_support libacvp_modulewrapper; do
+          for stub in android.hardware.graphics.bufferqueue@1.0 android.hardware.graphics.bufferqueue@2.0 update_metadata-protos libnative_bridge_support_accessor_headers libnative_bridge_guest_state_accessor libip_checksum libteeui_hal_support libacvp_modulewrapper; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
-          # Runs #171/#172/#173 fix: the eight plain cc_library stubs
+          # Runs #171/#172/#173 fix: the seven plain cc_library stubs
           # must be plain cc_library (same grep -A1 form as the
           # libjsoncpp / libz / libcrypto / libselinux / libpcre2 /
           # #165 / #168 checks): a cc_library_shared stub cannot
           # provide the static variant the static_libs consumers need,
           # and a cc_library_static stub cannot provide the shared
           # variant the shared_libs consumers need.
-          for stub in android.hidl.token@1.0-utils android.hardware.graphics.bufferqueue@1.0 android.hardware.graphics.bufferqueue@2.0 update_metadata-protos libnative_bridge_guest_state_accessor libip_checksum libteeui_hal_support libacvp_modulewrapper; do
+          for stub in android.hardware.graphics.bufferqueue@1.0 android.hardware.graphics.bufferqueue@2.0 update_metadata-protos libnative_bridge_guest_state_accessor libip_checksum libteeui_hal_support libacvp_modulewrapper; do
             { grep -A1 'cc_library {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::stub $stub is not a plain cc_library"; exit 1; }
           done
           # Runs #171/#172/#173 fix: the headers stub must be
           # cc_library_headers (same grep -A1 form, with the headers
           # type): header_libs consumers need a headers module.
           { grep -A1 'cc_library_headers {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "libnative_bridge_support_accessor_headers"' || { echo "::error::stub libnative_bridge_support_accessor_headers is not a cc_library_headers"; exit 1; }
-          echo "runs #171/#172/#173 stubs created: android.hidl.token@1.0-utils + android.hardware.graphics.bufferqueue@1.0 + @2.0 + update_metadata-protos + libnative_bridge_guest_state_accessor + libip_checksum + libteeui_hal_support + libacvp_modulewrapper plain cc_library stubs; libnative_bridge_support_accessor_headers cc_library_headers stub. No prunes, no type changes this round."
+          echo "runs #171/#172/#173 stubs created: android.hardware.graphics.bufferqueue@1.0 + @2.0 + update_metadata-protos + libnative_bridge_guest_state_accessor + libip_checksum + libteeui_hal_support + libacvp_modulewrapper plain cc_library stubs; libnative_bridge_support_accessor_headers cc_library_headers stub. Run #380: android.hidl.token@1.0-utils stub removed (real system/libhidl defines it now). No prunes, no type changes this round."
           # Runs #174/#175/#176 fix: verify the ten new stubs are present
           # in yuzora-stubs/Android.bp (same `name: "..."` grep form as
           # the #96/#99/#102/#105/#111/#116/#119/#122/#125/#128/#131/#135/#138/#141/#147/#152/#155/#156/#165/#168/#171 loops above).
@@ -4340,7 +4340,7 @@ jobs:
 
           echo "runs #168/#169/#170 fix: libmemory_trace + libmemunreachable + libevent + scudo_headers + gwp_asan_crash_handler stubs created. No prunes, no type changes this round."
 
-          echo "runs #171/#172/#173 fix: android.hidl.token@1.0-utils + android.hardware.graphics.bufferqueue@1.0 + @2.0 + update_metadata-protos + libnative_bridge_support_accessor_headers + libnative_bridge_guest_state_accessor + libip_checksum + libteeui_hal_support + libacvp_modulewrapper stubs created. No prunes, no type changes this round."
+          echo "runs #171/#172/#173 fix: android.hardware.graphics.bufferqueue@1.0 + @2.0 + update_metadata-protos + libnative_bridge_support_accessor_headers + libnative_bridge_guest_state_accessor + libip_checksum + libteeui_hal_support + libacvp_modulewrapper stubs created. Run #380: android.hidl.token@1.0-utils stub removed (real system/libhidl defines it now). No prunes, no type changes this round."
 
           echo "runs #174/#175/#176 fix: libfscrypt + libfec + perfetto_trace_protos + libpng + libvold_binder + libmediautils + android.frameworks.schedulerservice@1.0 + lib_microdroid_metadata_proto + libsigningutils + libverity_tree stubs created. No prunes, no type changes this round."
 
@@ -5029,7 +5029,7 @@ jobs:
           grep -Fq 'double exp(double x) {' yuzora-stubs/yuzora_aor_math_shims.c || { echo "::error::pre-build guard: AOR math shim missing at build time: exp"; exit 1; }
           sed -n '/name: "libarm-optimized-routines-math"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq 'yuzora_aor_math_shims.c' || { echo "::error::pre-build guard: stub libarm-optimized-routines-math missing shims src"; exit 1; }
           sed -n '/name: "libarm-optimized-routines-math"/,/^ *}/p' yuzora-stubs/Android.bp | grep -Fq '"-fno-builtin"' || { echo "::error::pre-build guard: stub libarm-optimized-routines-math missing -fno-builtin cflags"; exit 1; }
-          for stub in libsepol libpcre2 libselinux compatibility_matrix_schema apex-lowest-min-sdk-version use_libaidlvintf_gtest_helper_static neuralnetworks_utils_defaults keymint_use_latest_hal_aidl_ndk_shared avf_build_flags_cc libvintf_static_user_defaults android.hardware.power-ndk_shared android.hardware.power-ndk_export_shared android.hardware.power-ndk_static android.hardware.graphics.common-ndk_shared android.hardware.graphics.common-ndk_static android.hardware.graphics.composer3-ndk_shared android.hardware.graphics.composer3-ndk_static android.hardware.graphics.allocator-ndk_shared cts_defaults android.os.hintmanager_aidl-ndk skia_renderengine_deps libskia_renderengine framework-module-defaults framework-system-server-module-defaults art.module.public.api.stubs art.module.public.api.stubs.module_lib art.module.intra.core.api.stubs art-module-intra-core-api-stubs-system-modules-lib art.module.api.annotations.for.system.modules core-lambda-stubs-for-system-modules libprotobuf-java-full libprotobuf-java-lite libprotobuf-java-nano bouncycastle-unbundled bouncycastle-bcpkix-unbundled conscrypt-unbundled apksig doclava jsilver commons-cli-1.2 unsupportedappusage android.test.base android.test.mock org.apache.http.legacy hwbinder.stubs android.hidl.manager-V1.0-java core-all-system-modules libwinpthread libconscrypt_openjdk_jni; do
+          for stub in libsepol libpcre2 libselinux compatibility_matrix_schema apex-lowest-min-sdk-version use_libaidlvintf_gtest_helper_static neuralnetworks_utils_defaults keymint_use_latest_hal_aidl_ndk_shared avf_build_flags_cc libvintf_static_user_defaults android.hardware.power-ndk_shared android.hardware.power-ndk_export_shared android.hardware.power-ndk_static android.hardware.graphics.common-ndk_shared android.hardware.graphics.common-ndk_static android.hardware.graphics.composer3-ndk_shared android.hardware.graphics.composer3-ndk_static android.hardware.graphics.allocator-ndk_shared cts_defaults android.os.hintmanager_aidl-ndk skia_renderengine_deps libskia_renderengine framework-module-defaults framework-system-server-module-defaults art.module.public.api.stubs art.module.public.api.stubs.module_lib art.module.intra.core.api.stubs art-module-intra-core-api-stubs-system-modules-lib art.module.api.annotations.for.system.modules core-lambda-stubs-for-system-modules libprotobuf-java-full libprotobuf-java-lite libprotobuf-java-nano bouncycastle-unbundled bouncycastle-bcpkix-unbundled conscrypt-unbundled apksig doclava jsilver commons-cli-1.2 unsupportedappusage android.test.base android.test.mock org.apache.http.legacy hwbinder.stubs core-all-system-modules libwinpthread libconscrypt_openjdk_jni; do
             grep -q "$stub" yuzora-stubs/Android.bp \
               || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
           done
@@ -5469,13 +5469,13 @@ jobs:
           { grep -A1 'cc_library_headers {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "scudo_headers"' || { echo "::error::pre-build guard: stub scudo_headers is not a cc_library_headers"; exit 1; }
           # Runs #171/#172/#173 fix: the new stubs must be present at
           # build time (same `name: "..."` grep form as above).
-          for stub in android.hidl.token@1.0-utils android.hardware.graphics.bufferqueue@1.0 android.hardware.graphics.bufferqueue@2.0 update_metadata-protos libnative_bridge_support_accessor_headers libnative_bridge_guest_state_accessor libip_checksum libteeui_hal_support libacvp_modulewrapper; do
+          for stub in android.hardware.graphics.bufferqueue@1.0 android.hardware.graphics.bufferqueue@2.0 update_metadata-protos libnative_bridge_support_accessor_headers libnative_bridge_guest_state_accessor libip_checksum libteeui_hal_support libacvp_modulewrapper; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
           done
-          # Runs #171/#172/#173 fix: the eight plain cc_library stubs
+          # Runs #171/#172/#173 fix: the seven plain cc_library stubs
           # must be plain cc_library at build time (same check as the
           # prune step above).
-          for stub in android.hidl.token@1.0-utils android.hardware.graphics.bufferqueue@1.0 android.hardware.graphics.bufferqueue@2.0 update_metadata-protos libnative_bridge_guest_state_accessor libip_checksum libteeui_hal_support libacvp_modulewrapper; do
+          for stub in android.hardware.graphics.bufferqueue@1.0 android.hardware.graphics.bufferqueue@2.0 update_metadata-protos libnative_bridge_guest_state_accessor libip_checksum libteeui_hal_support libacvp_modulewrapper; do
             { grep -A1 'cc_library {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::pre-build guard: stub $stub is not a plain cc_library"; exit 1; }
           done
           # Runs #171/#172/#173 fix: the headers stub must be
