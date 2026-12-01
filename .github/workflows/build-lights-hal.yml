@@ -2275,6 +2275,40 @@ jobs:
           test -f "yuzora-stubs/include/minui/minui.h" \
             || { echo "::error::minui header missing after copy: yuzora-stubs/include/minui/minui.h"; exit 1; }
           echo "run #371 minui header copied: 1 header at yuzora-stubs/include/minui/."
+          # Run #372 fix: run #372 died at build-step line 7733 on the
+          # ONLY genuine error (ONE target): hardware/interfaces/health/
+          # utils/libhealthloop/HealthLoop.cpp:33:10 fatal error:
+          # 'BpfSyscallWrappers.h' file not found (libhealthloop /
+          # HealthLoop.o, 95% 1353/1424). The #371 fix HELD (no minui
+          # error; BatteryMonitor + translate-ndk + charger UI passed)
+          # — the failure moved one layer deeper. Chain:
+          # libhealthloop (header_libs: bpf_headers) -> HealthLoop.cpp
+          # includes <BpfSyscallWrappers.h> for bpf::retrieveProgram().
+          # The bpf_headers stub (#165/#166/#167, cc_library_headers)
+          # exports NO include dir. Upstream the header is NOT present
+          # in AOSP android-15.0.0_r32 (absent from platform/system/bpf,
+          # platform/external/libbpf, platform/system/bpfprogs at r32,
+          # and from LineageOS android_system_bpf lineage-22.2 /
+          # lineage-21.0) — it cannot be vendored byte-exact. The file
+          # is therefore a YuZora-written minimal header at
+          # build-lights/yuzora-stubs/include/BpfSyscallWrappers.h,
+          # under the stubs' include/ root which the bpf_headers stub
+          # now exports (#372 .bp change). It defines ONLY the one
+          # symbol HealthLoop.cpp uses: android::bpf::retrieveProgram()
+          # (all static inline: bpf() syscall wrapper + bpfFdGet() +
+          # retrieveProgram(); logic mirrors AOSP android-11
+          # BpfUtils.h). Closure: <linux/bpf.h> (bionic kernel-uapi
+          # isystem) + <linux/unistd.h> (__NR_bpf) + <sys/syscall.h> /
+          # <unistd.h> (syscall()) — all resolve. Proven locally:
+          # g++ -std=gnu++20 -Werror compiles clean under the build's
+          # flags; fully inlined at -O2, zero emitted symbols.
+          # system/bpf stays UNSYNCED (never sync it — same rule as
+          # system/libhidl + system/libfmq + system/libhwbinder).
+          # The cp -r above already copies the whole include/ dir
+          # (hwbinder/ + hidl/ + fmq/ + minui/ + BpfSyscallWrappers.h).
+          test -f "yuzora-stubs/include/BpfSyscallWrappers.h" \
+            || { echo "::error::bpf header missing after copy: yuzora-stubs/include/BpfSyscallWrappers.h"; exit 1; }
+          echo "run #372 bpf header copied: 1 header at yuzora-stubs/include/."
           # Run #344 fix: run #343 died at build-step line 1581 on the ONLY
           # genuine error: system/tools/hidl/generateInheritanceHierarchy.cpp
           # :21 fatal error: 'json/json.h' file not found (libhidl-gen host
@@ -4770,6 +4804,11 @@ jobs:
           # <minui/minui.h>.
           test -f "yuzora-stubs/include/minui/minui.h" \
             || { echo "::error::pre-build guard: minui header missing at build time: yuzora-stubs/include/minui/minui.h"; exit 1; }
+          # Run #372 fix: the vendored BPF header (copied in the prune
+          # step) must exist at build time — HealthLoop.cpp includes
+          # <BpfSyscallWrappers.h>.
+          test -f "yuzora-stubs/include/BpfSyscallWrappers.h" \
+            || { echo "::error::pre-build guard: bpf header missing at build time: yuzora-stubs/include/BpfSyscallWrappers.h"; exit 1; }
           # Run #344 fix: the vendored jsoncpp sources (copied in the prune
           # step) must exist at build time - libhidl-gen compiles + links
           # against them.
