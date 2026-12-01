@@ -2189,6 +2189,23 @@ jobs:
           cp -r .repo/manifests/build-lights/yuzora-stubs/jsoncpp yuzora-stubs/jsoncpp
           for f in include/json/json.h include/json/allocator.h include/json/assertions.h include/json/config.h include/json/forwards.h include/json/json_features.h include/json/reader.h include/json/value.h include/json/version.h include/json/writer.h src/lib_json/json_reader.cpp src/lib_json/json_value.cpp src/lib_json/json_writer.cpp src/lib_json/json_tool.h src/lib_json/json_valueiterator.inl; do test -f "yuzora-stubs/jsoncpp/$f" || { echo "::error::jsoncpp file missing after copy: yuzora-stubs/jsoncpp/$f"; exit 1; }; done
           echo "run #344 jsoncpp sources copied: 15 files at yuzora-stubs/jsoncpp/."
+          # Run #347 fix: run #346 died at build-step line 1591 on the ONLY
+          # genuine error: system/tools/hidl/hashing/Hash.cpp:28 fatal
+          # error: 'openssl/sha.h' file not found (libhidl-gen-hash host
+          # compile, 372/1413). Hash.cpp calls the SHA256() one-shot +
+          # SHA256_DIGEST_LENGTH only, and libhidl-gen-hash takes libcrypto
+          # in shared_libs - but the runs #122/#123/#124 libcrypto stub is
+          # name-only (empty.c, no include dir, no symbols). BoringSSL's
+          # real sha.h cannot be vendored (it pulls base.h + opensslconf.h
+          # + the mem/internal closure), so a minimal OpenSSL-compatible
+          # sha.h + self-contained FIPS 180-4 sha256.c provide exactly the
+          # SHA-256 API, at build-lights/yuzora-stubs/openssl/ (2 files,
+          # verified locally: 4 NIST vectors + 9 boundary lengths match
+          # sha256sum). external/boringssl stays UNSYNCED (never sync it).
+          test -d .repo/manifests/build-lights/yuzora-stubs/openssl || { echo "::error::openssl sources missing in manifest repo: build-lights/yuzora-stubs/openssl - upload the 2 files first"; exit 1; }
+          cp -r .repo/manifests/build-lights/yuzora-stubs/openssl yuzora-stubs/openssl
+          for f in include/openssl/sha.h src/sha256.c; do test -f "yuzora-stubs/openssl/$f" || { echo "::error::openssl file missing after copy: yuzora-stubs/openssl/$f"; exit 1; }; done
+          echo "run #347 openssl sources copied: 2 files at yuzora-stubs/openssl/."
           # Run #337 fix: the real android.hidl.base@1.0 HIDL interface (in
           # yuzora-stubs/Android.bp, below) needs its .hal sources next to the
           # root: hidl-gen resolves android.hidl.base@1.0::IBase via
@@ -5394,6 +5411,10 @@ jobs:
           # step) must exist at build time - libhidl-gen compiles + links
           # against them.
           for f in include/json/json.h include/json/allocator.h include/json/assertions.h include/json/config.h include/json/forwards.h include/json/json_features.h include/json/reader.h include/json/value.h include/json/version.h include/json/writer.h src/lib_json/json_reader.cpp src/lib_json/json_value.cpp src/lib_json/json_writer.cpp src/lib_json/json_tool.h src/lib_json/json_valueiterator.inl; do test -f "yuzora-stubs/jsoncpp/$f" || { echo "::error::pre-build guard: jsoncpp file missing at build time: yuzora-stubs/jsoncpp/$f"; exit 1; }; done
+          # Run #347 fix: the vendored openssl sources (copied in the prune
+          # step) must exist at build time - libhidl-gen-hash compiles +
+          # links against them (SHA256() one-shot + SHA256_DIGEST_LENGTH).
+          for f in include/openssl/sha.h src/sha256.c; do test -f "yuzora-stubs/openssl/$f" || { echo "::error::pre-build guard: openssl file missing at build time: yuzora-stubs/openssl/$f"; exit 1; }; done
           for stub in libsepol libpcre2 libselinux compatibility_matrix_schema apex-lowest-min-sdk-version use_libaidlvintf_gtest_helper_static neuralnetworks_utils_defaults keymint_use_latest_hal_aidl_ndk_shared avf_build_flags_cc libvintf_static_user_defaults android.hardware.power-ndk_shared android.hardware.power-ndk_export_shared android.hardware.power-ndk_static android.hardware.graphics.common-ndk_shared android.hardware.graphics.common-ndk_static android.hardware.graphics.composer3-ndk_shared android.hardware.graphics.composer3-ndk_static android.hardware.graphics.allocator-ndk_shared cts_defaults android.os.hintmanager_aidl-ndk skia_renderengine_deps libskia_renderengine framework-module-defaults framework-system-server-module-defaults art.module.public.api.stubs art.module.public.api.stubs.module_lib art.module.intra.core.api.stubs art-module-intra-core-api-stubs-system-modules-lib art.module.api.annotations.for.system.modules core-lambda-stubs-for-system-modules libprotobuf-java-full libprotobuf-java-lite libprotobuf-java-nano bouncycastle-unbundled bouncycastle-bcpkix-unbundled conscrypt-unbundled apksig doclava jsilver commons-cli-1.2 unsupportedappusage android.test.base android.test.mock org.apache.http.legacy hwbinder.stubs android.hidl.manager-V1.0-java core-all-system-modules libwinpthread libconscrypt_openjdk_jni; do
             grep -q "$stub" yuzora-stubs/Android.bp \
               || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
