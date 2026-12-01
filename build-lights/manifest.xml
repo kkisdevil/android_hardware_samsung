@@ -5467,6 +5467,41 @@ still 32 projects.
 
   <project path="system/tools/hidl" name="platform/system/tools/hidl" remote="aosp" revision="refs/tags/android-15.0.0_r32" clone-depth="1" />
 
+  <!-- system/tools/sysprop: the sysprop host tools (run #398 fix).
+       REQUIRED. system/tools/sysprop/Android.bp defines "sysprop_cpp"
+       (cc_binary_host), the code generator Soong's sysprop_library C++
+       backend invokes to turn a .sysprop file into the generated
+       *.sysprop.h header. The fork's fingerprint HAL
+       (hardware/samsung/aidl/fingerprint) defines sysprop_library
+       "android.hardware.biometrics.fingerprint.SamsungProps"
+       (fingerprint.sysprop) and Fingerprint.cpp + Session.cpp
+       #include <fingerprint.sysprop.h> — so the header must really be
+       generated; no stub can do it. Run #397 died at ninja (Soong 100%
+       124/124, then "Starting ninja...") on EXACTLY one genuine error:
+         FAILED: ninja: 'out/host/linux-x86/bin/sysprop_cpp', needed by
+         'out/soong/.intermediates/hardware/samsung/aidl/fingerprint/
+         libandroid.hardware.biometrics.fingerprint.SamsungProps/.../
+         gen/sysprop/include/fingerprint.sysprop.h', missing and no
+         known rule to make it
+       system/tools/sysprop was the only project that defines sysprop_cpp
+       and it was never synced (LineageOS carries it as an AOSP-remote
+       project, platform/system/tools/sysprop — no LineageOS GitHub
+       mirror, which is why the name does not resolve on github.com).
+       Third bounded exception to the never-sync rule (after the
+       prebuilts/gcc sysroot and the six #378 sensors projects): the
+       build genuinely needs the real tool, and the project is 17 files
+       + 3 small dirs at the same AOSP r32 tag / aosp remote as aidl +
+       hidl. Its deps are all in-tree: libbase + liblog (synced) and
+       libpropertyinfoserializer (system/core/property_service/ — kept,
+       never pruned; its own dep libpropertyinfoparser sits beside it).
+       NOTE: this project also defines the real java_library modules
+       "sysprop-library-stub-platform" + "-vendor", so the two stubs of
+       those names in yuzora-stubs-Android.bp are REMOVED this round —
+       keeping them would be a Soong duplicate-module error.
+       AOSP tag android-15.0.0_r32. -->
+
+  <project path="system/tools/sysprop" name="platform/system/tools/sysprop" remote="aosp" revision="refs/tags/android-15.0.0_r32" clone-depth="1" />
+
   <!-- system/tools/xsdc: the xsdc Soong plugin (run #33 fix).
        REQUIRED. system/tools/xsdc/build/Android.bp defines
        "xsdc-soong-rules" (bootstrap_go_package, pkgPath
