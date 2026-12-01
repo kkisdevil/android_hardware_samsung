@@ -2746,6 +2746,19 @@ cc_library {
 cc_library_headers {
     name: "libhwbinder_headers",
     host_supported: true,
+    // Run #342 fix: export_include_dirs ["include"] — run #341 died at
+    // build-step line 1555 (ONLY genuine error): libhidl-gen's Interface.cpp
+    // :39 fatal error: 'hwbinder/IBinder.h' file not found. The runs
+    // #122/#123/#124 stub was name-only (no include dir, no headers), which
+    // passes Soong but not the host compile. Upstream (system/libhwbinder/
+    // Android.bp, r32 ~line 67) this module is cc_library_headers with
+    // export_include_dirs ["include"], host_supported — the stub now mirrors
+    // that. The headers are byte-exact AOSP r32 files vendored in the fork
+    // at yuzora-stubs/include/hwbinder/*.h (all 10; the prune step copies
+    // them from .repo/manifests). libhidl-gen takes this module as
+    // header_libs only ("for constants") and links NO libhwbinder, so no
+    // implementation stub is needed. system/libhwbinder stays unsynced.
+    export_include_dirs: ["include"],
     visibility: [
         "//visibility:public",
     ],
