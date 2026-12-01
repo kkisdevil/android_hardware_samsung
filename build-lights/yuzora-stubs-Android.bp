@@ -4889,7 +4889,12 @@ cc_library_static {
         "//apex_available:platform",
         "com.android.runtime",
     ],
-    target: { windows: { enabled: true } },
+    // Run #353 fix: windows variant REMOVED - run #352 died on
+    // gwp_asan_crash_handler windows_x86_static depending on the
+    // windows-disabled gwp_asan_headers; upstream has no windows
+    // on this lib and no windows consumer exists (debuggerd +
+    // bionic are aarch64/linux). Enabling windows on the headers
+    // instead would fail the windows compile (posix headers).
     visibility: [
         "//visibility:public",
     ],
