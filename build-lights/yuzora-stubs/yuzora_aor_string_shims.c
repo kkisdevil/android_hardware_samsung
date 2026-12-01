@@ -1,11 +1,29 @@
-/* yuzora_aor_string_shims.c — run #363 fix.
+/* yuzora_aor_string_shims.c — run #363 fix, corrected in run #365.
  *
  * Run #362 FAILED at the libc.so link (14:06:21 IST, 9m37s, ninja
- * 1071/1422 = 75%) on 20 undefined hidden symbols (lld stops at 20;
- * the full union is 27), all __<fn>_aarch64[_mte|_simd|_mops|_nt]:
+ * 1071/1422 = 75%) on 20 undefined hidden symbols (lld stops at 20).
+ * Run #364 FAILED at the same link (14:29:55 IST, 11m58s, ninja
+ * 1075/1423 = 75%) on exactly 3 duplicate symbols:
+ *   __memcpy_aarch64_nt, __memmove_aarch64_nt, __memset_aarch64_nt
+ * each defined BOTH here AND by bionic's own
+ * arch-arm64/oryon/memcpy-nt.S:62 / memset-nt.S:52 (compiled under
+ * //bionic/libc:libc_bionic in #362 AND #364 — the oryon .S files
+ * were there all along). Correction to the #363 diagnosis: the true
+ * undefined set was 24, not 27 — the 3 _nt names were never
+ * undefined; lld hid them in #362 only because it stops at 20
+ * errors, and the parent enumerated them from the dispatch file
+ * without checking whether bionic defines them. The 4 genuinely
+ * hidden-undefined symbols in #362 were __strncmp_aarch64,
+ * __strnlen_aarch64, __strrchr_aarch64[_mte] — all fixed by #363
+ * (zero undefined-symbol lines in #364). This file therefore
+ * defines the 24 genuinely-missing symbols only (15 base + 9
+ * wrappers); the 3 _nt variants are left to bionic's oryon .S.
+ *
+ * Genuinely-undefined symbols (24), all
+ * __<fn>_aarch64[_mte|_simd|_mops]:
  *   __memchr_aarch64[_mte], __memcmp_aarch64,
- *   __memcpy_aarch64[_simd|_nt], __memmove_aarch64[_simd|_nt|_mops],
- *   __memrchr_aarch64, __memset_aarch64[_mops|_nt],
+ *   __memcpy_aarch64[_simd], __memmove_aarch64[_simd|_mops],
+ *   __memrchr_aarch64, __memset_aarch64[_mops],
  *   __stpcpy_aarch64, __strchr_aarch64[_mte],
  *   __strchrnul_aarch64[_mte], __strcmp_aarch64, __strcpy_aarch64,
  *   __strlen_aarch64[_mte], __strncmp_aarch64, __strnlen_aarch64,
@@ -41,7 +59,7 @@
  * cflags ["-fno-builtin"] so the compiler cannot rewrite the loops
  * into calls to the functions being defined.
  *
- * Proven locally: compiles clean with -fno-builtin, all 27 symbols
+ * Proven locally: compiles clean with -fno-builtin, all 24 symbols
  * defined (nm), no undefined memcpy/memset references, functional
  * test vs libc passes (incl. overlapping memmove, strchrnul miss,
  * stpcpy return). Local compiles never prove Soong include
@@ -190,9 +208,12 @@ char *__strrchr_aarch64(const char *s, int c) {
 
 /* ---- CPU-feature variants: same semantics, plain alias wrappers ----
  * The IFUNC dispatch picks _mte on MTE hardware, _simd when ASIMD is
- * present, _mops on MOPS hardware, _nt on Oryon CPUs. Each variant is
- * just the base implementation; the built libc.so never executes on
- * device, so performance variants are irrelevant here. */
+ * present, _mops on MOPS hardware. Each variant is just the base
+ * implementation; the built libc.so never executes on device, so
+ * performance variants are irrelevant here. The _nt variants
+ * (__memcpy/__memmove/__memset_aarch64_nt) are NOT defined here:
+ * bionic's own arch-arm64/oryon/memcpy-nt.S and memset-nt.S already
+ * define them (run #364 lesson — defining them here duplicates). */
 
 void *__memchr_aarch64_mte(const void *s, int c, yuzora_size_t n) {
     return __memchr_aarch64(s, c, n);
@@ -202,15 +223,7 @@ void *__memcpy_aarch64_simd(void *d, const void *s, yuzora_size_t n) {
     return __memcpy_aarch64(d, s, n);
 }
 
-void *__memcpy_aarch64_nt(void *d, const void *s, yuzora_size_t n) {
-    return __memcpy_aarch64(d, s, n);
-}
-
 void *__memmove_aarch64_simd(void *d, const void *s, yuzora_size_t n) {
-    return __memmove_aarch64(d, s, n);
-}
-
-void *__memmove_aarch64_nt(void *d, const void *s, yuzora_size_t n) {
     return __memmove_aarch64(d, s, n);
 }
 
@@ -219,10 +232,6 @@ void *__memmove_aarch64_mops(void *d, const void *s, yuzora_size_t n) {
 }
 
 void *__memset_aarch64_mops(void *d, int c, yuzora_size_t n) {
-    return __memset_aarch64(d, c, n);
-}
-
-void *__memset_aarch64_nt(void *d, int c, yuzora_size_t n) {
     return __memset_aarch64(d, c, n);
 }
 
