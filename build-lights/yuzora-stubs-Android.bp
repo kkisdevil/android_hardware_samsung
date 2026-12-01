@@ -3466,6 +3466,42 @@ cc_library {
     ],
 }
 
+// Run #389 fix: android.security.legacykeystore-ndk — the
+// NDK backend lib of aidl_interface
+// android.security.legacykeystore in
+// system/security/keystore2/aidl/Android.bp (AOSP
+// android-15.0.0_r32, verified live): unstable: true,
+// ndk backend enabled, apps_enabled false. Run #389 fails
+// at Soong bootstrap:
+// system/hardware/interfaces/wifi/keystore/1.0/default/Android.bp:5
+// (libwifikeystorehal, synced from AOSP android-15.0.0_r32)
+// depends on undefined module
+// "android.security.legacykeystore-ndk". system/security is
+// NOT synced (39-project manifest), so stub the generated
+// lib here. Empty cc_library stub (srcs empty.c, same form
+// as the libmedia_helper stub above): the requirer lists
+// it in shared_libs, so the stub MUST be a shared library
+// — a cc_library_static would fail Soong's shared_libs
+// type check (same reasoning as #385). Upstream carries NO
+// vendor_available / min_sdk_version / double_loadable, so
+// none is mirrored; libwifikeystorehal itself has no vendor
+// property (system module), so no vendor-availability check
+// applies. The aidl_interface itself is NOT stubbed: its
+// .aidl sources live in the unsynced keystore2 repo, and an
+// aidl_interface with no srcs generates nothing. The other
+// libwifikeystorehal deps resolve (keystore2_use_latest_
+// aidl_ndk_shared stubbed in #381; the rest are in the
+// synced closure) — Soong reports all undefined deps in the
+// generation phase, so this is the complete block.
+cc_library {
+    name: "android.security.legacykeystore-ndk",
+    srcs: ["empty.c"],
+    host_supported: true,
+    visibility: [
+        "//visibility:public",
+    ],
+}
+
 cc_library {
     name: "android.permission.flags-aconfig-cc",
     srcs: ["empty.c"],
