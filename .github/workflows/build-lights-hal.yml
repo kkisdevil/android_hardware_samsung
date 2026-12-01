@@ -2478,9 +2478,18 @@ jobs:
           # Dummy source for the android.os.hintmanager_aidl-ndk stub above and the
           # libskia_renderengine stub (runs #51/#52/#53 fix): a cc_library_static
           # needs at least one source file.
-          printf '/* Stub source — see the runs #48/#49/#50 comment above. */\nint yuzora_stub_empty;\n' > yuzora-stubs/empty.c
+          # Run #357 fix: the symbol MUST be weak. This one empty.c is the srcs
+          # of every empty cc_library_static stub, and libc whole-archives
+          # libscudo into libc_common_shared while ALSO linking libscudo.a
+          # directly — run #356 died at the libc.so link on ld.lld duplicate
+          # symbol: yuzora_stub_empty (strong definition in both archives).
+          # Two weak definitions merge silently (proven locally: strong +
+          # --whole-archive reproduces the failure, weak links clean).
+          printf '/* Stub source — see the runs #48/#49/#50 comment above. */\n__attribute__((weak)) int yuzora_stub_empty;\n' > yuzora-stubs/empty.c
           test -f yuzora-stubs/empty.c \
             || { echo "::error::stub source missing after creation: yuzora-stubs/empty.c"; exit 1; }
+          grep -Fq '__attribute__((weak)) int yuzora_stub_empty;' yuzora-stubs/empty.c \
+            || { echo "::error::stub source not weak after creation: yuzora-stubs/empty.c"; exit 1; }
           # Dummy source for the runs #62/#63/#64 java_library stubs
           # above: a java_library stub needs at least one source file.
           # (The cc stubs above use empty.c for the same reason.)
@@ -2745,11 +2754,16 @@ jobs:
               ],
           }
           EOF
-          printf '/* Stub source - see the runs #147/#148/#149 comment above. */\nint yuzora_stub_empty;\n' > external/llvm-libc/empty.c
+          # Run #357 fix: same weak symbol as yuzora-stubs/empty.c above —
+          # this file defines the identical strong symbol, the same latent
+          # duplicate-symbol collision if it is ever whole-archived twice
+          # into one link (the #356 libscudo/libc_common_shared failure).
+          printf '/* Stub source - see the runs #147/#148/#149 comment above. */\n__attribute__((weak)) int yuzora_stub_empty;\n' > external/llvm-libc/empty.c
           test -f external/llvm-libc/Android.bp \
             || { echo "::error::stub missing after creation: external/llvm-libc/Android.bp"; exit 1; }
           test -f external/llvm-libc/empty.c \
             || { echo "::error::stub source missing after creation: external/llvm-libc/empty.c"; exit 1; }
+          grep -Fq '__attribute__((weak)) int yuzora_stub_empty;' external/llvm-libc/empty.c || { echo "::error::stub source not weak after creation: external/llvm-libc/empty.c"; exit 1; }
           # Runs #78/#79/#80 fix: minimal valid XSD skeleton for the
           # compatibility_matrix_schema filegroup above. The .xml matrix
           # modules are never built here, so this file is never read by
@@ -5465,6 +5479,10 @@ jobs:
           fi
           test -f yuzora-stubs/empty.c \
             || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/empty.c"; exit 1; }
+          # Run #357 fix: the stub symbol must be weak at build time (see
+          # the prune-step note) — a strong symbol fails the libc.so link.
+          grep -Fq '__attribute__((weak)) int yuzora_stub_empty;' yuzora-stubs/empty.c \
+            || { echo "::error::pre-build guard: stub symbol not weak at build time: yuzora-stubs/empty.c"; exit 1; }
           test -f yuzora-stubs/Empty.java \
             || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/Empty.java"; exit 1; }
           # Run #337 fix: the hidl base .hal sources (created in the prune step)
@@ -5863,6 +5881,8 @@ jobs:
           done
           grep -Fq 'name: "llvmlibc"' external/llvm-libc/Android.bp || { echo "::error::pre-build guard: stub missing at build time: llvmlibc (external/llvm-libc)"; exit 1; }
           test -f external/llvm-libc/empty.c || { echo "::error::pre-build guard: stub source missing at build time: external/llvm-libc/empty.c"; exit 1; }
+          # Run #357 fix: same weak-symbol pin as W3, for the llvm-libc stub.
+          grep -Fq '__attribute__((weak)) int yuzora_stub_empty;' external/llvm-libc/empty.c || { echo "::error::pre-build guard: stub symbol not weak at build time: external/llvm-libc/empty.c"; exit 1; }
           # Runs #150/#151/#152 fix: the new stubs must be present at
           # build time (same `name: "..."` grep form as above).
           for stub in AdbWinApi AdbWinUsbApi; do
