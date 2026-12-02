@@ -577,7 +577,7 @@ jobs:
           # defines the android.hardware.sensors@aidl-multihal static lib
           # the fork service links (deps all in-closure: libfmq,
           # libpower, sensors-V3-ndk, @2.X-shared-utils, @1.0-convert,
-          # @2.X-multihal, libaidlcommonsupport stub). sensors/2.0 +
+          # @2.X-multihal, libaidlcommonsupport, real since run #411 (common/support kept). sensors/2.0 +
           # 2.1 multihal/ + vts/ and sensors/common/default/2.X/multihal/
           # tests/ are pruned too.
           # sensors/common keeps convert + default + utils only.
@@ -765,11 +765,13 @@ jobs:
           # comment block above) + common/fmq (run #378: common/fmq/aidl
           # defines the real android.hardware.common.fmq-V1-ndk, a
           # libhidlbase dep; common/fmq/ holds only aidl/, so it is kept
-          # whole). common/support and input/classifier +
-          # input/processor + input/common/1.0 are pruned.
+          # whole) + common/support (run #411: it defines the real
+          # libaidlcommonsupport the sensors aidl-multihal links; the
+          # stub had no headers and HalProxyAidl.cpp calls makeFromAidl).
+          # input/classifier + input/processor + input/common/1.0 are pruned.
           for d in hardware/interfaces/common/*/; do
             case "$d" in
-              hardware/interfaces/common/aidl/|hardware/interfaces/common/fmq/) ;;
+              hardware/interfaces/common/aidl/|hardware/interfaces/common/fmq/|hardware/interfaces/common/support/) ;;
               *) rm -rf "$d" ;;
             esac
           done
@@ -1605,6 +1607,7 @@ jobs:
             hardware/interfaces/keymaster hardware/interfaces/keymaster/aidl/Android.bp \
             hardware/interfaces/security hardware/interfaces/security/keymint/aidl/Android.bp hardware/interfaces/security/secureclock/aidl/Android.bp \
             hardware/interfaces/common/fmq hardware/interfaces/common/fmq/aidl/Android.bp \
+            hardware/interfaces/common/support hardware/interfaces/common/support/Android.bp \
             hardware/lineage/interfaces/powershare/aidl/Android.bp hardware/lineage/interfaces/touch/aidl/Android.bp \
             hardware/interfaces/compatibility_matrices \
             hardware/interfaces/compatibility_matrices/build/Android.bp \
@@ -1634,8 +1637,8 @@ jobs:
             echo "::error::prune failed — hardware/interfaces leftovers:$LEFTOVER"
             exit 1
           fi
-          if [ -n "$(find hardware/interfaces/common -mindepth 1 -maxdepth 1 -type d ! -name aidl ! -name fmq)" ]; then
-            echo "::error::prune failed — hardware/interfaces/common leftovers (only aidl + fmq may remain)"
+          if [ -n "$(find hardware/interfaces/common -mindepth 1 -maxdepth 1 -type d ! -name aidl ! -name fmq ! -name support)" ]; then
+            echo "::error::prune failed — hardware/interfaces/common leftovers (only aidl + fmq + support may remain)"
             exit 1
           fi
           if [ -n "$(find hardware/interfaces/input -mindepth 1 -maxdepth 1 -type d ! -name common)" ]; then
@@ -3798,12 +3801,12 @@ jobs:
             { grep -A1 'cc_library {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::stub $stub is not a plain cc_library"; exit 1; }
           done
           echo "run #186 stubs created: libprotoutil + libkeymaster4 + android.hardware.keymaster@4.0 plain cc_library stubs; system/core/trusty/keymaster pruned whole."
-          # Runs #192/#193/#194 fix: verify the 35 new stubs are
+          # Runs #192/#193/#194 fix: verify the 34 new stubs are
           # present in yuzora-stubs/Android.bp (same `name: "..."`
           # grep form as the #96/#99/#102/#105/#111/#116/#119/#122/
           # #125/#128/#131/#135/#138/#141/#147/#152/#155/#156/#165/
           # #168/#171/#174/#177/#180/#186 loops above).
-          for stub in android.hardware.tests.inheritance@1.0 binderthreadstateutilstest@1.0 libfec_rs libsquashfs_utils android.frameworks.stats@1.0 android.frameworks.stats-V2-ndk android.hardware.configstore-utils android.hardware.configstore@1.0 android.hardware.configstore@1.1 android.hardware.usb.gadget@1.0 android.hardware.graphics.allocator@3.0 android.hardware.graphics.allocator@4.0 android.hardware.graphics.common@1.2 android.hardware.graphics.mapper@2.0 android.hardware.graphics.mapper@2.1 android.hardware.graphics.mapper@3.0 android.hardware.power@1.0 android.hardware.power@1.1 android.hardware.power@1.2 android.hardware.power@1.3 android.hardware.vibrator@1.0 android.hardware.vibrator@1.1 android.hardware.vibrator@1.2 android.hardware.vibrator@1.3 android.hardware.memtrack@1.0 libgatekeeper lib_android_keymaster_keymint_utils android.hardware.gatekeeper-V1-ndk android.hardware.gatekeeper@1.0 android.security.authorization-ndk libimapper_stablec libimapper_providerutils libavb_user libscrypt_static libaidlcommonsupport; do
+          for stub in android.hardware.tests.inheritance@1.0 binderthreadstateutilstest@1.0 libfec_rs libsquashfs_utils android.frameworks.stats@1.0 android.frameworks.stats-V2-ndk android.hardware.configstore-utils android.hardware.configstore@1.0 android.hardware.configstore@1.1 android.hardware.usb.gadget@1.0 android.hardware.graphics.allocator@3.0 android.hardware.graphics.allocator@4.0 android.hardware.graphics.common@1.2 android.hardware.graphics.mapper@2.0 android.hardware.graphics.mapper@2.1 android.hardware.graphics.mapper@3.0 android.hardware.power@1.0 android.hardware.power@1.1 android.hardware.power@1.2 android.hardware.power@1.3 android.hardware.vibrator@1.0 android.hardware.vibrator@1.1 android.hardware.vibrator@1.2 android.hardware.vibrator@1.3 android.hardware.memtrack@1.0 libgatekeeper lib_android_keymaster_keymint_utils android.hardware.gatekeeper-V1-ndk android.hardware.gatekeeper@1.0 android.security.authorization-ndk libimapper_stablec libimapper_providerutils libavb_user libscrypt_static; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
           # Runs #192/#193/#194 fix: the 30 plain cc_library stubs
@@ -3825,15 +3828,15 @@ jobs:
           for stub in libimapper_stablec libimapper_providerutils; do
             { grep -A1 'cc_library_headers {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::stub $stub is not a cc_library_headers"; exit 1; }
           done
-          # Runs #192/#193/#194 fix: the three static stubs must be
+          # Runs #192/#193/#194 fix: the two static stubs must be
           # cc_library_static (same grep -A1 form as the #153 /
           # #168 checks): a plain cc_library stub would also satisfy
           # a static_libs consumer, but the static form mirrors the
           # upstream type (all three are cc_library_static upstream).
-          for stub in libavb_user libscrypt_static libaidlcommonsupport; do
+          for stub in libavb_user libscrypt_static; do
             { grep -A1 'cc_library_static {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::stub $stub is not a cc_library_static"; exit 1; }
           done
-          echo "runs #192/#193/#194 stubs created: 30 plain cc_library + libimapper_stablec + libimapper_providerutils cc_library_headers + libavb_user + libscrypt_static + libaidlcommonsupport cc_library_static stubs. No prunes this round."
+          echo "runs #192/#193/#194 stubs created: 30 plain cc_library + libimapper_stablec + libimapper_providerutils cc_library_headers + libavb_user + libscrypt_static cc_library_static stubs. No prunes this round."
           # Runs #195/#196/#197/#198 fix: verify the 6 new stubs are
           # present in yuzora-stubs/Android.bp (same `name: "..."`
           # grep form as the #96/#99/#102/#105/#111/#116/#119/#122/
@@ -4659,6 +4662,7 @@ jobs:
             hardware/interfaces/keymaster hardware/interfaces/keymaster/aidl/Android.bp \
             hardware/interfaces/security hardware/interfaces/security/keymint/aidl/Android.bp hardware/interfaces/security/secureclock/aidl/Android.bp \
             hardware/interfaces/common/fmq hardware/interfaces/common/fmq/aidl/Android.bp \
+            hardware/interfaces/common/support hardware/interfaces/common/support/Android.bp \
             hardware/lineage/interfaces/powershare/aidl/Android.bp hardware/lineage/interfaces/touch/aidl/Android.bp \
             hardware/interfaces/compatibility_matrices \
             hardware/interfaces/compatibility_matrices/build/Android.bp \
@@ -4686,8 +4690,8 @@ jobs:
             echo "::error::pre-build guard: hardware/interfaces subdir present at build time (only light + vibrator + health + sensors + usb + memtrack + keymaster + security + biometrics + compatibility_matrices + common + input may remain)"
             exit 1
           fi
-          if [ -n "$(find hardware/interfaces/common -mindepth 1 -maxdepth 1 -type d ! -name aidl ! -name fmq)" ]; then
-            echo "::error::pre-build guard: hardware/interfaces/common subdir present at build time (only aidl + fmq may remain)"
+          if [ -n "$(find hardware/interfaces/common -mindepth 1 -maxdepth 1 -type d ! -name aidl ! -name fmq ! -name support)" ]; then
+            echo "::error::pre-build guard: hardware/interfaces/common subdir present at build time (only aidl + fmq + support may remain)"
             exit 1
           fi
           if [ -n "$(find hardware/interfaces/input -mindepth 1 -maxdepth 1 -type d ! -name common)" ]; then
@@ -5488,7 +5492,7 @@ jobs:
           done
           # Runs #192/#193/#194 fix: the new stubs must be present
           # at build time (same `name: "..."` grep form as above).
-          for stub in android.hardware.tests.inheritance@1.0 binderthreadstateutilstest@1.0 libfec_rs libsquashfs_utils android.frameworks.stats@1.0 android.frameworks.stats-V2-ndk android.hardware.configstore-utils android.hardware.configstore@1.0 android.hardware.configstore@1.1 android.hardware.usb.gadget@1.0 android.hardware.graphics.allocator@3.0 android.hardware.graphics.allocator@4.0 android.hardware.graphics.common@1.2 android.hardware.graphics.mapper@2.0 android.hardware.graphics.mapper@2.1 android.hardware.graphics.mapper@3.0 android.hardware.power@1.0 android.hardware.power@1.1 android.hardware.power@1.2 android.hardware.power@1.3 android.hardware.vibrator@1.0 android.hardware.vibrator@1.1 android.hardware.vibrator@1.2 android.hardware.vibrator@1.3 android.hardware.memtrack@1.0 libgatekeeper lib_android_keymaster_keymint_utils android.hardware.gatekeeper-V1-ndk android.hardware.gatekeeper@1.0 android.security.authorization-ndk libimapper_stablec libimapper_providerutils libavb_user libscrypt_static libaidlcommonsupport; do
+          for stub in android.hardware.tests.inheritance@1.0 binderthreadstateutilstest@1.0 libfec_rs libsquashfs_utils android.frameworks.stats@1.0 android.frameworks.stats-V2-ndk android.hardware.configstore-utils android.hardware.configstore@1.0 android.hardware.configstore@1.1 android.hardware.usb.gadget@1.0 android.hardware.graphics.allocator@3.0 android.hardware.graphics.allocator@4.0 android.hardware.graphics.common@1.2 android.hardware.graphics.mapper@2.0 android.hardware.graphics.mapper@2.1 android.hardware.graphics.mapper@3.0 android.hardware.power@1.0 android.hardware.power@1.1 android.hardware.power@1.2 android.hardware.power@1.3 android.hardware.vibrator@1.0 android.hardware.vibrator@1.1 android.hardware.vibrator@1.2 android.hardware.vibrator@1.3 android.hardware.memtrack@1.0 libgatekeeper lib_android_keymaster_keymint_utils android.hardware.gatekeeper-V1-ndk android.hardware.gatekeeper@1.0 android.security.authorization-ndk libimapper_stablec libimapper_providerutils libavb_user libscrypt_static; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
           done
           # Runs #192/#193/#194 fix: the 30 plain cc_library stubs
@@ -5503,10 +5507,10 @@ jobs:
           for stub in libimapper_stablec libimapper_providerutils; do
             { grep -A1 'cc_library_headers {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::pre-build guard: stub $stub is not a cc_library_headers"; exit 1; }
           done
-          # Runs #192/#193/#194 fix: the three static stubs must be
+          # Runs #192/#193/#194 fix: the two static stubs must be
           # cc_library_static at build time (same check as the prune
           # step above).
-          for stub in libavb_user libscrypt_static libaidlcommonsupport; do
+          for stub in libavb_user libscrypt_static; do
             { grep -A1 'cc_library_static {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::pre-build guard: stub $stub is not a cc_library_static"; exit 1; }
           done
           # Runs #195/#196/#197/#198 fix: the new stubs must be present
