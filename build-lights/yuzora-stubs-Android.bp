@@ -9,9 +9,12 @@
 // sensors@2.X-shared-utils, common.fmq-V1-ndk, libhidlbase, libfmq,
 // libhardware_legacy, libhwbinder_headers — plus the #337 real
 // android.hidl.base@1.0 hidl_interface + hidl_package_root (the real
-// system/libhidl provides them). libaidlcommonsupport's stub STAYS: no
-// definition exists anywhere in the synced closure (verified by grep
-// over all of system/ + frameworks/ in lights-local).
+// system/libhidl provides them). Run #411: libaidlcommonsupport's stub
+// is REMOVED — the real module is defined in
+// hardware/interfaces/common/support/Android.bp (LineageOS
+// android_hardware_interfaces, already synced); the prune step now
+// keeps common/support, so the multihal links the real static lib
+// (HalProxyAidl.cpp calls makeFromAidl; the stub had no headers).
 // Verbatim replica of the "apex-lowest-min-sdk-version"
 // definition from packages/modules/common/sdk/Android.bp
 // (LineageOS android_packages_modules_common, lineage-22.2,
@@ -5410,8 +5413,9 @@ cc_library {
 // libimapper_providerutils — upstream cc_library_headers,
 // referenced by libui via header_libs; a plain cc_library stub
 // would be the wrong shape for a header_libs consumer).
-// 3 cc_library_static (libavb_user, libscrypt_static,
-// libaidlcommonsupport — all upstream cc_library_static).
+// 2 cc_library_static (libavb_user, libscrypt_static —
+// both upstream cc_library_static; libaidlcommonsupport's stub was
+// removed in run #411, the real module is kept).
 // No sdk_version on any new stub: no consumer sets sdk_version
 // (only min_sdk_version hits, which never demand the sdk variant).
 cc_library {
@@ -5709,15 +5713,6 @@ cc_library_static {
 }
 cc_library_static {
     name: "libscrypt_static",
-    srcs: ["empty.c"],
-    host_supported: true,
-    target: { windows: { enabled: true } },
-    visibility: [
-        "//visibility:public",
-    ],
-}
-cc_library_static {
-    name: "libaidlcommonsupport",
     srcs: ["empty.c"],
     host_supported: true,
     target: { windows: { enabled: true } },
