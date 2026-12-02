@@ -1117,6 +1117,38 @@ jobs:
           grep -Fq '"com.android.uwb"' hardware/libhardware_legacy/Android.bp && { echo "::error::prune failed — com.android.uwb still in libhardware_legacy/Android.bp"; exit 1; }
           grep -Fq '"//apex_available:platform"' hardware/libhardware_legacy/Android.bp || { echo "::error::prune failed — platform apex_available lost in libhardware_legacy/Android.bp"; exit 1; }
           grep -Fq 'name: "libpower"' hardware/libhardware_legacy/Android.bp || { echo "::error::prune failed — libpower module lost in libhardware_legacy/Android.bp"; exit 1; }
+          # Run #404 fix: drop suspend_service_flags_c_lib from
+          # system_suspend_defaults in the synced
+          # system/hardware/interfaces/suspend/1.0/default/Android.bp —
+          # run #404 died at ninja (66%, 1601/2424) on EXACTLY one
+          # genuine error, nothing else:
+          #   FAILED: .../suspend_service_flags_c_lib/.../suspend_service_flags.o
+          #   .../gen/suspend_service_flags.cc:11:10: fatal error:
+          #   'server_configurable_flags/get_flags.h' file not found
+          # The generated suspend_service_flags.cc (cc_aconfig_library
+          # from flags.aconfig, package suspend_service.flags) includes
+          # the server-configurable-flags header, which only the REAL
+          # system/server_configurable_flags project provides — it is
+          # NOT synced, and the yuzora-stubs server_configurable_flags
+          # stub is a bare cc_library with no headers (it built fine;
+          # the failure is the missing header, not the lib). The flags
+          # lib is a static_lib of system_suspend_defaults, which real
+          # libpower inherits via libpower_defaults — that is the ONLY
+          # reason it is in this build's graph (the suspend service
+          # binary android.system.suspend-service is NOT a build target;
+          # the 10 HAL targets are). The single flag in flags.aconfig
+          # (fast_kernel_wakelock_reporting, wear_frameworks) is a
+          # suspend-SERVICE flag, consumed only by SystemSuspend.cpp;
+          # power.cpp's only suspend use is ISystemSuspend::fromBinder
+          # via android.system.suspend-V1-ndk (the AIDL lib, which
+          # stays). So drop just the one static_libs line (sed deletes
+          # the line containing the quoted name; it sits on its own
+          # line). Same form as the #392/#393 seds on synced .bp files.
+          # Do NOT sync system/server_configurable_flags and do NOT
+          # vendor the header into the stub.
+          sed -i '/"suspend_service_flags_c_lib",/d' system/hardware/interfaces/suspend/1.0/default/Android.bp
+          grep -Fq '"suspend_service_flags_c_lib"' system/hardware/interfaces/suspend/1.0/default/Android.bp && { echo "::error::prune failed — suspend_service_flags_c_lib still in suspend/1.0/default/Android.bp"; exit 1; }
+          grep -Fq 'name: "system_suspend_defaults"' system/hardware/interfaces/suspend/1.0/default/Android.bp || { echo "::error::prune failed — system_suspend_defaults lost in suspend/1.0/default/Android.bp"; exit 1; }
           # Run #394 fix: create the real upstream
           # system/hwservicemanager/hwservicemanager.xml — run #394 died
           # at Soong bootstrap (ninja generation, 100% 114/114) on
@@ -4204,6 +4236,7 @@ jobs:
           echo "run #399: lib.rs is now written with a crate-level doc comment (//! instead of //) — Soong runs clippy with -D missing-docs, which requires crate documentation; run #399 died at ninja (22%, 483/2156) on clippy missing-docs for the libcxx rust_library stub, the first run where Soong bootstrap succeeded and the clippy check actually ran. All ten rust_library stubs share this one lib.rs, so one line fixes all of them."
           echo "run #401: synced external/protobuf + external/zlib (both AOSP android-15.0.0_r32, projects #41 + #42 — fourth + fifth bounded exceptions to the never-sync rule: the real aprotoc host tool is the only way to generate aconfig.rs — run #400 died at ninja (26%, 575/2156) on dep_fixer failing to open the .d file the dummy aprotoc never wrote — and the real libz is what aprotoc + libprotobuf-cpp-full link; the dummy aprotoc + the libprotobuf-cpp-lite/-full/-full-ndk + libz stubs are removed (the real projects define them now — keeping them would be a duplicate-module error); the java/python/test modules were stripped from both Android.bp files (their deps are not in this tree) and the language/test dirs pruned; verify-sync now expects 42 projects."
           echo "run #403: synced external/rust/cxx (AOSP android-15.0.0_r32, project #43 — sixth bounded exception to the never-sync rule: the real cxx crate is the only way to provide #[cxx::bridge] — run #402 died at ninja (30%, 731/2431) on clippy error E0433 'could not find bridge in cxx' at aconfig_storage_file/src/lib.rs:407, because the stub libcxx (empty lib.rs) has no bridge module; the real libcxx deps are all in-tree (libanyhow/libthiserror/libclap/libquote/libsyn/libproc_macro2/libcodespan_reporting in android-crates-io; rust_static_cc_lib_defaults in prebuilts/rust; libc++ prebuilt in prebuilts/clang); the libcxx + cxxbridge + cxx-bridge-header stubs are removed (the real project defines them now — keeping them would be a duplicate-module error); libcxx-demo-blobstore was stripped from its Android.bp and demo/ pruned; verify-sync now expects 43 projects."
+          echo "run #404: dropped suspend_service_flags_c_lib from system_suspend_defaults in the synced system/hardware/interfaces/suspend/1.0/default/Android.bp (its generated suspend_service_flags.cc needs server_configurable_flags/get_flags.h, which only the unsynced system/server_configurable_flags project provides; the flags lib is a static_lib of the defaults that real libpower inherits, and its one flag fast_kernel_wakelock_reporting is suspend-service-only — the suspend service binary is not a build target, libpower only calls ISystemSuspend::fromBinder via the AIDL ndk lib, which stays)."
           echo "runs #48/#49/#50 stubs created: power/graphics -ndk_shared + -ndk_static + -ndk_export_shared, cts_defaults, android.os.hintmanager_aidl-ndk (+ empty.c)."
           echo "runs #51/#52/#53 stubs created: skia_renderengine_deps + libskia_renderengine (+ empty.c)."
           echo "run #58 stubs created: framework-module-defaults + framework-system-server-module-defaults (empty java_defaults)."
