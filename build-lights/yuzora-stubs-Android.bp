@@ -1640,16 +1640,11 @@ cc_binary {
         "//visibility:public",
     ],
 }
-rust_library {
-    name: "libcxx",
-    crate_name: "cxx",
-    srcs: ["lib.rs"],
-    edition: "2018",
-    host_supported: true,
-    visibility: [
-        "//visibility:public",
-    ],
-}
+// Run #403: libcxx stub REMOVED — the real rust_library "libcxx"
+// (crate_name "cxx") is now defined by external/rust/cxx (synced
+// this round); keeping the stub would be a Soong duplicate-module
+// error. The shared lib.rs stays: the other nine rust_library
+// stubs still use it.
 // libprotobuf-python / fsverity_digests_proto_python /
 // typing_extensions - python libraries (external/protobuf,
 // system/security/fsverity, external/python/
@@ -2502,14 +2497,10 @@ cc_library_static {
         "//visibility:public",
     ],
 }
-genrule {
-    name: "cxx-bridge-header",
-    out: ["rust/cxx.h"],
-    cmd: "touch $(out)",
-    visibility: [
-        "//visibility:public",
-    ],
-}
+// Run #403: cxx-bridge-header stub REMOVED — the real genrule
+// "cxx-bridge-header" is now defined by external/rust/cxx/Android.bp
+// (synced this round, tools: ["cxxbridge"] — the real codegen tool);
+// keeping the stub would be a Soong duplicate-module error.
 cc_library_headers {
     name: "libtextclassifier_hash_headers",
     host_supported: true,
@@ -6737,29 +6728,11 @@ filegroup {
     ],
 }
 
-// Runs #259/#260/#261/#262 fix: 1 new stub (see the comment block
-// in the prune step of .github/workflows/build-lights-hal.yml for
-// the per-module verification).
-// The module is the CXX bridge codegen host tool, named as the
-// tools entry of four genrules in the synced inputflinger and
-// libinput rust dirs. The name has no definition in this tree
-// because the crate project that defines it is not synced. The
-// stub uses the same host-binary shape upstream uses for a
-// command-line tool crate, with public visibility and a dummy
-// main source created by the prune step. The Soong check on this
-// edge hard-requires a host tool, so the plain shapes used for
-// other edges do not work here, and the dummy binary is never
-// built or run since the four genrules are not in the lights
-// target closure.
-rust_binary_host {
-    name: "cxxbridge",
-    crate_name: "cxxbridge_cmd",
-    srcs: ["cxxbridge_main.rs"],
-    edition: "2021",
-    visibility: [
-        "//visibility:public",
-    ],
-}
+// Run #403: cxxbridge stub REMOVED — the real rust_binary_host
+// "cxxbridge" is now defined by external/rust/cxx/gen/cmd/Android.bp
+// (synced this round); keeping the stub would be a Soong
+// duplicate-module error. The four genrules in inputflinger/libinput
+// that use tools: ["cxxbridge"] now resolve to the real codegen tool.
 
 // Runs #263/#264/#265/#266 fix: 1 new stub (see the comment block
 // in the prune step of .github/workflows/build-lights-hal.yml for
