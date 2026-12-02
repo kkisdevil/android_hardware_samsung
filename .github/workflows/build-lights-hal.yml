@@ -172,7 +172,7 @@ jobs:
             kernel/configs system/sepolicy external/spdx-tools \
             hardware/samsung system/libhidl system/libhwbinder system/libfmq \
             hardware/libhardware_legacy system/hardware/interfaces \
-            hardware/lineage/interfaces external/protobuf external/zlib ; do
+            hardware/lineage/interfaces external/protobuf external/zlib external/rust/cxx ; do
             if [ ! -d "$p" ]; then
               echo "::error::missing synced project: $p"
               MISSING="$MISSING $p"
@@ -182,7 +182,7 @@ jobs:
             echo "::error::sync incomplete — missing:$MISSING"
             exit 1
           fi
-          echo "All 42 manifest projects present."
+          echo "All 43 manifest projects present."
           # The two files the whole build hinges on:
           test -f build/make/core/config.mk || { echo "::error::build/make/core/config.mk missing"; exit 1; }
           grep -q "define soong_config_set" build/make/core/config.mk \
@@ -1362,7 +1362,7 @@ jobs:
           # limit; NOTHING else changed — the full per-round
           # narrative lives in the manifest doc blocks for that
           # round and in the preserved cron_body history files.)
-          # Runs #259/#260/#261/#262 fix: 1 stub (rust_binary_host cxxbridge), 1 dummy file, no prunes.
+          # Runs #259/#260/#261/#262 fix: 1 stub (rust_binary_host cxxbridge), 1 dummy file, no prunes. Run #403: cxxbridge is REAL now (external/rust/cxx synced) — 0 stubs + 0 dummy files remain from this round.
           # (The #259/#260/#261/#262 prose was removed in the
           # #305 round to stay under GitHub's 500 KB workflow
           # limit; NOTHING else changed — the full per-round
@@ -3000,13 +3000,6 @@ jobs:
           # virt as a file dep, so the contents are never read.
           python3 -c "import zipfile; zipfile.ZipFile('yuzora-stubs/com.android.virt.apex', 'w').close()" || { echo "::error::stub source creation failed: yuzora-stubs/com.android.virt.apex"; exit 1; }
           test -f yuzora-stubs/com.android.virt.apex || { echo "::error::stub source missing after creation: yuzora-stubs/com.android.virt.apex"; exit 1; }
-          # Runs #259/#260/#261/#262 fix: dummy source file for
-          # the cxxbridge stub above. A valid Rust binary entry
-          # point (fn main) — valid if ever compiled, though the
-          # dummy binary is never built or run (the four bridge
-          # genrules are not in the lights target closure).
-          printf 'fn main() {}\n' > yuzora-stubs/cxxbridge_main.rs || { echo "::error::stub source creation failed: yuzora-stubs/cxxbridge_main.rs"; exit 1; }
-          test -f yuzora-stubs/cxxbridge_main.rs || { echo "::error::stub source missing after creation: yuzora-stubs/cxxbridge_main.rs"; exit 1; }
           # Runs #263/#264/#265/#266 fix: dummy main source for
           # the one remaining host-tool stub above (stats-log-api-gen;
           # aprotoc is REAL since run #401 — external/protobuf is
@@ -3111,6 +3104,88 @@ jobs:
           test "$(grep -c 'name: "libz",' external/zlib/Android.bp)" = "2" || { echo "::error::prune failed — real libz must appear twice in external/zlib/Android.bp (cc_library + ndk_library)"; exit 1; }
           for d in external/protobuf/java external/protobuf/python external/protobuf/conformance external/protobuf/third_party external/zlib/contrib/tests/fuzzers; do test ! -d "$d" || { echo "::error::prune failed — $d still present"; exit 1; }; done
           echo "run #401: external/protobuf + external/zlib pruned (java/python/test modules stripped from their Android.bp files; language/test dirs removed; real aprotoc + libprotoc + libprotobuf-cpp-full + libz present)."
+          # Run #403 fix: external/rust/cxx is synced real now
+          # (see the manifest comment) — the cxx crate is the only
+          # way to provide #[cxx::bridge]: run #402 died at ninja
+          # (30%, 731/2431) on clippy error E0433 "could not find
+          # `bridge` in `cxx`" at aconfig_storage_file/src/lib.rs:407
+          # — the stub libcxx (empty lib.rs) has no bridge module.
+          # Strip the demo-only module from its Android.bp
+          # (brace-matching deleter, same form as run #401; tested
+          # locally against the r32 tree before upload: 99 -> 89
+          # lines, zero dangling references in the top-level file)
+          # and prune the demo/ dir (its cxx-demo-rs references the
+          # deleted blobstore; nothing in the HAL closure needs the
+          # demo). Kept: libcxx, libcxxbridge05, cxx-bridge-header,
+          # libcxxbridge_macro, cxxbridge, libcxx_gen — all deps
+          # verified in-tree (libanyhow/libthiserror/libclap/
+          # libquote/libsyn/libproc_macro2/libcodespan_reporting in
+          # android-crates-io; rust_static_cc_lib_defaults in
+          # prebuilts/rust; libc++ prebuilt in prebuilts/clang —
+          # it built at run #402 step 153/2431).
+          python3 - <<'CXX403_EOF'
+          import re
+          def strip_line(s):
+              s = re.sub(r'//.*$', '', s)
+              s = re.sub(r'"(?:\\.|[^"\\])*"', '""', s)
+              return s
+          def delete_blocks(text, names):
+              lines = text.split("\n")
+              for name in names:
+                  idx = None
+                  for i, l in enumerate(lines):
+                      if l.strip() == 'name: "%s",' % name:
+                          idx = i
+                          break
+                  assert idx is not None, "module not found: " + name
+                  j = idx
+                  while j >= 0 and not re.match(r'^[a-z_0-9]+ \{$', lines[j]):
+                      j -= 1
+                  assert j >= 0, "block start not found for " + name
+                  start = j
+                  depth = 0
+                  k = start
+                  while True:
+                      s2 = strip_line(lines[k])
+                      depth += s2.count("{") - s2.count("}")
+                      if k > start and depth == 0:
+                          break
+                      k += 1
+                      assert k < len(lines), "unbalanced block for " + name
+                  del lines[start:k+1]
+              return "\n".join(lines)
+          def check_no_refs(text, names):
+              bad = []
+              for name in names:
+                  for ln, l in enumerate(text.split("\n"), 1):
+                      code = re.sub(r'//.*$', '', l)
+                      if ('"%s"' % name) in code:
+                          bad.append((name, ln))
+              assert not bad, "dangling references: %r" % (bad,)
+          CXX_DELETE = ["libcxx-demo-blobstore"]
+          path = "external/rust/cxx/Android.bp"
+          text = open(path).read()
+          out = delete_blocks(text, CXX_DELETE)
+          check_no_refs(out, CXX_DELETE)
+          depth = 0
+          for l in out.split("\n"):
+              s2 = strip_line(l)
+              depth += s2.count("{") - s2.count("}")
+              assert depth >= 0, "negative brace depth in " + path
+          assert depth == 0, "unbalanced braces in " + path
+          open(path, "w").write(out)
+          print("run #403: stripped %d modules from %s" % (len(CXX_DELETE), path))
+          CXX403_EOF
+          rm -rf external/rust/cxx/demo
+          test -f external/rust/cxx/Android.bp || { echo "::error::prune failed — external/rust/cxx/Android.bp lost"; exit 1; }
+          grep -q 'name: "libcxx"' external/rust/cxx/Android.bp || { echo "::error::prune failed — real libcxx missing from external/rust/cxx/Android.bp"; exit 1; }
+          grep -q 'name: "libcxxbridge05"' external/rust/cxx/Android.bp || { echo "::error::prune failed — real libcxxbridge05 missing from external/rust/cxx/Android.bp"; exit 1; }
+          grep -q 'name: "cxx-bridge-header"' external/rust/cxx/Android.bp || { echo "::error::prune failed — real cxx-bridge-header missing from external/rust/cxx/Android.bp"; exit 1; }
+          grep -q 'name: "libcxxbridge_macro"' external/rust/cxx/macro/Android.bp || { echo "::error::prune failed — real libcxxbridge_macro missing from external/rust/cxx/macro/Android.bp"; exit 1; }
+          grep -q 'name: "cxxbridge"' external/rust/cxx/gen/cmd/Android.bp || { echo "::error::prune failed — real cxxbridge missing from external/rust/cxx/gen/cmd/Android.bp"; exit 1; }
+          grep -q 'name: "libcxx_gen"' external/rust/cxx/gen/lib/Android.bp || { echo "::error::prune failed — real libcxx_gen missing from external/rust/cxx/gen/lib/Android.bp"; exit 1; }
+          test ! -d external/rust/cxx/demo || { echo "::error::prune failed — external/rust/cxx/demo still present"; exit 1; }
+          echo "run #403: external/rust/cxx pruned (libcxx-demo-blobstore stripped from its Android.bp; demo/ removed; real libcxx + libcxxbridge05 + cxx-bridge-header + libcxxbridge_macro + cxxbridge + libcxx_gen present)."
           # Run #323 fix: assemble_vintf is a host tool the build needs
           # (see the comment block) — a cc_binary_host stub whose dummy
           # MUST produce the output manifest (a no-op main would leave
@@ -3277,7 +3352,8 @@ jobs:
           EOF
           test -f yuzora-stubs/empty-api.txt || { echo "::error::stub source missing after creation: yuzora-stubs/empty-api.txt"; exit 1; }
           # Runs #96/#97/#98 fix: dummy sources for the new stubs above.
-          # lib.rs: an empty Rust crate for the libcxx rust_library stub
+          # lib.rs: an empty Rust crate shared by the rust_library stubs
+          # (libcxx is REAL since run #403 — external/rust/cxx is synced now; the remaining nine rust_library stubs still share this file.)
           # (a file with only a comment is a valid empty crate for rustc,
           # but Soong runs clippy with `-D missing-docs`, which requires a
           # crate-level `//!` doc comment — run #399 died on exactly that).
@@ -3323,10 +3399,10 @@ jobs:
           # (not a bare-name grep): "ext" and "framework" are substrings
           # of other stub names (framework-module-defaults, framework-res)
           # and of comment text, so a bare grep would pass spuriously.
-          for stub in android_stubs_current android_test_stubs_current android_system_stubs_current ext framework androidx.test.runner androidx.test.core framework-res org.lineageos.platform-res libgrpc++ libusb libusb_platform libjsoncpp libcrypto libjemalloc5_je_prefixed libhardware_headers gwp_asan_headers dex2oatd libcxx libaudioclient_headers libmedia_helper android.security.legacykeystore-ndk; do
+          for stub in android_stubs_current android_test_stubs_current android_system_stubs_current ext framework androidx.test.runner androidx.test.core framework-res org.lineageos.platform-res libgrpc++ libusb libusb_platform libjsoncpp libcrypto libjemalloc5_je_prefixed libhardware_headers gwp_asan_headers dex2oatd libaudioclient_headers libmedia_helper android.security.legacykeystore-ndk; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
-          echo "runs #96/#97/#98 stubs created: android_stubs_current + android_test_stubs_current + android_system_stubs_current + ext + framework + androidx.test.runner + androidx.test.core java_library stubs; framework-res + org.lineageos.platform-res android_app stubs (+ AndroidManifest.xml + AndroidManifest-lineage.xml); libgrpc++ + libusb + libusb_platform + libcrypto cc_library_shared stubs; libjsoncpp plain cc_library stub (runs #105/#106/#107 fix: was cc_library_shared); libjemalloc5_je_prefixed cc_library_static stub; libhardware_headers + gwp_asan_headers cc_library_headers stubs; dex2oatd cc_binary stub; libcxx rust_library stub (+ lib.rs); boot-image-profile.txt."
+          echo "runs #96/#97/#98 stubs created: android_stubs_current + android_test_stubs_current + android_system_stubs_current + ext + framework + androidx.test.runner + androidx.test.core java_library stubs; framework-res + org.lineageos.platform-res android_app stubs (+ AndroidManifest.xml + AndroidManifest-lineage.xml); libgrpc++ + libusb + libusb_platform + libcrypto cc_library_shared stubs; libjsoncpp plain cc_library stub (runs #105/#106/#107 fix: was cc_library_shared); libjemalloc5_je_prefixed cc_library_static stub; libhardware_headers + gwp_asan_headers cc_library_headers stubs; dex2oatd cc_binary stub; libcxx rust_library stub (+ lib.rs) — REAL since run #403, stub removed; boot-image-profile.txt."
           # Runs #99/#100/#101 fix: verify all 5 new stubs are present in
           # yuzora-stubs/Android.bp (same `name: "..."` grep form as the
           # #96 loop above).
@@ -3400,10 +3476,10 @@ jobs:
           # Runs #119/#120/#121 fix: verify all 11 new stubs are present
           # in yuzora-stubs/Android.bp (same `name: "..."` grep form as
           # the #96/#99/#102/#105/#111/#116 loops above).
-          for stub in libupdate_engine_headers libbrotli liblz4 libzstd libgtest_isolated_main cxx-bridge-header libtextclassifier_hash_headers libtextclassifier_hash_static server_configurable_flags libflags_rust libavb; do
+          for stub in libupdate_engine_headers libbrotli liblz4 libzstd libgtest_isolated_main libtextclassifier_hash_headers libtextclassifier_hash_static server_configurable_flags libflags_rust libavb; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
-          echo "runs #119/#120/#121 stubs created: libupdate_engine_headers + libtextclassifier_hash_headers cc_library_headers stubs; libbrotli + libgtest_isolated_main + libtextclassifier_hash_static + libavb cc_library_static stubs; liblz4 + libzstd + server_configurable_flags cc_library stubs; cxx-bridge-header genrule stub; libflags_rust rust_library stub (+ lib.rs); libz changed cc_library_shared -> cc_library."
+          echo "runs #119/#120/#121 stubs created: libupdate_engine_headers + libtextclassifier_hash_headers cc_library_headers stubs; libbrotli + libgtest_isolated_main + libtextclassifier_hash_static + libavb cc_library_static stubs; liblz4 + libzstd + server_configurable_flags cc_library stubs; cxx-bridge-header genrule stub — REAL since run #403, stub removed; libflags_rust rust_library stub (+ lib.rs); libz changed cc_library_shared -> cc_library."
           # Runs #122/#123/#124 fix: verify all 8 new stubs are present
           # in yuzora-stubs/Android.bp (same `name: "..."` grep form as
           # the #96/#99/#102/#105/#111/#116/#119 loops above).
@@ -4009,17 +4085,6 @@ jobs:
           # loop above — see EDIT R in the #210 round).
           { grep -A1 'filegroup {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "com.android.virt"' || { echo "::error::stub com.android.virt is not a filegroup"; exit 1; }
           echo "runs #255/#256/#257/#258 stub created: 1 filegroup stub (com.android.virt); no prunes this round."
-          # Runs #259/#260/#261/#262 fix: verify the 1 new
-          # stub is present in yuzora-stubs/Android.bp (same
-          # `name: "..."` grep form as the #258 loop above).
-          for stub in cxxbridge; do
-            grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
-          done
-          # Runs #259/#260/#261/#262 fix: the cxxbridge stub must
-          # be a host binary (same SIGPIPE-safe wrapped form as
-          # the #258 loop above — see EDIT R in the #210 round).
-          { grep -A1 'rust_binary_host {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "cxxbridge"' || { echo "::error::stub cxxbridge is not a rust_binary_host"; exit 1; }
-          echo "runs #259/#260/#261/#262 stub created: 1 rust_binary_host stub (cxxbridge); no prunes this round."
           # Runs #263/#264/#265/#266 fix: verify the 2 new
           # stubs are present in yuzora-stubs/Android.bp (same
           # `name: "..."` grep form as the #262 loop above).
@@ -4138,6 +4203,7 @@ jobs:
           echo "run #398: synced system/tools/sysprop (AOSP android-15.0.0_r32, project #40 — third bounded exception to the never-sync rule: the real sysprop_cpp host tool is the only way to generate fingerprint.sysprop.h; run #397 died at ninja on 'sysprop_cpp missing and no known rule to make it'); removed the sysprop-library-stub-platform + sysprop-library-stub-vendor java_library stubs from yuzora-stubs-Android.bp (the real project defines both now — keeping them would be a duplicate-module error); verify-sync now expects 40 projects."
           echo "run #399: lib.rs is now written with a crate-level doc comment (//! instead of //) — Soong runs clippy with -D missing-docs, which requires crate documentation; run #399 died at ninja (22%, 483/2156) on clippy missing-docs for the libcxx rust_library stub, the first run where Soong bootstrap succeeded and the clippy check actually ran. All ten rust_library stubs share this one lib.rs, so one line fixes all of them."
           echo "run #401: synced external/protobuf + external/zlib (both AOSP android-15.0.0_r32, projects #41 + #42 — fourth + fifth bounded exceptions to the never-sync rule: the real aprotoc host tool is the only way to generate aconfig.rs — run #400 died at ninja (26%, 575/2156) on dep_fixer failing to open the .d file the dummy aprotoc never wrote — and the real libz is what aprotoc + libprotobuf-cpp-full link; the dummy aprotoc + the libprotobuf-cpp-lite/-full/-full-ndk + libz stubs are removed (the real projects define them now — keeping them would be a duplicate-module error); the java/python/test modules were stripped from both Android.bp files (their deps are not in this tree) and the language/test dirs pruned; verify-sync now expects 42 projects."
+          echo "run #403: synced external/rust/cxx (AOSP android-15.0.0_r32, project #43 — sixth bounded exception to the never-sync rule: the real cxx crate is the only way to provide #[cxx::bridge] — run #402 died at ninja (30%, 731/2431) on clippy error E0433 'could not find bridge in cxx' at aconfig_storage_file/src/lib.rs:407, because the stub libcxx (empty lib.rs) has no bridge module; the real libcxx deps are all in-tree (libanyhow/libthiserror/libclap/libquote/libsyn/libproc_macro2/libcodespan_reporting in android-crates-io; rust_static_cc_lib_defaults in prebuilts/rust; libc++ prebuilt in prebuilts/clang); the libcxx + cxxbridge + cxx-bridge-header stubs are removed (the real project defines them now — keeping them would be a duplicate-module error); libcxx-demo-blobstore was stripped from its Android.bp and demo/ pruned; verify-sync now expects 43 projects."
           echo "runs #48/#49/#50 stubs created: power/graphics -ndk_shared + -ndk_static + -ndk_export_shared, cts_defaults, android.os.hintmanager_aidl-ndk (+ empty.c)."
           echo "runs #51/#52/#53 stubs created: skia_renderengine_deps + libskia_renderengine (+ empty.c)."
           echo "run #58 stubs created: framework-module-defaults + framework-system-server-module-defaults (empty java_defaults)."
@@ -4941,9 +5007,6 @@ jobs:
           # Runs #255/#256/#257/#258 fix: the com.android.virt
           # dummy file must exist at build time.
           test -f yuzora-stubs/com.android.virt.apex || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/com.android.virt.apex"; exit 1; }
-          # Runs #259/#260/#261/#262 fix: the cxxbridge dummy
-          # file must exist at build time.
-          test -f yuzora-stubs/cxxbridge_main.rs || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/cxxbridge_main.rs"; exit 1; }
           # Runs #263/#264/#265/#266 fix: the dummy main file
           # must exist at build time.
           test -f yuzora-stubs/stats_log_api_gen_main.cc || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/stats_log_api_gen_main.cc"; exit 1; }
@@ -5133,7 +5196,7 @@ jobs:
           # Runs #96/#97/#98 fix: the new stubs + dummy sources must be
           # present at build time (same `name: "..."` grep form as the
           # prune-step check - see the comment there).
-          for stub in android_stubs_current android_test_stubs_current android_system_stubs_current ext framework androidx.test.runner androidx.test.core framework-res org.lineageos.platform-res libgrpc++ libusb libusb_platform libjsoncpp libcrypto libjemalloc5_je_prefixed libhardware_headers gwp_asan_headers dex2oatd libcxx libaudioclient_headers libmedia_helper android.security.legacykeystore-ndk; do
+          for stub in android_stubs_current android_test_stubs_current android_system_stubs_current ext framework androidx.test.runner androidx.test.core framework-res org.lineageos.platform-res libgrpc++ libusb libusb_platform libjsoncpp libcrypto libjemalloc5_je_prefixed libhardware_headers gwp_asan_headers dex2oatd libaudioclient_headers libmedia_helper android.security.legacykeystore-ndk; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
           done
           # Runs #99/#100/#101 fix: the new stubs must be present at
@@ -5163,7 +5226,7 @@ jobs:
           done
           # Runs #119/#120/#121 fix: the new stubs must be present at
           # build time (same `name: "..."` grep form as above).
-          for stub in libupdate_engine_headers libbrotli liblz4 libzstd libgtest_isolated_main cxx-bridge-header libtextclassifier_hash_headers libtextclassifier_hash_static server_configurable_flags libflags_rust libavb; do
+          for stub in libupdate_engine_headers libbrotli liblz4 libzstd libgtest_isolated_main libtextclassifier_hash_headers libtextclassifier_hash_static server_configurable_flags libflags_rust libavb; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
           done
           # Runs #122/#123/#124 fix: the new stubs must be present at
@@ -5596,16 +5659,6 @@ jobs:
           # filegroup at build time (same wrapped check as the
           # prune step above).
           { grep -A1 'filegroup {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "com.android.virt"' || { echo "::error::pre-build guard: stub com.android.virt is not a filegroup"; exit 1; }
-          # Runs #259/#260/#261/#262 fix: the 1 new stub must be
-          # present at build time (same `name: "..."` grep form as
-          # above).
-          for stub in cxxbridge; do
-            grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
-          done
-          # Runs #259/#260/#261/#262 fix: the cxxbridge stub must
-          # be a host binary at build time (same wrapped check as
-          # the prune step above).
-          { grep -A1 'rust_binary_host {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "cxxbridge"' || { echo "::error::pre-build guard: stub cxxbridge is not a rust_binary_host"; exit 1; }
           # Runs #263/#264/#265/#266 fix: the 2 new stubs must be
           # present at build time (same `name: "..."` grep form as
           # above).
