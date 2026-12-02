@@ -5578,6 +5578,42 @@ still 32 projects.
 
   <project path="external/zlib" name="platform/external/zlib" remote="aosp" revision="refs/tags/android-15.0.0_r32" clone-depth="1" />
 
+  <!-- external/rust/cxx: the cxx crate (run #403 fix).
+       REQUIRED. external/rust/cxx/Android.bp defines "libcxx"
+       (rust_library, crate_name "cxx", srcs ["src/lib.rs"]) — the
+       only module that provides the #[cxx::bridge] proc macro the
+       aconfig_storage_file crate uses at src/lib.rs:407. Run #402
+       died at ninja (30%, 731/2431) on clippy error E0433 "could
+       not find bridge in cxx": the stub libcxx (empty lib.rs) has
+       no bridge module, and no stub can provide it — the macro must
+       really be expanded by the cxxbridge proc macro.
+       Sixth bounded exception to the never-sync rule (same
+       justification as sysprop #398 and protobuf/zlib #401). Its
+       deps are all in-tree, verified live at r32: rustlibs
+       libanyhow + libthiserror (android-crates-io, both built in
+       run #402) + libcxxbridge_macro (macro/Android.bp, rustlibs
+       libproc_macro2 + libquote + libsyn, all android-crates-io);
+       whole_static_libs libcxxbridge05 (cc_library_static, defaults
+       rust_static_cc_lib_defaults, defined in prebuilts/rust);
+       shared_libs libc++ (prebuilt shared library in
+       prebuilts/clang/host/linux-x86, built in run #402);
+       cxxbridge (rust_binary_host in gen/cmd/Android.bp) and
+       libcxx_gen (rust_library_host in gen/lib/Android.bp) use
+       libclap + libcodespan_reporting + libproc_macro2 + libquote
+       + libsyn, all android-crates-io. The demo-only module
+       libcxx-demo-blobstore is stripped from its Android.bp and
+       demo/ pruned (nothing in the HAL closure needs the demo).
+       NOTE: this project defines for real "libcxx", "cxxbridge"
+       and "cxx-bridge-header", so the three stubs of those names
+       in yuzora-stubs-Android.bp are REMOVED this round — keeping
+       them would be a Soong duplicate-module error. There is no
+       allowed_list file for Rust in build/soong/rust/config (checked
+       AOSP r32 + LineageOS lineage-22.2: no such file exists), so
+       nothing further is needed there.
+       AOSP tag android-15.0.0_r32. -->
+
+  <project path="external/rust/cxx" name="platform/external/rust/cxx" remote="aosp" revision="refs/tags/android-15.0.0_r32" clone-depth="1" />
+
   <!-- system/tools/xsdc: the xsdc Soong plugin (run #33 fix).
        REQUIRED. system/tools/xsdc/build/Android.bp defines
        "xsdc-soong-rules" (bootstrap_go_package, pkgPath
