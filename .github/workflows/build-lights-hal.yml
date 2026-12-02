@@ -3183,8 +3183,10 @@ jobs:
           test -f yuzora-stubs/empty-api.txt || { echo "::error::stub source missing after creation: yuzora-stubs/empty-api.txt"; exit 1; }
           # Runs #96/#97/#98 fix: dummy sources for the new stubs above.
           # lib.rs: an empty Rust crate for the libcxx rust_library stub
-          # (a file with only a comment is a valid empty crate).
-          printf '// Stub source - see the runs #96/#97/#98 comment above.\n' > yuzora-stubs/lib.rs
+          # (a file with only a comment is a valid empty crate for rustc,
+          # but Soong runs clippy with `-D missing-docs`, which requires a
+          # crate-level `//!` doc comment — run #399 died on exactly that).
+          printf '//! Stub source - see the runs #96/#97/#98 comment above.\n' > yuzora-stubs/lib.rs
           test -f yuzora-stubs/lib.rs || { echo "::error::stub source missing after creation: yuzora-stubs/lib.rs"; exit 1; }
           # AndroidManifest.xml: dummy manifest for the framework-res
           # android_app stub (package "android", matching the real
@@ -4046,6 +4048,7 @@ jobs:
           echo "run #393: stripped com.android.uwb from the apex_available of real libpower in hardware/libhardware_legacy/Android.bp (Soong: not a valid module name); libpower itself stays — it links suspend-V1-ndk and libpower_test + block_suspend static-link it."
           echo "run #394: created system/hwservicemanager/hwservicemanager.xml verbatim from upstream AOSP android-15.0.0_r32 (592 B; the system_ext_manifest.xml vintf_data module needs it as a SystemExtManifestFiles source and system/hwservicemanager is not synced); the six vintf_data modules in system/libhidl/vintfdata stay — they are real manifest generators, not tests."
           echo "run #398: synced system/tools/sysprop (AOSP android-15.0.0_r32, project #40 — third bounded exception to the never-sync rule: the real sysprop_cpp host tool is the only way to generate fingerprint.sysprop.h; run #397 died at ninja on 'sysprop_cpp missing and no known rule to make it'); removed the sysprop-library-stub-platform + sysprop-library-stub-vendor java_library stubs from yuzora-stubs-Android.bp (the real project defines both now — keeping them would be a duplicate-module error); verify-sync now expects 40 projects."
+          echo "run #399: lib.rs is now written with a crate-level doc comment (//! instead of //) — Soong runs clippy with -D missing-docs, which requires crate documentation; run #399 died at ninja (22%, 483/2156) on clippy missing-docs for the libcxx rust_library stub, the first run where Soong bootstrap succeeded and the clippy check actually ran. All ten rust_library stubs share this one lib.rs, so one line fixes all of them."
           echo "runs #48/#49/#50 stubs created: power/graphics -ndk_shared + -ndk_static + -ndk_export_shared, cts_defaults, android.os.hintmanager_aidl-ndk (+ empty.c)."
           echo "runs #51/#52/#53 stubs created: skia_renderengine_deps + libskia_renderengine (+ empty.c)."
           echo "run #58 stubs created: framework-module-defaults + framework-system-server-module-defaults (empty java_defaults)."
