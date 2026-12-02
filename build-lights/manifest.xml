@@ -5502,6 +5502,82 @@ still 32 projects.
 
   <project path="system/tools/sysprop" name="platform/system/tools/sysprop" remote="aosp" revision="refs/tags/android-15.0.0_r32" clone-depth="1" />
 
+  <!-- external/protobuf: the Protocol Buffers C++ runtime + protoc
+       (run #401 fix).
+       REQUIRED. external/protobuf/Android.bp defines "aprotoc"
+       (cc_binary_host), the host protoc Soong's proto codegen
+       invokes (build/soong/android/proto.go:141, BuiltTool("aprotoc"))
+       to turn .proto files into generated sources — including the
+       Rust protoc rule that builds libaconfig_rust_proto
+       (aconfig.proto -> aconfig.rs via aprotoc + protoc-gen-rust).
+       The fork stubbed aprotoc as a dummy `int main() { return 0; }`
+       (runs #263-#266), which writes no outputs; run #400 died at
+       ninja (Soong 100% 124/124, 26%, 575/2156) on EXACTLY one
+       genuine error:
+         FAILED: .../libaconfig_rust_proto/.../aconfig.d .../aconfig.rs
+         aprotoc (rust_out / dependency_out flags) .../aconfig.d ...
+         Error opening ".../aconfig.d": no such file or directory
+       (dep_fixer fails because the stub wrote no .d file). The same
+       real aprotoc also generates sysprop.pb.cc (the #398-predicted
+       layer: sysprop.proto through the aprotoc stub) and every other
+       .pb.cc in the closure, against the REAL libprotobuf-cpp-full
+       headers (export_include_dirs ["src"]) — the empty stub had
+       none, and no C++ .pb.cc had ever compiled before #400.
+       Fourth bounded exception to the never-sync rule (after the
+       prebuilts/gcc sysroot, the six #378 sensors projects and
+       system/tools/sysprop #398): the build genuinely needs the real
+       compiler, at the same AOSP r32 tag / aosp remote as aidl +
+       hidl + sysprop. Its C++ deps are all in-tree: libz (synced
+       real this round, external/zlib) and liblog (synced, android
+       variant only). The java/python/test modules in its Android.bp
+       are STRIPPED by the workflow prune step (their deps — gson,
+       guava, error_prone_annotations, py-six,
+       android-support-annotations — are not in this tree, and the
+       modules are never built): 21 blocks deleted, so the file
+       keeps only the C++ runtime + libprotoc + aprotoc + the
+       protoc-gen-javamicro/javanano host plugins + the C++ tests
+       whose deps resolve. NOTE: this project defines for real
+       "libprotobuf-cpp-lite", "libprotobuf-cpp-full",
+       "libprotobuf-cpp-full-ndk" and "aprotoc", so the four stubs of
+       those names in yuzora-stubs-Android.bp are REMOVED this round
+       — keeping them would be a Soong duplicate-module error. The
+       libprotobuf-java-nano/-lite/-full + libprotobuf-python stubs
+       STAY: their real modules are deleted from the synced
+       Android.bp, so there is no collision and their consumers keep
+       resolving to the stubs.
+       AOSP tag android-15.0.0_r32. -->
+
+  <project path="external/protobuf" name="platform/external/protobuf" remote="aosp" revision="refs/tags/android-15.0.0_r32" clone-depth="1" />
+
+  <!-- external/zlib: the zlib compression library (run #401 fix).
+       REQUIRED. external/zlib/Android.bp defines "libz"
+       (cc_library, export_include_dirs ["."] — zlib.h + zconf.h),
+       which the real libprotobuf-cpp-full links (shared_libs
+       ["libz"]) and aprotoc links (static_libs ["libprotoc",
+       "libz"]): libprotoc compiles io/gzip_stream.cc, which
+       #includes <zlib.h> and calls gzopen/gzread/gzwrite. The
+       fork's libz stub (empty.c, no headers, no symbols) can
+       satisfy a shared-lib reference but can never compile
+       gzip_stream.cc or link a host executable against it, so the
+       real libz is part of the same fix as the real aprotoc.
+       Fifth bounded exception to the never-sync rule (same
+       justification as external/protobuf above). Its deps are all
+       in-tree: libz_defaults references cc_defaults
+       "bug_24465209_workaround", which has no definition in the
+       synced closure (zero hits in the stubs file / workflow; it
+       is consumed by frameworks/base libjnigraphics, which is not
+       synced), so the workflow prune step drops that one entry
+       from libz_defaults (ARM-only codegen flags for a Clang
+       issue, not load-bearing for the host aprotoc build); the
+       cc_fuzz modules + the musl-sysroot genrule are stripped
+       from its Android.bp (fuzzing framework not in this tree;
+       never built). NOTE: this project defines for real "libz",
+       so the libz stub in yuzora-stubs-Android.bp is REMOVED this
+       round — keeping it would be a Soong duplicate-module error.
+       AOSP tag android-15.0.0_r32. -->
+
+  <project path="external/zlib" name="platform/external/zlib" remote="aosp" revision="refs/tags/android-15.0.0_r32" clone-depth="1" />
+
   <!-- system/tools/xsdc: the xsdc Soong plugin (run #33 fix).
        REQUIRED. system/tools/xsdc/build/Android.bp defines
        "xsdc-soong-rules" (bootstrap_go_package, pkgPath
