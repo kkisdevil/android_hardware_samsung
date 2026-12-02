@@ -1493,19 +1493,6 @@ android_app {
         "//visibility:public",
     ],
 }
-cc_library {
-    name: "libz",
-    srcs: ["empty.c"],
-    host_supported: true,
-    apex_available: [
-        "//apex_available:platform",
-        "com.android.runtime",
-    ],
-    target: { windows: { enabled: true } },
-    visibility: [
-        "//visibility:public",
-    ],
-}
 cc_library_shared {
     name: "libgrpc++",
     srcs: ["empty.c"],
@@ -1599,28 +1586,6 @@ cc_library {
 }
 cc_library_shared {
     name: "libstatssocket",
-    srcs: ["empty.c"],
-    host_supported: true,
-    target: { windows: { enabled: true } },
-    visibility: [
-        "//visibility:public",
-    ],
-}
-cc_library {
-    name: "libprotobuf-cpp-lite",
-    srcs: ["empty.c"],
-    host_supported: true,
-    apex_available: [
-        "//apex_available:platform",
-        "com.android.runtime",
-    ],
-    target: { windows: { enabled: true } },
-    visibility: [
-        "//visibility:public",
-    ],
-}
-cc_library {
-    name: "libprotobuf-cpp-full",
     srcs: ["empty.c"],
     host_supported: true,
     target: { windows: { enabled: true } },
@@ -5272,15 +5237,6 @@ cc_library {
         "//visibility:public",
     ],
 }
-cc_library {
-    name: "libprotobuf-cpp-full-ndk",
-    srcs: ["empty.c"],
-    host_supported: true,
-    target: { windows: { enabled: true } },
-    visibility: [
-        "//visibility:public",
-    ],
-}
 // Runs #180/#181/#182 fix: thirteen new stubs (see the comment
 // block in the prune step above for the per-module
 // verification). Twelve plain cc_library — a plain cc_library
@@ -6805,32 +6761,25 @@ rust_binary_host {
     ],
 }
 
-// Runs #263/#264/#265/#266 fix: 2 new stubs (see the comment block
+// Runs #263/#264/#265/#266 fix: 1 new stub (see the comment block
 // in the prune step of .github/workflows/build-lights-hal.yml for
-// the per-module verification).
-// The modules are host tools, each named as the tools entry of
-// genrules in synced dirs: the StatsD log-API codegen tool (eight
-// genrules in libinput, surfaceflinger, expresslog and apexd) and
-// the host protobuf compiler (one gensrcs in backported_fixes).
-// The names have no definition in this tree because the projects
-// that define them are not synced. The stubs use the same
-// host-binary shape upstream uses for command-line tools, with
-// public visibility and dummy main sources created by the prune
-// step. The Soong check on this edge hard-requires a host tool,
-// so the plain shapes used for other edges do not work here, and
-// the dummy binaries are never built or run since the nine
-// genrules are not in the lights target closure.
+// the per-module verification). (Run #401: the second stub from
+// this round, aprotoc, is REAL now — external/protobuf is synced —
+// so its block below is deleted; only stats-log-api-gen remains.)
+// The module is a host tool, named as the tools entry of genrules
+// in synced dirs: the StatsD log-API codegen tool (eight genrules
+// in libinput, surfaceflinger, expresslog and apexd). The name has
+// no definition in this tree because the project that defines it
+// is not synced. The stub uses the same host-binary shape upstream
+// uses for command-line tools, with public visibility and a dummy
+// main source created by the prune step. The Soong check on this
+// edge hard-requires a host tool, so the plain shapes used for
+// other edges do not work here, and the dummy binary is never
+// built or run since the eight genrules are not in the lights
+// target closure.
 cc_binary_host {
     name: "stats-log-api-gen",
     srcs: ["stats_log_api_gen_main.cc"],
-    visibility: [
-        "//visibility:public",
-    ],
-}
-cc_binary_host {
-    name: "aprotoc",
-    srcs: ["aprotoc_main.cc"],
-    stl: "libc++_static",
     visibility: [
         "//visibility:public",
     ],
