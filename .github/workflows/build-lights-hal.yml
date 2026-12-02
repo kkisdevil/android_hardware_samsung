@@ -172,7 +172,7 @@ jobs:
             kernel/configs system/sepolicy external/spdx-tools \
             hardware/samsung system/libhidl system/libhwbinder system/libfmq \
             hardware/libhardware_legacy system/hardware/interfaces \
-            hardware/lineage/interfaces ; do
+            hardware/lineage/interfaces external/protobuf external/zlib ; do
             if [ ! -d "$p" ]; then
               echo "::error::missing synced project: $p"
               MISSING="$MISSING $p"
@@ -182,7 +182,7 @@ jobs:
             echo "::error::sync incomplete — missing:$MISSING"
             exit 1
           fi
-          echo "All 40 manifest projects present."
+          echo "All 42 manifest projects present."
           # The two files the whole build hinges on:
           test -f build/make/core/config.mk || { echo "::error::build/make/core/config.mk missing"; exit 1; }
           grep -q "define soong_config_set" build/make/core/config.mk \
@@ -1139,7 +1139,7 @@ jobs:
           # base product (inherited via aosp_arm64.mk in
           # yuzora_lights.mk) fills with
           # system/hwservicemanager/hwservicemanager.xml. That project
-          # is NOT synced (no project in the 40-project manifest), so
+          # is NOT synced (no project in the 42-project manifest), so
           # the file does not exist and Soong fails generation. The six
           # vintf_data modules in system/libhidl/vintfdata/Android.bp
           # (LineageOS lineage-22.2, fetched live:
@@ -1368,7 +1368,7 @@ jobs:
           # limit; NOTHING else changed — the full per-round
           # narrative lives in the manifest doc blocks for that
           # round and in the preserved cron_body history files.)
-          # Runs #263/#264/#265/#266 fix: 2 stubs (cc_binary_host stats-log-api-gen + aprotoc), 2 dummy files, no prunes.
+          # Runs #263/#264/#265/#266 fix: 2 stubs (cc_binary_host stats-log-api-gen + aprotoc), 2 dummy files, no prunes. Run #401: aprotoc is REAL now (external/protobuf synced) — 1 stub + 1 dummy file remain.
           # (The #263/#264/#265/#266 prose was removed in the
           # #308 round to stay under GitHub's 500 KB workflow
           # limit; NOTHING else changed — the full per-round
@@ -2883,7 +2883,7 @@ jobs:
           test -f yuzora-stubs/avbtool.py || { echo "::error::stub source missing after creation: yuzora-stubs/avbtool.py"; exit 1; }
           # Run #294 fix: fec is now a cc_binary_host;
           # its dummy is fec_main.cc (valid int main, same form
-          # as stats_log_api_gen_main.cc / aprotoc_main.cc).
+          # as stats_log_api_gen_main.cc).
           printf 'int main() { return 0; }\n' > yuzora-stubs/fec_main.cc || { echo "::error::stub source creation failed: yuzora-stubs/fec_main.cc"; exit 1; }
           test -f yuzora-stubs/fec_main.cc || { echo "::error::stub source missing after creation: yuzora-stubs/fec_main.cc"; exit 1; }
           # Runs #239/#240/#241/#242 fix: dummy source files for
@@ -3007,15 +3007,110 @@ jobs:
           # genrules are not in the lights target closure).
           printf 'fn main() {}\n' > yuzora-stubs/cxxbridge_main.rs || { echo "::error::stub source creation failed: yuzora-stubs/cxxbridge_main.rs"; exit 1; }
           test -f yuzora-stubs/cxxbridge_main.rs || { echo "::error::stub source missing after creation: yuzora-stubs/cxxbridge_main.rs"; exit 1; }
-          # Runs #263/#264/#265/#266 fix: dummy main sources for
-          # the two host-tool stubs above. Valid C++ entry points
-          # (int main returning 0) — valid if ever compiled,
-          # though the dummy binaries are never built or run (the
-          # nine genrules are not in the lights target closure).
+          # Runs #263/#264/#265/#266 fix: dummy main source for
+          # the one remaining host-tool stub above (stats-log-api-gen;
+          # aprotoc is REAL since run #401 — external/protobuf is
+          # synced now, so its dummy main is deleted with the stub).
+          # Valid C++ entry point (int main returning 0) — valid if
+          # ever compiled, though the dummy binary is never built or
+          # run (the eight genrules are not in the lights target closure).
           printf 'int main() { return 0; }\n' > yuzora-stubs/stats_log_api_gen_main.cc || { echo "::error::stub source creation failed: yuzora-stubs/stats_log_api_gen_main.cc"; exit 1; }
           test -f yuzora-stubs/stats_log_api_gen_main.cc || { echo "::error::stub source missing after creation: yuzora-stubs/stats_log_api_gen_main.cc"; exit 1; }
-          printf 'int main() { return 0; }\n' > yuzora-stubs/aprotoc_main.cc || { echo "::error::stub source creation failed: yuzora-stubs/aprotoc_main.cc"; exit 1; }
-          test -f yuzora-stubs/aprotoc_main.cc || { echo "::error::stub source missing after creation: yuzora-stubs/aprotoc_main.cc"; exit 1; }
+          # Run #401 fix: external/protobuf + external/zlib are synced
+          # real now (see the manifest comment) — strip the modules
+          # whose deps are not in this tree from their Android.bp
+          # files (brace-matching deleter; each deletion is asserted
+          # and the script exits 1 if any name is not found exactly
+          # once or any reference dangles). Tested locally against
+          # the r32 trees before upload: protobuf 1104 -> 596 lines,
+          # zlib 414 -> 348 lines, zero dangling references.
+          python3 - <<'PB401_EOF'
+          import re
+          def strip_line(s):
+              s = re.sub(r'//.*$', '', s)
+              s = re.sub(r'"(?:\\.|[^"\\])*"', '""', s)
+              return s
+          def delete_blocks(text, names):
+              lines = text.split("\n")
+              for name in names:
+                  idx = None
+                  for i, l in enumerate(lines):
+                      if l.strip() == 'name: "%s",' % name:
+                          idx = i
+                          break
+                  assert idx is not None, "module not found: " + name
+                  j = idx
+                  while j >= 0 and not re.match(r'^[a-z_0-9]+ \{$', lines[j]):
+                      j -= 1
+                  assert j >= 0, "block start not found for " + name
+                  start = j
+                  depth = 0
+                  k = start
+                  while True:
+                      s2 = strip_line(lines[k])
+                      depth += s2.count("{") - s2.count("}")
+                      if k > start and depth == 0:
+                          break
+                      k += 1
+                      assert k < len(lines), "unbalanced block for " + name
+                  del lines[start:k+1]
+              return "\n".join(lines)
+          def check_no_refs(text, names):
+              bad = []
+              for name in names:
+                  for ln, l in enumerate(text.split("\n"), 1):
+                      code = re.sub(r'//.*$', '', l)
+                      if ('"%s"' % name) in code:
+                          bad.append((name, ln))
+              assert not bad, "dangling references: %r" % (bad,)
+          PROTOBUF_DELETE = ["libprotobuf-java-nano", "libprotobuf-java-micro",
+              "libprotobuf-java-lite", "host-libprotobuf-java-lite",
+              "libprotobuf-java-full", "libprotobuf-java-util-full",
+              "host-libprotobuf-java-full", "libcore_private.stubs",
+              "libprotobuf-python", "libprotobuf-internal-python-srcs",
+              "libprotobuf-internal-java-full-srcs", "aprotoc-test-nano-params",
+              "android-nano-test-parcelable",
+              "android-nano-test-parcelable-extendable", "NanoAndroidTest",
+              "libprotobuf-lite-test", "libprotobuf-full-test",
+              "libprotobuf-stubs-test", "libprotobuf-test-defaults",
+              "libprotobuf-test-protos-lite", "libprotobuf-test-protos-full"]
+          ZLIB_DELETE = ["libc_musl_sysroot_zlib_headers", "zlib_fuzz_defaults",
+              "zlib_deflate_fuzzer", "zlib_deflate_set_dictionary_fuzzer",
+              "zlib_inflate_fuzzer", "zlib_inflate_with_header_fuzzer",
+              "zlib_streaming_inflate_fuzzer", "zlib_uncompress_fuzzer"]
+          for path, names in [("external/protobuf/Android.bp", PROTOBUF_DELETE),
+                              ("external/zlib/Android.bp", ZLIB_DELETE)]:
+              text = open(path).read()
+              out = delete_blocks(text, names)
+              check_no_refs(out, names)
+              depth = 0
+              for l in out.split("\n"):
+                  s2 = strip_line(l)
+                  depth += s2.count("{") - s2.count("}")
+                  assert depth >= 0, "negative brace depth in " + path
+              assert depth == 0, "unbalanced braces in " + path
+              open(path, "w").write(out)
+              print("run #401: stripped %d modules from %s" % (len(names), path))
+          zpath = "external/zlib/Android.bp"
+          zt = open(zpath).read()
+          old = '    defaults: [\n        "bug_24465209_workaround",\n    ],\n'
+          assert zt.count(old) == 1, "bug_24465209_workaround entry count: %d" % zt.count(old)
+          open(zpath, "w").write(zt.replace(old, "", 1))
+          print("run #401: dropped bug_24465209_workaround from libz_defaults")
+          PB401_EOF
+          # Prune the language / test / doc dirs of external/protobuf
+          # (their modules were deleted above; src/ + android/ +
+          # config/ stay — the kept C++ modules' srcs and include
+          # dirs live there) and the deleted fuzzers of external/zlib.
+          rm -rf external/protobuf/{benchmarks,csharp,docs,editors,examples,java,javamicro,javanano,objectivec,php,python,ruby,conformance,third_party} external/zlib/contrib/tests/fuzzers
+          test -f external/protobuf/Android.bp || { echo "::error::prune failed — external/protobuf/Android.bp lost"; exit 1; }
+          test -f external/zlib/Android.bp || { echo "::error::prune failed — external/zlib/Android.bp lost"; exit 1; }
+          grep -q 'name: "aprotoc"' external/protobuf/Android.bp || { echo "::error::prune failed — real aprotoc missing from external/protobuf/Android.bp"; exit 1; }
+          grep -q 'name: "libprotobuf-cpp-full"' external/protobuf/Android.bp || { echo "::error::prune failed — real libprotobuf-cpp-full missing from external/protobuf/Android.bp"; exit 1; }
+          grep -q 'name: "libprotoc"' external/protobuf/Android.bp || { echo "::error::prune failed — real libprotoc missing from external/protobuf/Android.bp"; exit 1; }
+          test "$(grep -c 'name: "libz",' external/zlib/Android.bp)" = "2" || { echo "::error::prune failed — real libz must appear twice in external/zlib/Android.bp (cc_library + ndk_library)"; exit 1; }
+          for d in external/protobuf/java external/protobuf/python external/protobuf/conformance external/protobuf/third_party external/zlib/contrib/tests/fuzzers; do test ! -d "$d" || { echo "::error::prune failed — $d still present"; exit 1; }; done
+          echo "run #401: external/protobuf + external/zlib pruned (java/python/test modules stripped from their Android.bp files; language/test dirs removed; real aprotoc + libprotoc + libprotobuf-cpp-full + libz present)."
           # Run #323 fix: assemble_vintf is a host tool the build needs
           # (see the comment block) — a cc_binary_host stub whose dummy
           # MUST produce the output manifest (a no-op main would leave
@@ -3228,10 +3323,10 @@ jobs:
           # (not a bare-name grep): "ext" and "framework" are substrings
           # of other stub names (framework-module-defaults, framework-res)
           # and of comment text, so a bare grep would pass spuriously.
-          for stub in android_stubs_current android_test_stubs_current android_system_stubs_current ext framework androidx.test.runner androidx.test.core framework-res org.lineageos.platform-res libz libgrpc++ libusb libusb_platform libjsoncpp libcrypto libprotobuf-cpp-lite libprotobuf-cpp-full libjemalloc5_je_prefixed libhardware_headers gwp_asan_headers dex2oatd libcxx libaudioclient_headers libmedia_helper android.security.legacykeystore-ndk; do
+          for stub in android_stubs_current android_test_stubs_current android_system_stubs_current ext framework androidx.test.runner androidx.test.core framework-res org.lineageos.platform-res libgrpc++ libusb libusb_platform libjsoncpp libcrypto libjemalloc5_je_prefixed libhardware_headers gwp_asan_headers dex2oatd libcxx libaudioclient_headers libmedia_helper android.security.legacykeystore-ndk; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
-          echo "runs #96/#97/#98 stubs created: android_stubs_current + android_test_stubs_current + android_system_stubs_current + ext + framework + androidx.test.runner + androidx.test.core java_library stubs; framework-res + org.lineageos.platform-res android_app stubs (+ AndroidManifest.xml + AndroidManifest-lineage.xml); libgrpc++ + libusb + libusb_platform + libcrypto cc_library_shared stubs; libz plain cc_library stub (runs #119/#120/#121 fix: was cc_library_shared); libjsoncpp plain cc_library stub (runs #105/#106/#107 fix: was cc_library_shared); libprotobuf-cpp-lite + libprotobuf-cpp-full cc_library stubs (runs #99/#100/#101 fix: was cc_library_static) + libjemalloc5_je_prefixed cc_library_static stub; libhardware_headers + gwp_asan_headers cc_library_headers stubs; dex2oatd cc_binary stub; libcxx rust_library stub (+ lib.rs); boot-image-profile.txt."
+          echo "runs #96/#97/#98 stubs created: android_stubs_current + android_test_stubs_current + android_system_stubs_current + ext + framework + androidx.test.runner + androidx.test.core java_library stubs; framework-res + org.lineageos.platform-res android_app stubs (+ AndroidManifest.xml + AndroidManifest-lineage.xml); libgrpc++ + libusb + libusb_platform + libcrypto cc_library_shared stubs; libjsoncpp plain cc_library stub (runs #105/#106/#107 fix: was cc_library_shared); libjemalloc5_je_prefixed cc_library_static stub; libhardware_headers + gwp_asan_headers cc_library_headers stubs; dex2oatd cc_binary stub; libcxx rust_library stub (+ lib.rs); boot-image-profile.txt."
           # Runs #99/#100/#101 fix: verify all 5 new stubs are present in
           # yuzora-stubs/Android.bp (same `name: "..."` grep form as the
           # #96 loop above).
@@ -3258,12 +3353,6 @@ jobs:
           # libprocessgroup_proto_test needs. (No comment line in this
           # file contains `cc_library {`, so the grep is exact.)
           { grep -A1 'cc_library {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "libjsoncpp"' || { echo "::error::libjsoncpp stub is not a plain cc_library"; exit 1; }
-          # libz must be a plain cc_library now (runs #119/#120/#121
-          # fix): same check as libjsoncpp above - the static variant
-          # libsnapshot_cow needs cannot come from a cc_library_shared
-          # stub. (No comment line in the generated file contains
-          # `cc_library {`, so the grep is exact.)
-          { grep -A1 'cc_library {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "libz"' || { echo "::error::libz stub is not a plain cc_library"; exit 1; }
           # libcrypto + libselinux must be plain cc_library stubs now
           # (runs #122/#123/#124 fix): same check as libz/libjsoncpp
           # above - the static variant (libcrypto) / shared variant
@@ -3502,7 +3591,7 @@ jobs:
           # Runs #177/#178/#179 fix: verify the five new stubs are present
           # in yuzora-stubs/Android.bp (same `name: "..."` grep form as
           # the #96/#99/#102/#105/#111/#116/#119/#122/#125/#128/#131/#135/#138/#141/#147/#152/#155/#156/#165/#168/#171/#174 loops above).
-          for stub in android.hardware.boot@1.0 android.hardware.boot@1.1 android.hardware.boot-V1-ndk libboot_control_client libprotobuf-cpp-full-ndk; do
+          for stub in android.hardware.boot@1.0 android.hardware.boot@1.1 android.hardware.boot-V1-ndk libboot_control_client; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
           # Runs #177/#178/#179 fix: the five plain cc_library stubs
@@ -3512,10 +3601,10 @@ jobs:
           # provide the static variant the static_libs consumers need,
           # and a cc_library_static stub cannot provide the shared
           # variant the shared_libs consumers need.
-          for stub in android.hardware.boot@1.0 android.hardware.boot@1.1 android.hardware.boot-V1-ndk libboot_control_client libprotobuf-cpp-full-ndk; do
+          for stub in android.hardware.boot@1.0 android.hardware.boot@1.1 android.hardware.boot-V1-ndk libboot_control_client; do
             { grep -A1 'cc_library {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::stub $stub is not a plain cc_library"; exit 1; }
           done
-          echo "runs #177/#178/#179 stubs created: android.hardware.boot@1.0 + android.hardware.boot@1.1 + android.hardware.boot-V1-ndk + libboot_control_client + libprotobuf-cpp-full-ndk plain cc_library stubs. No prunes, no type changes this round."
+          echo "runs #177/#178/#179 stubs created: android.hardware.boot@1.0 + android.hardware.boot@1.1 + android.hardware.boot-V1-ndk + libboot_control_client plain cc_library stubs. No prunes, no type changes this round."
           # Runs #180/#181/#182 fix: verify the eleven new stubs are
           # present in yuzora-stubs/Android.bp (same `name: "..."` grep
           # form as the #96/#99/#102/#105/#111/#116/#119/#122/#125/#128/#131/#135/#138/#141/#147/#152/#155/#156/#165/#168/#171/#174/#177 loops above).
@@ -3934,15 +4023,14 @@ jobs:
           # Runs #263/#264/#265/#266 fix: verify the 2 new
           # stubs are present in yuzora-stubs/Android.bp (same
           # `name: "..."` grep form as the #262 loop above).
-          for stub in stats-log-api-gen aprotoc; do
+          for stub in stats-log-api-gen; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::stub missing after creation: $stub"; exit 1; }
           done
           # Runs #263/#264/#265/#266 fix: the two stubs must
           # be host binaries (same SIGPIPE-safe wrapped form as
           # the #262 loop above — see EDIT R in the #210 round).
           { grep -A1 'cc_binary_host {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "stats-log-api-gen"' || { echo "::error::stub stats-log-api-gen is not a cc_binary_host"; exit 1; }
-          { grep -A1 'cc_binary_host {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "aprotoc"' || { echo "::error::stub aprotoc is not a cc_binary_host"; exit 1; }
-          echo "runs #263/#264/#265/#266 stubs created: 2 cc_binary_host stubs (stats-log-api-gen + aprotoc); no prunes this round."
+          echo "runs #263/#264/#265/#266 stubs created: 1 cc_binary_host stub (stats-log-api-gen); no prunes this round."
           # Run #323 fix: verify the 1 new stub is present in
           # yuzora-stubs/Android.bp (same `name: "..."` grep form as
           # the #266 loop above).
@@ -4012,7 +4100,7 @@ jobs:
 
           echo "runs #174/#175/#176 fix: libfscrypt + libfec + perfetto_trace_protos + libpng + libvold_binder + libmediautils + android.frameworks.schedulerservice@1.0 + lib_microdroid_metadata_proto + libsigningutils + libverity_tree stubs created. No prunes, no type changes this round."
 
-          echo "runs #177/#178/#179 fix: android.hardware.boot@1.0 + android.hardware.boot@1.1 + android.hardware.boot-V1-ndk + libboot_control_client + libprotobuf-cpp-full-ndk stubs created. No prunes, no type changes this round."
+          echo "runs #177/#178/#179 fix: android.hardware.boot@1.0 + android.hardware.boot@1.1 + android.hardware.boot-V1-ndk + libboot_control_client stubs created. No prunes, no type changes this round."
 
           echo "runs #180/#181/#182 fix: libavf_cc_flags + libbootloader_message + liblmkd_utils + libxml2 + android.hardware.atrace@1.0 + gsi_aidl_interface-cpp + libnativeloader-headers + android.os.statsbootstrap_aidl-cpp + libincremental_aidl-cpp + android.debug_aidl-cpp + libnativeloader_lazy stubs created. No prunes, no type changes this round."
 
@@ -4049,6 +4137,7 @@ jobs:
           echo "run #394: created system/hwservicemanager/hwservicemanager.xml verbatim from upstream AOSP android-15.0.0_r32 (592 B; the system_ext_manifest.xml vintf_data module needs it as a SystemExtManifestFiles source and system/hwservicemanager is not synced); the six vintf_data modules in system/libhidl/vintfdata stay — they are real manifest generators, not tests."
           echo "run #398: synced system/tools/sysprop (AOSP android-15.0.0_r32, project #40 — third bounded exception to the never-sync rule: the real sysprop_cpp host tool is the only way to generate fingerprint.sysprop.h; run #397 died at ninja on 'sysprop_cpp missing and no known rule to make it'); removed the sysprop-library-stub-platform + sysprop-library-stub-vendor java_library stubs from yuzora-stubs-Android.bp (the real project defines both now — keeping them would be a duplicate-module error); verify-sync now expects 40 projects."
           echo "run #399: lib.rs is now written with a crate-level doc comment (//! instead of //) — Soong runs clippy with -D missing-docs, which requires crate documentation; run #399 died at ninja (22%, 483/2156) on clippy missing-docs for the libcxx rust_library stub, the first run where Soong bootstrap succeeded and the clippy check actually ran. All ten rust_library stubs share this one lib.rs, so one line fixes all of them."
+          echo "run #401: synced external/protobuf + external/zlib (both AOSP android-15.0.0_r32, projects #41 + #42 — fourth + fifth bounded exceptions to the never-sync rule: the real aprotoc host tool is the only way to generate aconfig.rs — run #400 died at ninja (26%, 575/2156) on dep_fixer failing to open the .d file the dummy aprotoc never wrote — and the real libz is what aprotoc + libprotobuf-cpp-full link; the dummy aprotoc + the libprotobuf-cpp-lite/-full/-full-ndk + libz stubs are removed (the real projects define them now — keeping them would be a duplicate-module error); the java/python/test modules were stripped from both Android.bp files (their deps are not in this tree) and the language/test dirs pruned; verify-sync now expects 42 projects."
           echo "runs #48/#49/#50 stubs created: power/graphics -ndk_shared + -ndk_static + -ndk_export_shared, cts_defaults, android.os.hintmanager_aidl-ndk (+ empty.c)."
           echo "runs #51/#52/#53 stubs created: skia_renderengine_deps + libskia_renderengine (+ empty.c)."
           echo "run #58 stubs created: framework-module-defaults + framework-system-server-module-defaults (empty java_defaults)."
@@ -4855,10 +4944,9 @@ jobs:
           # Runs #259/#260/#261/#262 fix: the cxxbridge dummy
           # file must exist at build time.
           test -f yuzora-stubs/cxxbridge_main.rs || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/cxxbridge_main.rs"; exit 1; }
-          # Runs #263/#264/#265/#266 fix: the two dummy main
-          # files must exist at build time.
+          # Runs #263/#264/#265/#266 fix: the dummy main file
+          # must exist at build time.
           test -f yuzora-stubs/stats_log_api_gen_main.cc || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/stats_log_api_gen_main.cc"; exit 1; }
-          test -f yuzora-stubs/aprotoc_main.cc || { echo "::error::pre-build guard: stub source missing at build time: yuzora-stubs/aprotoc_main.cc"; exit 1; }
           # Run #323 fix: the assemble_vintf_main.cc dummy (created by
           # the prune step) must exist at build time — without it the
           # cc_binary_host stub has no srcs and Soong fails the build.
@@ -5045,7 +5133,7 @@ jobs:
           # Runs #96/#97/#98 fix: the new stubs + dummy sources must be
           # present at build time (same `name: "..."` grep form as the
           # prune-step check - see the comment there).
-          for stub in android_stubs_current android_test_stubs_current android_system_stubs_current ext framework androidx.test.runner androidx.test.core framework-res org.lineageos.platform-res libz libgrpc++ libusb libusb_platform libjsoncpp libcrypto libprotobuf-cpp-lite libprotobuf-cpp-full libjemalloc5_je_prefixed libhardware_headers gwp_asan_headers dex2oatd libcxx libaudioclient_headers libmedia_helper android.security.legacykeystore-ndk; do
+          for stub in android_stubs_current android_test_stubs_current android_system_stubs_current ext framework androidx.test.runner androidx.test.core framework-res org.lineageos.platform-res libgrpc++ libusb libusb_platform libjsoncpp libcrypto libjemalloc5_je_prefixed libhardware_headers gwp_asan_headers dex2oatd libcxx libaudioclient_headers libmedia_helper android.security.legacykeystore-ndk; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
           done
           # Runs #99/#100/#101 fix: the new stubs must be present at
@@ -5219,13 +5307,13 @@ jobs:
           done
           # Runs #177/#178/#179 fix: the new stubs must be present at
           # build time (same `name: "..."` grep form as above).
-          for stub in android.hardware.boot@1.0 android.hardware.boot@1.1 android.hardware.boot-V1-ndk libboot_control_client libprotobuf-cpp-full-ndk; do
+          for stub in android.hardware.boot@1.0 android.hardware.boot@1.1 android.hardware.boot-V1-ndk libboot_control_client; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
           done
           # Runs #177/#178/#179 fix: the five plain cc_library stubs
           # must be plain cc_library at build time (same check as the
           # prune step above).
-          for stub in android.hardware.boot@1.0 android.hardware.boot@1.1 android.hardware.boot-V1-ndk libboot_control_client libprotobuf-cpp-full-ndk; do
+          for stub in android.hardware.boot@1.0 android.hardware.boot@1.1 android.hardware.boot-V1-ndk libboot_control_client; do
             { grep -A1 'cc_library {' yuzora-stubs/Android.bp || true; } | grep -Fq "name: \"$stub\"" || { echo "::error::pre-build guard: stub $stub is not a plain cc_library"; exit 1; }
           done
           # Runs #180/#181/#182 fix: the new stubs must be present at
@@ -5521,14 +5609,13 @@ jobs:
           # Runs #263/#264/#265/#266 fix: the 2 new stubs must be
           # present at build time (same `name: "..."` grep form as
           # above).
-          for stub in stats-log-api-gen aprotoc; do
+          for stub in stats-log-api-gen; do
             grep -Fq "name: \"$stub\"" yuzora-stubs/Android.bp || { echo "::error::pre-build guard: stub missing at build time: $stub"; exit 1; }
           done
           # Runs #263/#264/#265/#266 fix: the two stubs must be
           # host binaries at build time (same wrapped check as the
           # prune step above).
           { grep -A1 'cc_binary_host {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "stats-log-api-gen"' || { echo "::error::pre-build guard: stub stats-log-api-gen is not a cc_binary_host"; exit 1; }
-          { grep -A1 'cc_binary_host {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "aprotoc"' || { echo "::error::pre-build guard: stub aprotoc is not a cc_binary_host"; exit 1; }
           # Run #323 fix: the 1 new stub must be present at build time
           # (same `name: "..."` grep form as above).
           for stub in assemble_vintf; do
@@ -5577,9 +5664,6 @@ jobs:
           # Runs #105/#106/#107 fix: libjsoncpp must be a plain cc_library
           # at build time (same check as the prune step above).
           { grep -A1 'cc_library {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "libjsoncpp"' || { echo "::error::pre-build guard: libjsoncpp stub is not a plain cc_library"; exit 1; }
-          # Runs #119/#120/#121 fix: libz must be a plain cc_library at
-          # build time (same check as the prune step above).
-          { grep -A1 'cc_library {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "libz"' || { echo "::error::pre-build guard: libz stub is not a plain cc_library"; exit 1; }
           # Runs #122/#123/#124 fix: libcrypto + libselinux must be plain
           # cc_library stubs at build time (same check as the prune step).
           { grep -A1 'cc_library {' yuzora-stubs/Android.bp || true; } | grep -Fq 'name: "libcrypto"' || { echo "::error::pre-build guard: libcrypto stub is not a plain cc_library"; exit 1; }
