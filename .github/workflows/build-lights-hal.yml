@@ -2436,7 +2436,7 @@ jobs:
           # and hardware/libhardware is UNSYNCED, so no include path
           # provides the header. Vendored the real AOSP r32 headers as
           # static files in the fork at
-          # build-lights/yuzora-stubs/sensors-headers/ (byte-exact, 10
+          # build-lights/yuzora-stubs/sensors-headers/ (byte-exact, 12
           # files, blob SHAs in the run406 NOTES.md) copied here by the
           # prune step — same form as the #350 gwp_asan vendoring. The
           # closure: sensors.h needs hardware/hardware.h +
@@ -2451,10 +2451,18 @@ jobs:
           # export_include_dirs: ["sensors-headers"] in
           # yuzora-stubs-Android.bp, so the convert libs' shared_libs
           # libhardware dep puts the dir on their include path.
-          test -d .repo/manifests/build-lights/yuzora-stubs/sensors-headers || { echo "::error::sensors-headers sources missing in manifest repo: build-lights/yuzora-stubs/sensors-headers - upload the 10 files first"; exit 1; }
+          # Run #412 fix: +2 files (hardware/fingerprint.h +
+          # hardware/hw_auth_token.h) — the fork fingerprint service
+          # includes <hardware/fingerprint.h> via its shared_libs
+          # libhardware dep; fingerprint.h needs hardware/hardware.h
+          # (vendored #406) + hw_auth_token.h (needs only <stdint.h>,
+          # toolchain). The service calls no libhardware function
+          # (LegacyHAL dlopens the Samsung sensor libs), so headers
+          # suffice — no link dep.
+          test -d .repo/manifests/build-lights/yuzora-stubs/sensors-headers || { echo "::error::sensors-headers sources missing in manifest repo: build-lights/yuzora-stubs/sensors-headers - upload the 12 files first"; exit 1; }
           cp -r .repo/manifests/build-lights/yuzora-stubs/sensors-headers yuzora-stubs/sensors-headers
-          for f in hardware/sensors.h hardware/sensors-base.h hardware/hardware.h cutils/native_handle.h system/graphics.h system/graphics-sw.h system/graphics-base.h system/graphics-base-v1.0.h system/graphics-base-v1.1.h system/graphics-base-v1.2.h; do test -f "yuzora-stubs/sensors-headers/$f" || { echo "::error::sensors-headers file missing after copy: yuzora-stubs/sensors-headers/$f"; exit 1; }; done
-          echo "run #406 sensors-headers copied: 10 files at yuzora-stubs/sensors-headers/."
+          for f in hardware/sensors.h hardware/sensors-base.h hardware/hardware.h cutils/native_handle.h system/graphics.h system/graphics-sw.h system/graphics-base.h system/graphics-base-v1.0.h system/graphics-base-v1.1.h system/graphics-base-v1.2.h hardware/fingerprint.h hardware/hw_auth_token.h; do test -f "yuzora-stubs/sensors-headers/$f" || { echo "::error::sensors-headers file missing after copy: yuzora-stubs/sensors-headers/$f"; exit 1; }; done
+          echo "run #406 sensors-headers copied: 12 files at yuzora-stubs/sensors-headers/."
           # Run #359 fix: run #358 died at the libc.so link on 20
           # undefined scudo symbols (lld stops at 20; the full union
           # is 26). bionic links the REAL libscudo whole-static via
@@ -4287,7 +4295,7 @@ jobs:
           echo "run #403: synced external/rust/cxx (AOSP android-15.0.0_r32, project #43 — sixth bounded exception to the never-sync rule: the real cxx crate is the only way to provide #[cxx::bridge] — run #402 died at ninja (30%, 731/2431) on clippy error E0433 'could not find bridge in cxx' at aconfig_storage_file/src/lib.rs:407, because the stub libcxx (empty lib.rs) has no bridge module; the real libcxx deps are all in-tree (libanyhow/libthiserror/libclap/libquote/libsyn/libproc_macro2/libcodespan_reporting in android-crates-io; rust_static_cc_lib_defaults in prebuilts/rust; libc++ prebuilt in prebuilts/clang); the libcxx + cxxbridge + cxx-bridge-header stubs are removed (the real project defines them now — keeping them would be a duplicate-module error); libcxx-demo-blobstore was stripped from its Android.bp and demo/ pruned; verify-sync now expects 43 projects."
           echo "run #404: dropped suspend_service_flags_c_lib from system_suspend_defaults in the synced system/hardware/interfaces/suspend/1.0/default/Android.bp (its generated suspend_service_flags.cc needs server_configurable_flags/get_flags.h, which only the unsynced system/server_configurable_flags project provides; the flags lib is a static_lib of the defaults that real libpower inherits, and its one flag fast_kernel_wakelock_reporting is suspend-service-only — the suspend service binary is not a build target, libpower only calls ISystemSuspend::fromBinder via the AIDL ndk lib, which stays)."
           echo "run #405: corrected the #404 sed on the synced suspend/1.0/default/Android.bp — the old pattern deleted BOTH the static_libs entry and the cc_aconfig_library module's own name line (both contain the quoted name), leaving a nameless module; run #405 died at Soong bootstrap on Android.bp:223:1 property name is missing from a module. The new sed deletes only the bare entry line (leading whitespace + quoted name + comma, nothing else) and the guards now check both ways: entry gone AND module name present."
-          echo "run #406: vendored the real AOSP r32 legacy sensors headers as static files in the fork at build-lights/yuzora-stubs/sensors-headers/ (10 files: hardware/sensors.h + sensors-base.h + hardware.h, cutils/native_handle.h, system/graphics.h + graphics-sw.h + graphics-base.h + v1.0/v1.1/v1.2.h) copied into yuzora-stubs/sensors-headers/ by the prune step, and the stub libhardware exports the dir — run #406 died at ninja (84%, 2034/2397) on hardware/sensors.h file not found in the two sensors convert libs, because the stub libhardware has no export_include_dirs and hardware/libhardware is unsynced; hardware/libhardware + system/core stay unsynced."
+          echo "run #406: vendored the real AOSP r32 legacy sensors headers as static files in the fork at build-lights/yuzora-stubs/sensors-headers/ (12 files: hardware/sensors.h + sensors-base.h + hardware.h, cutils/native_handle.h, system/graphics.h + graphics-sw.h + graphics-base.h + v1.0/v1.1/v1.2.h + fingerprint.h + hw_auth_token.h) copied into yuzora-stubs/sensors-headers/ by the prune step, and the stub libhardware exports the dir — run #406 died at ninja (84%, 2034/2397) on hardware/sensors.h file not found in the two sensors convert libs, because the stub libhardware has no export_include_dirs and hardware/libhardware is unsynced; hardware/libhardware + system/core stay unsynced."
           echo "runs #48/#49/#50 stubs created: power/graphics -ndk_shared + -ndk_static + -ndk_export_shared, cts_defaults, android.os.hintmanager_aidl-ndk (+ empty.c)."
           echo "runs #51/#52/#53 stubs created: skia_renderengine_deps + libskia_renderengine (+ empty.c)."
           echo "run #58 stubs created: framework-module-defaults + framework-system-server-module-defaults (empty java_defaults)."
