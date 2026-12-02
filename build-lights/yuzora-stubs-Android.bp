@@ -3413,6 +3413,14 @@ cc_library {
 cc_library_shared {
     name: "libhardware",
     srcs: ["empty.c"],
+    // Run #406 fix: export the vendored sensors headers — the sensors
+    // HIDL 1.0 convert libs include <hardware/sensors.h> via their
+    // shared_libs libhardware dep; the real headers live as static files
+    // in the fork at build-lights/yuzora-stubs/sensors-headers/
+    // (byte-exact AOSP r32, 10 files) copied into yuzora-stubs/
+    // sensors-headers/ by the prune step. hardware/libhardware stays
+    // UNSYNCED (never sync it for headers).
+    export_include_dirs: ["sensors-headers"],
     host_supported: true,
     target: { windows: { enabled: true } },
     visibility: [
